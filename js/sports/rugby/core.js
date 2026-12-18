@@ -180,6 +180,9 @@ App.rugbyCore = data => {
   return {
     sport: 'rugby', roundLabel, scorersFor, bonus, events,
     ai: id => (data.ai && data.ai[id]) || null,
+    // Pronostic enregistré avant le match (scripts/preds.mjs), pour la page Bilan.
+    pred: id => (data.preds && data.preds[id]) || null,
+    hasPreds: () => !!(data.preds && Object.keys(data.preds).length),
     demo: false,
     updated: data.updated || null,
     oddsUpdated: data.oddsUpdated || null,

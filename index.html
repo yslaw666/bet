@@ -2,25 +2,27 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
+<meta name="theme-color" content="#0b0b0d">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="yslaw Bet : football et rugby, matchs, scores, cotes et pronostics pour mieux parier.">
 <title>yslaw Bet</title>
-<meta name="claude:search" content="Site de suivi de matchs de football et de rugby (Top 14, Pro D2, Premiership, URC, coupes d'Europe, Six Nations) et d'aide aux paris sportifs. On consulte les matchs du jour, les scores en direct, les classements et les cotes, et le site signale les value bets avec une mise conseillée. On peut aussi noter ses paris et suivre son bénéfice. Ressemble à une application de livescore avec un comparateur de cotes.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23ff5a3c'/%3E%3Ctext x='32' y='44' font-family='Arial' font-weight='700' font-size='34' text-anchor='middle' fill='white'%3EY%3C/text%3E%3C/svg%3E">
+<meta name="claude:search" content="Site de suivi de matchs de football et de rugby (Top 14, Pro D2, Premiership, URC, coupes d'Europe, Six Nations) et d'aide aux paris sportifs. On consulte les matchs du jour, les scores en direct, les classements et les cotes, avec pour chaque match une simulation, une analyse IA et un bilan de la justesse des pronostics avec graphiques. Ressemble à une application de livescore avec un comparateur de cotes.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0b0d'/%3E%3Crect x='22' y='22' width='20' height='20' rx='5' fill='%234ade80'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400..800&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <header class="top">
   <div class="top-in">
-    <a class="logo" href="#/"><span class="mark">Y</span>yslaw <b>Bet</b></a>
+    <a class="logo" href="#/"><span class="mark" aria-hidden="true"></span>yslaw <b>Bet</b></a>
     <nav class="sports" id="sports" aria-label="Sports"></nav>
   </div>
   <nav class="tabs" id="tabs" aria-label="Sections">
     <a href="#/" data-r="matchs">Matchs</a>
     <a href="#/classements" data-r="classements">Classements</a>
+    <a href="#/bilan" data-r="bilan">Bilan</a>
   </nav>
 </header>
 <div class="demo" id="demo" role="note"></div>
@@ -46,6 +48,7 @@
 <script src="js/sports/rugby/model.js"></script>
 <script src="js/sports/rugby/index.js"></script>
 <script src="js/ai.js"></script>
+<script src="js/charts.js"></script>
 <script src="js/views.js"></script>
 <script src="js/sports/rugby/views.js"></script>
 <script src="js/bilan.js"></script>

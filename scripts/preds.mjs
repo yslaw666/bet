@@ -1,0 +1,47 @@
+// Pronostics enregistrés avant chaque match, pour la page « Bilan ».
+// À chaque mise à jour, on recalcule le pronostic des matchs à venir (7 prochains jours) ; au coup d'envoi il est figé.
+// Les matchs déjà joués sans pronostic enregistré sont recalculés une fois avec les seuls matchs terminés avant eux
+// (marqués bf : « recalculé »), pour avoir un bilan dès le premier jour.
+import { loadSite } from './ai.mjs';
+
+const AHEAD = 7 * 864e5;
+const MIN_GAMES = 3; // matchs joués par chaque équipe avant de juger le modèle
+const r3 = x => (x == null ? null : Math.round(x * 1000) / 1000);
+const probs = (o, ks) => (o ? Object.fromEntries(ks.filter(k => o[k] != null).map(k => [k, r3(o[k])])) : null);
+
+export async function addPreds(data, prev, now, log, sport = 'football') {
+  const old = (prev && prev.preds) || {};
+  const ids = new Set(data.matches.map(m => m.id));
+  const preds = {};
+  for (const [id, v] of Object.entries(old)) if (ids.has(id)) preds[id] = v;
+
+  const App = await loadSite(data, sport);
+  const S = App.sport(), P = S.provider;
+  if (sport === 'rugby') App.rugbySimN = 20000; // assez précis pour un bilan, et 5 fois plus rapide
+  const KS = sport === 'rugby' ? ['1', 'X', '2', 'SH', 'SA', 'TO', 'TU'] : ['1', 'X', '2', 'O25', 'U25', 'BTTS_Y', 'BTTS_N'];
+  const played = (team, before) => P.matches().filter(x => (x.home === team || x.away === team) && x.status === 'ft' && x.kickoff < before).length;
+
+  function snap(m, bf) {
+    const an = S.analyse(m);
+    return {
+      at: now, p: probs(an.pred, KS), mod: probs(an.model, ['1', 'X', '2']), mkt: probs(an.market, ['1', 'X', '2']),
+      ...(m.lines ? { lines: m.lines } : {}), ...(bf ? { bf: 1 } : {}),
+    };
+  }
+
+  let fresh = 0, back = 0;
+  for (const m of P.matches()) {
+    const cur = preds[m.id];
+    if (m.status === 'upcoming' && m.kickoff > now) {
+      if (m.kickoff - now > AHEAD) continue;
+      preds[m.id] = snap(m, false);
+      fresh++;
+    } else if (!cur && m.status === 'ft' && m.fh != null) {
+      if (played(m.home, m.kickoff) < MIN_GAMES || played(m.away, m.kickoff) < MIN_GAMES) continue;
+      preds[m.id] = snap(m, true);
+      back++;
+    }
+  }
+  log(`Bilan : ${fresh} pronostics à venir enregistrés${back ? `, ${back} matchs passés recalculés` : ''} (${Object.keys(preds).length} au total)`);
+  return preds;
+}

@@ -106,7 +106,7 @@
         <span class="px" style="flex:${Math.max(r.pX, 0.02)}">${U.pct(r.pX, 0)}</span>
         <span class="p2" style="flex:${r.p2}">${U.pct(r.p2, 0)}</span>
       </div>
-      <div class="plegend"><span>${esc(H.name)}</span><span>Nul</span><span>${esc(A.name)}</span></div>
+      <div class="plegend"><span><b style="color:var(--violet)">${U.pct(r.p1, 0)}</b> ${esc(H.short || H.name)}</span><span>Nul <b>${U.pct(r.pX, 0)}</b></span><span>${esc(A.short || A.name)} <b style="color:var(--blue)">${U.pct(r.p2, 0)}</b></span></div>
       <div class="sim-grid">
         <div><h4>Écart final</h4>${marginBars(r, H, A)}</div>
         <div><h4>Points dans le match</h4>${totalBars(r)}</div>
@@ -125,7 +125,7 @@
         <thead><tr><th>Pari</th><th class="r">Proba</th><th class="r">Cote juste</th></tr></thead>
         <tbody>${extraBets(r, H, A, lg).map(([t, p]) => `<tr><td>${esc(t)}</td><td class="r">${U.pct(p, 0)}</td><td class="r"><b>${p > 0.005 ? U.fmt(1 / p) : '–'}</b></td></tr>`).join('')}</tbody>
       </table></div>
-      <p class="note">Cote juste = cote à partir de laquelle le pari devient rentable. Si ton bookmaker propose plus, c'est un value bet. Ces paris n'ont pas de cotes dans nos données : compare toi-même.</p>
+      <p class="note">Cote juste = cote à partir de laquelle le pari devient rentable. Ces paris n'ont pas de cotes dans nos données : compare toi-même.</p>
       <p class="note">Chaque simulation tire la forme du jour des deux équipes, puis le nombre d'essais, de transformations réussies et de pénalités de chacune,
       selon son style de jeu cette saison (part des points marqués sur essais, réussite au pied). Même l'issue la plus probable ne se produit que dans ${U.pct(fav[0], 0)} des cas.</p>
     </section>`;
@@ -134,22 +134,19 @@
   function analyseTab(m, H, A, now) {
     const an = R.analyse(m);
     const started = P().status(m, now).s !== 'upcoming';
-    const vclass = h().vclass;
     let html = simCard(m, H, A, an);
     if (!m.odds) html += `<p class="note">Pas encore de cotes pour ce match : les probabilités viennent du modèle seul.</p>`;
     else if (started) html += `<p class="note">Le match a commencé : les cotes ci-dessous sont celles d'avant-match.</p>`;
     html += `<section class="card"><div class="scroll"><table class="tbl an">
-      <thead><tr><th>Pari</th><th class="r">Proba</th><th class="r hm">Cote juste</th><th class="r" title="Meilleure cote disponible">Cote max</th><th class="r">Valeur</th><th class="r hm">Mise conseillée</th></tr></thead><tbody>
-      ${an.rows.map(x => `<tr class="${vclass(x.value) === 'good' && !started ? 'hl' : ''}">
+      <thead><tr><th>Pari</th><th class="r">Proba</th><th class="r hm">Cote juste</th><th class="r" title="Meilleure cote disponible">Cote max</th></tr></thead><tbody>
+      ${an.rows.map(x => `<tr>
         <td>${esc(x.label)}</td>
         <td class="r">${U.pct(x.p)}</td>
         <td class="r hm">${U.fmt(x.fair)}</td>
-        <td class="r">${x.best ? `<b>${U.fmt(x.best.o)}</b><div class="mute small hm">${esc(x.best.book.name)}</div>` : '–'}</td>
-        <td class="r v ${vclass(x.value)}">${x.value != null ? U.signedPct(x.value) : '–'}${x.doubt && x.value > 0 ? h().doubtTag : ''}</td>
-        <td class="r hm">${x.stake > 0 ? U.money(x.stake) : '<span class="mute">–</span>'}</td></tr>`).join('')}
+        <td class="r">${x.best ? `<b>${U.fmt(x.best.o)}</b><div class="mute small hm">${esc(x.best.book.name)}</div>` : '–'}</td></tr>`).join('')}
       </tbody></table></div></section>
       <p class="note">Proba = simulation à partir des points attendus : un quart vient de notre modèle (attaque et défense de chaque équipe sur les matchs joués,
-      avantage du terrain), trois quarts de l'avis des bookmakers (handicap et total de points). Valeur = probabilité × cote − 1. Au-dessus de ${settings().threshold} %, c'est un value bet.</p>`;
+      avantage du terrain), trois quarts de l'avis des bookmakers (handicap et total de points).</p>`;
     return html;
   }
 

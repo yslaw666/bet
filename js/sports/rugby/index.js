@@ -153,7 +153,7 @@
     const mkt = marketProbs(m);
     const mMu = marketMu(m, mkt, modelMu);
     const mu = mMu ? { h: MODEL_WEIGHT * modelMu.h + (1 - MODEL_WEIGHT) * mMu.h, a: MODEL_WEIGHT * modelMu.a + (1 - MODEL_WEIGHT) * mMu.a } : modelMu;
-    const sim = simFor(m, mu);
+    const sim = simFor(m, mu, App.rugbySimN || 100000);
     const est = probsFrom(sim, m);
     const model = mMu ? probsFrom(simFor(m, modelMu, 20000), m) : est;
     const mine = myBooks();

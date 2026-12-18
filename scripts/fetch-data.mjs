@@ -15,6 +15,7 @@
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { addAi } from './ai.mjs';
+import { addPreds } from './preds.mjs';
 
 const FD_KEY = process.env.FOOTBALL_DATA_KEY;
 const ODDS_KEY = process.env.ODDS_API_KEY;
@@ -407,6 +408,10 @@ async function main() {
     bookNames: books,
     books: Object.entries(books).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
   };
+
+  // Pronostics enregistrés avant chaque match, pour la page Bilan (voir scripts/preds.mjs).
+  try { data.preds = await addPreds(data, prev, now, log); }
+  catch (e) { errors.push(`Bilan : ${e.message}`); data.preds = (prev && prev.preds) || {}; }
 
   // Analyses IA des prochains matchs (voir scripts/ai.mjs).
   try { ({ ai: data.ai, quota: data.aiQuota } = await addAi(data, prev, now, log, errors)); }

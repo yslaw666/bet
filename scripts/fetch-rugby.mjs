@@ -16,6 +16,7 @@
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { addAi } from './ai.mjs';
+import { addPreds } from './preds.mjs';
 
 const ODDS_KEY = process.env.ODDS_API_KEY;
 const ODDS_REGIONS = process.env.ODDS_REGIONS || 'eu';
@@ -571,6 +572,9 @@ async function main() {
     bookNames: books,
     books: Object.entries(books).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
   };
+
+  try { data.preds = await addPreds(data, prev, now, log, 'rugby'); }
+  catch (e) { errors.push(`Bilan : ${e.message}`); data.preds = (prev && prev.preds) || {}; }
 
   try { ({ ai: data.ai, quota: data.aiQuota } = await addAi(data, prev, now, log, errors, { sport: 'rugby' })); }
   catch (e) { errors.push(`Analyse IA : ${e.message}`); data.ai = (prev && prev.ai) || {}; data.aiQuota = prev && prev.aiQuota; }
