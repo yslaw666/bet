@@ -398,7 +398,7 @@ App.views = (() => {
     </section>`;
 
     html += aiCard(m, now) || `<section class="card pad ai"><div class="sim-head"><h3>Analyse IA</h3></div>
-      <p class="mute">${st === 'upcoming' ? "L'analyse rédigée par Claude arrive environ 36 heures avant le coup d'envoi." : "Pas d'analyse rédigée pour ce match."}</p></section>`;
+      <p class="mute">${st === 'upcoming' ? "L'analyse rédigée par l'IA arrive dans les 36 heures avant le coup d'envoi, dès que les cotes sont connues." : "Pas d'analyse rédigée pour ce match."}</p></section>`;
     html += `<p class="note">À titre d'information : ce n'est pas une certitude, et aucun pari n'est sûr.</p>`;
     return html;
   }
@@ -416,7 +416,7 @@ App.views = (() => {
       <div class="sim-head"><h3>Analyse IA</h3><span class="mute small">${esc(when)}</span></div>
       <div class="ai-text">${text ? aiHtml(text) : `<p class="mute">Claude lit les chiffres du match (classement, forme, simulation, cotes) et donne son avis.</p>`}</div>
       ${live && live.error ? `<p class="note">${esc(live.error)}</p>` : ''}
-      <div class="ai-foot">${btn}<span class="mute small">Avis écrit par Claude à partir des chiffres du site. Il ne connaît ni les blessés ni les compositions.</span></div>
+      <div class="ai-foot">${btn}<span class="mute small">Avis écrit par ${esc(live ? 'Claude' : (saved && saved.by) || 'une IA')} à partir des chiffres du site. Il ne connaît ni les blessés ni les compositions.</span></div>
     </section>`;
   }
 

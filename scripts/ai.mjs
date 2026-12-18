@@ -28,58 +28,103 @@ export async function loadSite(data) {
   return ctx.App;
 }
 
+// Deux façons d'écrire les analyses :
+// - Claude (payant) si le secret ANTHROPIC_API_KEY existe ;
+// - sinon GitHub Models (gratuit, environ 50 demandes par jour), avec le jeton fourni par GitHub Actions.
+const GH_MODEL = process.env.AI_GH_MODEL || 'openai/gpt-4.1';
+const GH_PER_DAY = Number(process.env.AI_GH_PER_DAY || 45); // on garde une marge sous la limite gratuite
+const GH_PER_RUN = 3;
+
+async function claudeWriter() {
+  const { default: Anthropic } = await import('@anthropic-ai/sdk');
+  const client = new Anthropic();
+  return {
+    by: 'Claude', perRun: PER_RUN,
+    async write(system, user) {
+      try {
+        const res = await client.beta.messages.create({
+          model: MODEL,
+          max_tokens: 16000,
+          output_config: { effort: 'low' },
+          // Si le modèle refuse (filtre de sécurité), l'API relance la demande sur un autre modèle.
+          betas: ['server-side-fallback-2026-07-01'],
+          fallbacks: 'default',
+          system,
+          messages: [{ role: 'user', content: user }],
+        });
+        if (res.stop_reason === 'refusal') return { skip: 'refusé' };
+        return { text: res.content.filter(b => b.type === 'text').map(b => b.text).join('').trim() };
+      } catch (e) {
+        if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return { stop: 'clé ANTHROPIC_API_KEY refusée', error: true };
+        if (e instanceof Anthropic.RateLimitError) return { stop: 'limite de requêtes atteinte' };
+        return { skip: e instanceof Anthropic.APIError ? `erreur ${e.status}` : e.message, error: true };
+      }
+    },
+  };
+}
+
+function githubWriter(token) {
+  return {
+    by: 'GitHub Models (GPT-4.1)', perRun: GH_PER_RUN, perDay: GH_PER_DAY,
+    async write(system, user) {
+      let res;
+      try {
+        res = await fetch('https://models.github.ai/inference/chat/completions', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'X-GitHub-Api-Version': '2022-11-28' },
+          body: JSON.stringify({ model: GH_MODEL, max_tokens: 1500, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+        });
+      } catch (e) { return { stop: `GitHub Models injoignable (${e.message})`, error: true }; }
+      if (res.status === 429) return { stop: 'limite gratuite de GitHub Models atteinte' };
+      if (res.status === 401 || res.status === 403) return { stop: `GitHub Models refuse l'accès (${res.status})`, error: true };
+      if (!res.ok) return { skip: `GitHub Models : erreur ${res.status} ${(await res.text()).slice(0, 120)}`, error: true };
+      const j = await res.json();
+      const c = j.choices && j.choices[0];
+      if (!c || c.finish_reason === 'content_filter') return { skip: 'refusé' };
+      return { text: String(c.message && c.message.content || '').trim() };
+    },
+  };
+}
+
 // Renvoie les analyses à publier : celles d'avant (pour les matchs encore présents) et les nouvelles.
-// Une analyse est écrite une fois par match, et réécrite une seule fois si les cotes arrivent après.
-export async function addAi(data, prevAi, now, log, errors) {
+// Une analyse est écrite une fois par match, dès que ses cotes sont connues (ou 6 h avant s'il n'y en a pas).
+export async function addAi(data, prev, now, log, errors) {
+  const prevAi = (prev && prev.ai) || {};
   const ids = new Set(data.matches.map(m => m.id));
   const ai = {};
-  for (const [id, v] of Object.entries(prevAi || {})) if (ids.has(id)) ai[id] = v;
-  if (!process.env.ANTHROPIC_API_KEY) { log('ANTHROPIC_API_KEY absente : pas de nouvelle analyse IA.'); return ai; }
+  for (const [id, v] of Object.entries(prevAi)) if (ids.has(id)) ai[id] = v;
+  const day = new Date(now).toISOString().slice(0, 10);
+  const quota = prev && prev.aiQuota && prev.aiQuota.day === day ? { ...prev.aiQuota } : { day, n: 0 };
+
+  let writer;
+  if (process.env.ANTHROPIC_API_KEY) writer = await claudeWriter();
+  else if (process.env.GITHUB_TOKEN && process.env.AI_GITHUB_MODELS !== '0') writer = githubWriter(process.env.GITHUB_TOKEN);
+  else { log('Pas de nouvelle analyse IA (ni ANTHROPIC_API_KEY ni GITHUB_TOKEN).'); return { ai, quota }; }
+
+  let room = writer.perRun;
+  if (writer.perDay) room = Math.min(room, writer.perDay - quota.n);
+  if (room <= 0) { log(`IA : quota du jour atteint (${quota.n} analyses)`); return { ai, quota }; }
 
   const todo = data.matches
     .filter(m => m.status === 'upcoming' && m.kickoff > now && m.kickoff - now < HOURS_AHEAD * 3600e3)
+    .filter(m => m.odds || m.kickoff - now < 6 * 3600e3)
     .filter(m => !ai[m.id] || ai[m.id].v !== AI_VERSION || (!ai[m.id].odds && m.odds))
     .sort((a, b) => a.kickoff - b.kickoff)
-    .slice(0, PER_RUN);
-  if (!todo.length) return ai;
+    .slice(0, room);
+  if (!todo.length) return { ai, quota };
 
-  const { default: Anthropic } = await import('@anthropic-ai/sdk');
-  const client = new Anthropic();
   const App = await loadSite({ ...data, ai });
   const P = App.sport().provider;
-
   for (const x of todo) {
     const m = P.match(x.id);
     const name = `${P.team(m.home).name} – ${P.team(m.away).name}`;
-    try {
-      const res = await client.beta.messages.create({
-        model: MODEL,
-        max_tokens: 16000,
-        output_config: { effort: 'low' },
-        // Si le modèle refuse (filtre de sécurité), l'API relance la demande sur un autre modèle.
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
-        system: App.ai.INSTRUCTIONS,
-        messages: [{ role: 'user', content: `Données du match :\n${App.ai.facts(m)}` }],
-      });
-      if (res.stop_reason === 'refusal') { log(`IA : ${name} refusé`); continue; }
-      const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('').trim();
-      if (!text) continue;
-      ai[m.id] = { text, at: now, odds: !!m.odds, v: AI_VERSION };
-      log(`IA : analyse de ${name} (${res.usage.input_tokens} + ${res.usage.output_tokens} jetons)`);
-    } catch (e) {
-      if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
-        errors.push('Analyse IA : clé ANTHROPIC_API_KEY refusée');
-        break;
-      } else if (e instanceof Anthropic.RateLimitError) {
-        log('IA : limite de requêtes atteinte, on reprend au prochain passage');
-        break;
-      } else if (e instanceof Anthropic.APIError) {
-        errors.push(`Analyse IA (${name}) : erreur ${e.status}`);
-      } else {
-        errors.push(`Analyse IA (${name}) : ${e.message}`);
-      }
-    }
+    const r = await writer.write(App.ai.INSTRUCTIONS, `Données du match :\n${App.ai.facts(m)}`);
+    quota.n++;
+    if (r.stop) { (r.error ? errors : { push: log }).push(`Analyse IA : ${r.stop}`); break; }
+    if (r.skip) { (r.error ? errors : { push: log }).push(`Analyse IA (${name}) : ${r.skip}`); continue; }
+    if (!r.text) continue;
+    ai[m.id] = { text: r.text, at: now, odds: !!m.odds, v: AI_VERSION, by: writer.by };
+    log(`IA (${writer.by}) : analyse de ${name}`);
   }
-  return ai;
+  return { ai, quota };
 }

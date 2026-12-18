@@ -409,8 +409,8 @@ async function main() {
   };
 
   // Analyses IA des prochains matchs (voir scripts/ai.mjs).
-  try { data.ai = await addAi(data, prev && prev.ai, now, log, errors); }
-  catch (e) { errors.push(`Analyse IA : ${e.message}`); data.ai = (prev && prev.ai) || {}; }
+  try { ({ ai: data.ai, quota: data.aiQuota } = await addAi(data, prev, now, log, errors)); }
+  catch (e) { errors.push(`Analyse IA : ${e.message}`); data.ai = (prev && prev.ai) || {}; data.aiQuota = prev && prev.aiQuota; }
 
   await mkdir(OUT_DIR, { recursive: true });
   if (DOWNLOAD_CRESTS) await downloadCrests(data);

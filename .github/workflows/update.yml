@@ -14,6 +14,7 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  models: read      # GitHub Models (gratuit) pour les analyses IA
 
 concurrency:
   group: pages
@@ -40,6 +41,7 @@ jobs:
       - name: Récupérer les matchs et les cotes
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TZ: Europe/Paris
           FOOTBALL_DATA_KEY: ${{ secrets.FOOTBALL_DATA_KEY }}
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
