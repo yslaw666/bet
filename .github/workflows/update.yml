@@ -14,7 +14,6 @@ permissions:
   contents: read
   pages: write
   id-token: write
-  models: read      # GitHub Models (gratuit) pour les analyses IA
 
 concurrency:
   group: pages
@@ -38,17 +37,10 @@ jobs:
       - name: Installer les dépendances du script
         run: npm ci --prefix scripts --no-audit --no-fund
 
-      # Outil officiel de GitHub Models (analyses IA gratuites).
-      - name: Installer gh models
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh extension install https://github.com/github/gh-models
-
       - name: Récupérer les matchs et les cotes
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TZ: Europe/Paris
           FOOTBALL_DATA_KEY: ${{ secrets.FOOTBALL_DATA_KEY }}
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}

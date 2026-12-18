@@ -4,7 +4,6 @@
 // Sans ANTHROPIC_API_KEY, rien n'est demandé : les analyses déjà écrites sont simplement gardées.
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
-import { execFile } from 'node:child_process';
 
 const MODEL = process.env.AI_MODEL || 'claude-opus-5-5';
 const HOURS_AHEAD = Number(process.env.AI_HOURS_AHEAD || 36);
@@ -30,11 +29,11 @@ export async function loadSite(data) {
 }
 
 // Deux façons d'écrire les analyses :
-// - Claude (payant) si le secret ANTHROPIC_API_KEY existe ;
-// - sinon GitHub Models (gratuit, environ 50 demandes par jour), avec le jeton fourni par GitHub Actions.
-const GH_MODEL = process.env.AI_GH_MODEL || 'openai/gpt-4.1';
-const GH_PER_DAY = Number(process.env.AI_GH_PER_DAY || 45); // on garde une marge sous la limite gratuite
-const GH_PER_RUN = 3;
+// - Google Gemini (gratuit, clé GEMINI_API_KEY créée sur Google AI Studio) ;
+// - Claude (payant) si le secret ANTHROPIC_API_KEY existe : il passe en premier.
+const GEMINI_MODEL = process.env.AI_GEMINI_MODEL || 'gemini-flash-latest';
+const GEMINI_PER_DAY = Number(process.env.AI_GEMINI_PER_DAY || 200); // sous la limite gratuite
+const GEMINI_PER_RUN = 3;
 
 async function claudeWriter() {
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
@@ -64,61 +63,32 @@ async function claudeWriter() {
   };
 }
 
-// Deux adresses : celle de GitHub Models, puis l'ancienne (Azure) si la première ne répond pas comme prévu.
-const GH_ENDPOINTS = [
-  { url: 'https://models.github.ai/inference/chat/completions', model: m => m },
-  { url: 'https://models.inference.ai.azure.com/chat/completions', model: m => m.replace(/^[^/]+\//, '') },
-];
-
-function githubWriter(token, log) {
-  let ep = 0; // adresse qui a marché la dernière fois
-  async function call(e, system, user) {
-    const res = await fetch(e.url, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: e.model(GH_MODEL), max_tokens: 1500, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
-    });
-    const body = await res.text();
-    let j = null;
-    try { j = JSON.parse(body); } catch { /* réponse qui n'est pas du JSON */ }
-    return { status: res.status, j, body };
-  }
-  // Outil officiel « gh models » (extension de la commande gh), installé par le workflow.
-  function viaCli(system, user) {
-    return new Promise(resolve => {
-      const child = execFile('gh', ['models', 'run', GH_MODEL, '--system-prompt', system, '--max-tokens', '1500'],
-        { env: { ...process.env, GH_TOKEN: token }, timeout: 120e3, maxBuffer: 1 << 20 },
-        (err, stdout, stderr) => resolve(err ? { err: (stderr || err.message).replace(/\s+/g, ' ').slice(0, 200) } : { text: stdout.trim() }));
-      child.stdin.end(user);
-    });
-  }
-  let cli = true;
+function geminiWriter(key) {
   return {
-    by: 'GitHub Models (GPT-4.1)', perRun: GH_PER_RUN, perDay: GH_PER_DAY,
+    by: 'Gemini (Google)', perRun: GEMINI_PER_RUN, perDay: GEMINI_PER_DAY,
     async write(system, user) {
-      if (cli) {
-        const r = await viaCli(system, user);
-        if (r.text) return { text: r.text };
-        if (/rate ?limit|429|too many/i.test(r.err || '')) return { stop: 'limite gratuite de GitHub Models atteinte' };
-        log(`IA : gh models → ${r.err || 'réponse vide'}`);
-        cli = false;
-      }
-      let last = '';
-      for (let i = ep; i < GH_ENDPOINTS.length; i++) {
-        let r;
-        try { r = await call(GH_ENDPOINTS[i], system, user); }
-        catch (e) { last = `${GH_ENDPOINTS[i].url} injoignable (${e.message})`; continue; }
-        if (r.status === 429) return { stop: 'limite gratuite de GitHub Models atteinte' };
-        const c = r.j && r.j.choices && r.j.choices[0];
-        if (r.status >= 200 && r.status < 300 && c) {
-          ep = i;
-          if (c.finish_reason === 'content_filter') return { skip: 'refusé' };
-          return { text: String((c.message && c.message.content) || '').trim() };
-        }
-        last = `${GH_ENDPOINTS[i].url} → ${r.status} ${r.body.replace(/\s+/g, ' ').slice(0, 160)}`;
-        log(`IA : ${last}`);
-      }
-      return { stop: `GitHub Models ne répond pas (${last})`, error: true };
+      let res;
+      try {
+        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+          method: 'POST',
+          headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: system }] },
+            contents: [{ role: 'user', parts: [{ text: user }] }],
+            generationConfig: { maxOutputTokens: 4000 },
+          }),
+        });
+      } catch (e) { return { stop: `Gemini injoignable (${e.message})`, error: true }; }
+      const body = await res.text();
+      if (res.status === 429) return { stop: 'limite gratuite de Gemini atteinte' };
+      if (res.status === 400 && /API_KEY|api key/i.test(body)) return { stop: 'clé GEMINI_API_KEY refusée', error: true };
+      if (res.status === 401 || res.status === 403) return { stop: `Gemini refuse l'accès (${res.status})`, error: true };
+      let j = null;
+      try { j = JSON.parse(body); } catch { /* pas du JSON */ }
+      if (!res.ok || !j) return { skip: `Gemini : erreur ${res.status} ${body.replace(/\s+/g, ' ').slice(0, 160)}`, error: true };
+      const c = j.candidates && j.candidates[0];
+      if (!c || !c.content) return { skip: `refusé (${(c && c.finishReason) || (j.promptFeedback && j.promptFeedback.blockReason) || 'sans réponse'})` };
+      return { text: (c.content.parts || []).map(x => x.text || '').join('').trim() };
     },
   };
 }
@@ -135,8 +105,8 @@ export async function addAi(data, prev, now, log, errors) {
 
   let writer;
   if (process.env.ANTHROPIC_API_KEY) writer = await claudeWriter();
-  else if (process.env.GITHUB_TOKEN && process.env.AI_GITHUB_MODELS !== '0') writer = githubWriter(process.env.GITHUB_TOKEN, log);
-  else { log('Pas de nouvelle analyse IA (ni ANTHROPIC_API_KEY ni GITHUB_TOKEN).'); return { ai, quota }; }
+  else if (process.env.GEMINI_API_KEY) writer = geminiWriter(process.env.GEMINI_API_KEY);
+  else { log('Pas de nouvelle analyse IA : ajoute le secret GEMINI_API_KEY (gratuit) pour les activer.'); return { ai, quota }; }
 
   let room = writer.perRun;
   if (writer.perDay) room = Math.min(room, writer.perDay - quota.n);
