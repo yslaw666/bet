@@ -205,24 +205,52 @@ App.views = (() => {
     el.innerHTML = html;
   }
 
+  // Prédiction : le match simulé 100 000 fois (voir js/sim.js).
+  function simCard(m, H, A, an) {
+    const r = App.sim.forMatch(m, an.pred);
+    const out = [[r.p1, `Victoire ${H.name}`], [r.pX, 'Match nul'], [r.p2, `Victoire ${A.name}`]].sort((a, b) => b[0] - a[0]);
+    const fav = out[0];
+    const conf = fav[0] >= 0.6 ? 'forte' : fav[0] >= 0.45 ? 'moyenne' : 'faible';
+    const lbl = { 1: H.name, N: 'Nul', 2: A.name };
+    const maxScore = r.top[0].p, maxGoals = Math.max(...r.goals);
+    const n = r.n.toLocaleString('fr-FR');
+    const nw = t => `<span class="nw">${t}</span>`;
+    return `<section class="card pad sim">
+      <div class="sim-head"><h3>Prédiction</h3><span class="mute small">${n} matchs simulés en ${r.ms} ms</span></div>
+      <div class="verdict">
+        <div><small>Issue la plus probable</small><b>${esc(fav[1])}</b><span>${U.pct(fav[0], 0)} des simulations · confiance ${conf}</span></div>
+        <div><small>Score le plus probable</small><b>${r.top[0].s}</b><span>${U.pct(r.top[0].p, 1)} des simulations</span></div>
+      </div>
+      <div class="pbar" role="img" aria-label="${esc(H.name)} ${U.pct(r.p1, 0)}, nul ${U.pct(r.pX, 0)}, ${esc(A.name)} ${U.pct(r.p2, 0)}">
+        <span class="p1" style="flex:${r.p1}">${U.pct(r.p1, 0)}</span>
+        <span class="px" style="flex:${r.pX}">${U.pct(r.pX, 0)}</span>
+        <span class="p2" style="flex:${r.p2}">${U.pct(r.p2, 0)}</span>
+      </div>
+      <div class="plegend"><span>${esc(H.name)}</span><span>Nul</span><span>${esc(A.name)}</span></div>
+      <div class="sim-grid">
+        <div><h4>Scores les plus fréquents</h4>
+          ${r.top.map(x => `<div class="hrow"><span>${x.s}</span><i style="width:${(x.p / maxScore) * 100}%"></i><b>${U.pct(x.p, 1)}</b></div>`).join('')}</div>
+        <div><h4>Nombre de buts dans le match</h4>
+          ${r.goals.map((g, i) => `<div class="hrow"><span>${i === 6 ? '6+' : i}</span><i style="width:${(g / maxGoals) * 100}%"></i><b>${U.pct(g, 0)}</b></div>`).join('')}</div>
+      </div>
+      <div class="facts">
+        <div><small>Buts attendus</small><b>${U.fmt(r.lh, 1)} – ${U.fmt(r.la, 1)}</b></div>
+        <div><small>Plus de 1,5 / 2,5 / 3,5 buts</small><b>${nw(U.pct(r.o15, 0))} · ${nw(U.pct(r.o25, 0))} · ${nw(U.pct(r.o35, 0))}</b></div>
+        <div><small>Les deux marquent</small><b>${U.pct(r.btts, 0)}</b></div>
+        <div><small>Ouvre le score</small><b>${nw(esc(H.short) + ' ' + U.pct(r.firstH, 0))} · ${nw(esc(A.short) + ' ' + U.pct(r.firstA, 0))}</b></div>
+        <div><small>Ne prend pas de but</small><b>${nw(esc(H.short) + ' ' + U.pct(r.csH, 0))} · ${nw(esc(A.short) + ' ' + U.pct(r.csA, 0))}</b></div>
+        <div><small>Mi-temps / fin (le plus fréquent)</small><b>${esc(lbl[r.htft[0].k[0]])} / ${esc(lbl[r.htft[0].k[2]])}</b> <span class="mute">${U.pct(r.htft[0].p, 0)}</span></div>
+      </div>
+      <p class="note">Chaque simulation tire la forme du jour des deux équipes, le nombre de buts de chacune et la minute de chaque but,
+      à partir des probabilités estimées ci-dessous (modèle + avis des bookmakers). Ce n'est pas une certitude :
+      même l'issue la plus probable ne se produit que dans ${U.pct(fav[0], 0)} des cas.</p>
+    </section>`;
+  }
+
   function analyseTab(m, H, A, now) {
     const an = S().analyse(m), p = an.pred;
     const started = P().status(m, now).s !== 'upcoming';
-    let html = `<section class="card pad">
-      <h3>Probabilités estimées</h3>
-      <div class="pbar" role="img" aria-label="${esc(H.name)} ${U.pct(p['1'], 0)}, nul ${U.pct(p.X, 0)}, ${esc(A.name)} ${U.pct(p['2'], 0)}">
-        <span class="p1" style="flex:${p['1']}">${U.pct(p['1'], 0)}</span>
-        <span class="px" style="flex:${p.X}">${U.pct(p.X, 0)}</span>
-        <span class="p2" style="flex:${p['2']}">${U.pct(p['2'], 0)}</span>
-      </div>
-      <div class="plegend"><span>${esc(H.name)}</span><span>Nul</span><span>${esc(A.name)}</span></div>
-      <div class="facts">
-        <div><small>Buts attendus</small><b>${U.fmt(p.lh, 1)} – ${U.fmt(p.la, 1)}</b></div>
-        <div><small>Score le plus probable</small><b>${p.score.h}-${p.score.a}</b> <span class="mute">(${U.pct(p.score.p, 0)})</span></div>
-        <div><small>Plus de 2,5 buts</small><b>${U.pct(p.O25, 0)}</b></div>
-        <div><small>Les deux marquent</small><b>${U.pct(p.BTTS_Y, 0)}</b></div>
-      </div>
-    </section>`;
+    let html = simCard(m, H, A, an);
     if (!m.odds) html += `<p class="note">Pas encore de cotes pour ce match : les probabilités viennent du modèle seul.
       Dès qu'un bookmaker cote un pari au-dessus de sa « cote juste », c'est un value bet.</p>`;
     else if (started) html += `<p class="note">Le match a commencé : les cotes ci-dessous sont celles d'avant-match.</p>`;
