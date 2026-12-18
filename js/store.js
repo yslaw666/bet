@@ -1,0 +1,42 @@
+// Réglages et paris enregistrés dans le navigateur (localStorage).
+App.store = (() => {
+  const KEY = 'yslawbet:v1';
+  const DEFAULT_SETTINGS = {
+    bankroll: 100,   // capital consacré aux paris, en €
+    threshold: 5,    // valeur minimale (%) pour signaler un value bet
+    kelly: 0.25,     // fraction de Kelly appliquée
+    maxStake: 5,     // mise maximale en % de la bankroll
+  };
+
+  let state = load();
+
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY));
+      if (s) return { settings: { ...DEFAULT_SETTINGS, ...s.settings }, bets: s.bets || [] };
+    } catch (e) { /* stockage indisponible ou illisible */ }
+    return { settings: { ...DEFAULT_SETTINGS }, bets: [] };
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+  }
+
+  return {
+    settings: () => state.settings,
+    setSettings(patch) { Object.assign(state.settings, patch); save(); },
+    bets: () => state.bets,
+    addBet(b) {
+      const bet = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        created: Date.now(), status: 'pending', ...b };
+      state.bets.unshift(bet);
+      save();
+      return bet;
+    },
+    updateBet(id, patch) {
+      const b = state.bets.find(x => x.id === id);
+      if (b) { Object.assign(b, patch); save(); }
+    },
+    removeBet(id) { state.bets = state.bets.filter(x => x.id !== id); save(); },
+    clearBets() { state.bets = []; save(); },
+  };
+})();

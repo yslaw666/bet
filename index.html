@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="yslaw Bet : matchs, scores, cotes et value bets pour mieux parier.">
+<title>yslaw Bet</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2311a36a'/%3E%3Ctext x='32' y='44' font-family='Arial' font-weight='700' font-size='34' text-anchor='middle' fill='white'%3EY%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <a class="logo" href="#/"><span class="mark">Y</span>yslaw <b>Bet</b></a>
+    <nav class="sports" id="sports" aria-label="Sports"></nav>
+  </div>
+  <nav class="tabs" id="tabs" aria-label="Sections">
+    <a href="#/" data-r="matchs">Matchs</a>
+    <a href="#/value" data-r="value">Value bets</a>
+    <a href="#/classements" data-r="classements">Classements</a>
+    <a href="#/paris" data-r="paris">Mes paris</a>
+    <a href="#/reglages" data-r="reglages">Réglages</a>
+  </nav>
+</header>
+<div class="demo" id="demo" role="note"><b>Mode démo</b> : matchs, scores et cotes inventés, générés automatiquement. Ne parie pas sur ces données.</div>
+<main id="view"></main>
+<footer>
+  <p>Les probabilités sont des estimations : aucun pari n'est sûr. Ne mise que ce que tu peux perdre. 18+ ·
+  Besoin d'aide : Joueurs Info Service, 09 74 75 13 13 (appel non surtaxé).</p>
+</footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="js/util.js"></script>
+<script src="js/model.js"></script>
+<script src="js/store.js"></script>
+<script src="js/sports/football/sample.js"></script>
+<script src="js/sports/football/index.js"></script>
+<script src="js/views.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
