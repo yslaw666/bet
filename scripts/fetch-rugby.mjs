@@ -23,7 +23,7 @@ const ODDS_EVERY_MS = Number(process.env.RUGBY_ODDS_EVERY_HOURS || 24) * 3600e3;
 const ODDS_RESERVE = 60; // crédits The Odds API laissés au football
 const PREVIOUS_URL = process.env.PREVIOUS_RUGBY_URL;
 const OUT_DIR = new URL('../data/', import.meta.url);
-const PHOTOS_PER_RUN = Number(process.env.PHOTOS_PER_RUN ?? 15);
+const PHOTOS_PER_RUN = Number(process.env.PHOTOS_PER_RUN ?? 8);
 const PHOTO_RETRY_MS = 7 * 864e5;
 const LINEUP_EVERY_MS = 2 * 3600e3;      // compositions : relevées toutes les 2 h dans les 3 jours avant le match
 const PROD2_FULL_EVERY_MS = 12 * 3600e3; // Pro D2 : toutes les journées deux fois par jour, sinon celles du moment
@@ -428,7 +428,8 @@ async function main() {
 
   // Marqueurs d'essais et photos.
   const scorers = tryScorers(matches);
-  const photos = await updatePhotos(scorers, teams, (prev && prev.photos) || {}, now);
+  // Après le grand relevé de la Pro D2, le quota TheSportsDB est épuisé : les photos attendront le passage suivant.
+  const photos = prod2Full === now ? { ...((prev && prev.photos) || {}) } : await updatePhotos(scorers, teams, (prev && prev.photos) || {}, now);
   for (const x of Object.values(scorers)) for (const p of x.list) p.photo = (photos[p.name] && photos[p.name].url) || espnPhoto(p.pid);
 
   const lastOdds = Math.max(0, ...Object.values(oddsFetched));

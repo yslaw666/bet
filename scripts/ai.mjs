@@ -152,7 +152,8 @@ export async function addAi(data, prev, now, log, errors, { sport = 'football' }
 
   const todo = data.matches
     .filter(m => m.status === 'upcoming' && m.kickoff > now && m.kickoff - now < HOURS_AHEAD * 3600e3)
-    .filter(m => m.odds || m.kickoff - now < 6 * 3600e3)
+    // Football : on attend les cotes (ou 6 h avant). Rugby : peu de compétitions sont cotées, on n'attend pas.
+    .filter(m => m.odds || sport === 'rugby' || m.kickoff - now < 6 * 3600e3)
     .filter(m => !ai[m.id] || ai[m.id].v !== AI_VERSION || (!ai[m.id].odds && m.odds))
     .sort((a, b) => a.kickoff - b.kickoff)
     .slice(0, room);
