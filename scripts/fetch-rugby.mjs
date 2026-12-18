@@ -32,11 +32,11 @@ const PROD2_FULL_EVERY_MS = 12 * 3600e3; // Pro D2 : toutes les journées deux f
 // bonus : écart d'essais pour le bonus offensif (Top 14 / Pro D2 : 3 de plus que l'adversaire ; ailleurs : 4 essais)
 // et écart de points maximal pour le bonus défensif.
 const LEAGUES = [
-  { id: 'top14', espn: 270559, name: 'Top 14', country: 'France', odds: /top ?14/i, bonus: { tryDiff: 3, def: 5 } },
+  { id: 'top14', espn: 270559, logos: 4430, name: 'Top 14', country: 'France', odds: /top ?14/i, bonus: { tryDiff: 3, def: 5 } },
   { id: 'prod2', tsdb: 5172, name: 'Pro D2', country: 'France', odds: /pro ?d2/i, bonus: { tryDiff: 3, def: 5 }, rounds: 30 },
-  { id: 'prem', espn: 267979, name: 'Premiership', country: 'Angleterre', odds: /premiership/i, bonus: { tries: 4, def: 7 } },
-  { id: 'urc', espn: 270557, name: 'URC', country: 'Irlande, Écosse, Galles, Italie, Afrique du Sud', odds: /united rugby|urc/i, bonus: { tries: 4, def: 7 } },
-  { id: 'ecc', espn: 271937, name: 'Champions Cup', country: 'Europe', odds: /champions cup/i, bonus: { tries: 4, def: 7 }, cup: true },
+  { id: 'prem', espn: 267979, logos: 4414, name: 'Premiership', country: 'Angleterre', odds: /premiership/i, bonus: { tries: 4, def: 7 } },
+  { id: 'urc', espn: 270557, logos: 4446, name: 'URC', country: 'Irlande, Écosse, Galles, Italie, Afrique du Sud', odds: /united rugby|urc/i, bonus: { tries: 4, def: 7 } },
+  { id: 'ecc', espn: 271937, logos: 4550, name: 'Champions Cup', country: 'Europe', odds: /champions cup/i, bonus: { tries: 4, def: 7 }, cup: true },
   { id: 'chal', espn: 272073, name: 'Challenge Cup', country: 'Europe', odds: /challenge cup/i, bonus: { tries: 4, def: 7 }, cup: true },
   { id: '6n', espn: 180659, name: 'Six Nations', country: 'Europe', odds: /six nations/i, bonus: { tries: 4, def: 7 }, intl: true },
 ];
@@ -229,7 +229,12 @@ function similarity(a, b) {
   const A = tokens(a), B = tokens(b);
   let inter = 0;
   for (const w of A) if (B.has(w)) inter++;
-  if (!inter) for (const w of A) for (const v of B) if (w.length >= 3 && v.length >= 3 && (w.startsWith(v) || v.startsWith(w))) inter += 0.5;
+  if (!inter) for (const w of A) for (const v of B) {
+    let k = 0;
+    while (k < w.length && k < v.length && w[k] === v[k]) k++;
+    // « Bayonne » / « Bayonnais », « Toulon » / « Toulonnais »
+    if (w.length >= 3 && v.length >= 3 && (w.startsWith(v) || v.startsWith(w) || k >= 5)) inter += 0.5;
+  }
   return inter / Math.min(A.size, B.size);
 }
 
@@ -240,6 +245,36 @@ async function findPhoto(p, team) {
   const img = best && (best.strCutout || best.strThumb);
   return img ? img + '/small' : null;
 }
+// Logos : ESPN met parfois un drapeau de pays à la place du logo d'un club (Vannes, Perpignan…) ou n'en a pas.
+// On prend alors le logo de TheSportsDB (début de saison de la compétition : toutes les équipes y sont).
+const badLogo = (t, lg) => !t.crest || (/\/countries\//.test(t.crest) && !(lg && lg.intl));
+async function fixLogos(teams, matches, prev) {
+  const fixed = { ...((prev && prev.logoFix) || {}) };
+  for (const [id, url] of Object.entries(fixed)) if (teams[id] && url && badLogo(teams[id], LEAGUES.find(l => l.id === teams[id].league))) teams[id].crest = url;
+  for (const L of LEAGUES.filter(l => l.logos)) {
+    const ids = new Set(matches.filter(m => m.league === L.id).flatMap(m => [m.home, m.away]));
+    const bad = [...ids].filter(id => teams[id] && badLogo(teams[id], L) && !(id in fixed));
+    if (!bad.length) continue;
+    try {
+      const body = await tsdbGet(`eventsseason.php?id=${L.logos}&s=${tsdbSeason(Date.now())}`);
+      const badges = new Map();
+      for (const e of (body && body.events) || []) {
+        if (e.strHomeTeamBadge) badges.set(e.strHomeTeam, e.strHomeTeamBadge);
+        if (e.strAwayTeamBadge) badges.set(e.strAwayTeam, e.strAwayTeamBadge);
+      }
+      for (const id of bad) {
+        let best = null;
+        for (const [name, url] of badges) { const sc = similarity(teams[id].name, name); if (sc >= 0.5 && (!best || sc > best.sc)) best = { sc, url, name }; }
+        fixed[id] = best ? best.url + '/small' : null;
+        if (best) { teams[id].crest = fixed[id]; log(`  logo de ${teams[id].name} : ${best.name} (TheSportsDB)`); }
+        else if (/\/countries\//.test(teams[id].crest || '')) teams[id].crest = null;
+      }
+    } catch (e) { log(`  logos ${L.name} : ${e.message.slice(0, 60)}`); }
+    await sleep(2100);
+  }
+  return fixed;
+}
+
 const espnPhoto = pid => (pid ? `https://a.espncdn.com/i/headshots/rugby/players/full/${pid}.png` : null);
 
 async function updatePhotos(scorers, teams, old, now) {
@@ -375,6 +410,8 @@ async function main() {
   }
   if (!matches.length) { console.error('Aucun match de rugby récupéré :', errors.join(' | ')); process.exit(1); }
 
+  const logoFix = await fixLogos(teams, matches, prev);
+
   // Compositions : gardées d'un passage à l'autre, relevées pour les matchs ESPN des 3 prochains jours.
   for (const m of matches) {
     const old = prevMatches.get(m.id);
@@ -436,7 +473,7 @@ async function main() {
   const data = {
     demo: false, sport: 'rugby', updated: now,
     oddsUpdated: lastOdds || null, oddsFetched, oddsRemaining: remaining, oddsKeys, oddsKeysAt: prev && oddsKeys === prev.oddsKeys ? prev.oddsKeysAt : oddsKeys ? now : null,
-    prod2Full, errors,
+    prod2Full, logoFix, errors,
     leagues: LEAGUES.map(({ id, name, country, cup, intl, bonus }) => ({ id, name, country, bonus, ...(cup ? { cup } : {}), ...(intl ? { intl } : {}) })),
     teams, matches, scorers, photos,
     bookNames: books,
