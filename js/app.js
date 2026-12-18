@@ -101,11 +101,17 @@
     };
     paint();
     try {
-      const res = await App.aiSample(App.ai.prompt(m), {
+      // Recherche web (absents, compositions probables) si Claude la propose ici.
+      let web = false;
+      try { web = !!(App.aiSample.limits && (await App.aiSample.limits()).webSearch); } catch (e) { /* sans recherche */ }
+      ans.web = web;
+      const res = await App.aiSample(App.ai.prompt(m, web), {
         cache: false,
+        ...(web ? { webSearch: true } : {}),
         onText: ({ text }) => { ans.text = text; paint(); },
       });
       ans.text = res.text;
+      ans.sources = (res.sources || []).map(x => ({ url: String(x.url || ''), title: String(x.title || '') }));
     } catch (err) {
       ans.error = err && err.code === 'rate_limited' ? "Trop de demandes pour le moment : réessaie dans quelques minutes."
         : err && err.code === 'not_granted' ? "L'accès à Claude n'a pas été autorisé pour cette page."

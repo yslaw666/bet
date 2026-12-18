@@ -8,7 +8,7 @@ import { readFile } from 'node:fs/promises';
 const MODEL = process.env.AI_MODEL || 'claude-opus-5-5';
 const HOURS_AHEAD = Number(process.env.AI_HOURS_AHEAD || 36);
 const PER_RUN = Number(process.env.AI_PER_RUN ?? 6); // analyses écrites au plus par passage (toutes les 5 min)
-const AI_VERSION = 2; // même valeur que App.ai.VERSION (js/ai.js)
+const AI_VERSION = 3; // même valeur que App.ai.VERSION (js/ai.js)
 const SITE_FILES = ['js/util.js', 'js/model.js', 'js/sim.js', 'js/store.js', 'js/sports/football/core.js',
   'js/sports/football/live.js', 'js/sports/football/index.js', 'js/ai.js'];
 
@@ -32,15 +32,18 @@ export async function loadSite(data) {
 // - Google Gemini (gratuit, clé GEMINI_API_KEY créée sur Google AI Studio) ;
 // - Claude (payant) si le secret ANTHROPIC_API_KEY existe : il passe en premier.
 // Modèles essayés dans l'ordre : d'abord les plus rapides (peu ou pas de réflexion avant d'écrire).
-const GEMINI_MODELS = process.env.AI_GEMINI_MODEL ? [{ model: process.env.AI_GEMINI_MODEL }] : [
+// `search` : le modèle cherche sur Google (blessés, compositions probables…) avant d'écrire.
+// Les derniers de la liste, sans recherche, ne servent que si la recherche est refusée.
+const GEMINI_MODELS = process.env.AI_GEMINI_MODEL ? [{ model: process.env.AI_GEMINI_MODEL, search: true }] : [
+  { model: 'gemini-flash-lite-latest', search: true },
+  { model: 'gemini-2.5-flash', thinking: { thinkingBudget: 0 }, search: true },
+  { model: 'gemini-flash-latest', search: true },
   { model: 'gemini-flash-lite-latest' },
-  { model: 'gemini-2.5-flash', thinking: { thinkingBudget: 0 } },
-  { model: 'gemini-flash-latest' },
 ];
 const GEMINI_PER_DAY = Number(process.env.AI_GEMINI_PER_DAY || 200); // sous la limite gratuite
 const GEMINI_PER_RUN = 3;
-const AI_TIME_BUDGET = 150e3; // au plus 2 min 30 d'IA par mise à jour, pour que le site reste à jour
-const AI_TIMEOUT = 60e3;      // une analyse qui tarde plus est abandonnée (réessayée au passage suivant)
+const AI_TIME_BUDGET = 200e3; // au plus 2 min 30 d'IA par mise à jour, pour que le site reste à jour
+const AI_TIMEOUT = 90e3;      // une analyse qui tarde plus est abandonnée (réessayée au passage suivant)
 
 async function claudeWriter() {
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
@@ -56,7 +59,7 @@ async function claudeWriter() {
           // Si le modèle refuse (filtre de sécurité), l'API relance la demande sur un autre modèle.
           betas: ['server-side-fallback-2026-07-01'],
           fallbacks: 'default',
-          system,
+          system: system.plain,
           messages: [{ role: 'user', content: user }],
         });
         if (res.stop_reason === 'refusal') return { skip: 'refusé' };
@@ -78,7 +81,12 @@ function geminiWriter(key, log) {
       method: 'POST',
       headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(AI_TIMEOUT),
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig }),
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: c.search ? system.web : system.plain }] },
+        contents: [{ role: 'user', parts: [{ text: user }] }],
+        generationConfig,
+        ...(c.search ? { tools: [{ google_search: {} }] } : {}),
+      }),
     });
     const body = await res.text();
     let j = null;
@@ -105,8 +113,14 @@ function geminiWriter(key, log) {
         if (!r.j || r.status !== 200) return { skip: `Gemini : erreur ${r.status} ${r.body.replace(/\s+/g, ' ').slice(0, 160)}`, error: true };
         const cand = r.j.candidates && r.j.candidates[0];
         if (!cand || !cand.content) return { skip: `refusé (${(cand && cand.finishReason) || (r.j.promptFeedback && r.j.promptFeedback.blockReason) || 'sans réponse'})` };
-        log(`IA : ${c.model} a répondu en ${Math.round((Date.now() - t) / 1000)} s`);
-        return { text: (cand.content.parts || []).map(x => x.text || '').join('').trim() };
+        // Pages trouvées par la recherche Google, affichées sous l'analyse.
+        const seen = new Set();
+        const sources = ((cand.groundingMetadata && cand.groundingMetadata.groundingChunks) || [])
+          .map(g => g.web).filter(w => w && /^https:\/\//.test(w.uri || ''))
+          .filter(w => !seen.has(w.title || w.uri) && seen.add(w.title || w.uri))
+          .slice(0, 8).map(w => ({ url: w.uri, title: String(w.title || '').slice(0, 80) }));
+        log(`IA : ${c.model}${c.search ? ' avec recherche' : ''} a répondu en ${Math.round((Date.now() - t) / 1000)} s (${sources.length} sources)`);
+        return { text: (cand.content.parts || []).map(x => x.text || '').join('').trim(), sources, web: !!c.search };
       }
       k = 0;
       return { stop: 'aucun modèle Gemini disponible', error: true };
@@ -148,12 +162,12 @@ export async function addAi(data, prev, now, log, errors) {
     if (Date.now() - t0 > AI_TIME_BUDGET) { log('IA : temps écoulé, la suite au prochain passage'); break; }
     const m = P.match(x.id);
     const name = `${P.team(m.home).name} – ${P.team(m.away).name}`;
-    const r = await writer.write(App.ai.INSTRUCTIONS, `Données du match :\n${App.ai.facts(m)}`);
+    const r = await writer.write({ plain: App.ai.instructions(false), web: App.ai.instructions(true) }, `Données du match :\n${App.ai.facts(m)}`);
     quota.n++;
     if (r.stop) { (r.error ? errors : { push: log }).push(`Analyse IA : ${r.stop}`); break; }
     if (r.skip) { (r.error ? errors : { push: log }).push(`Analyse IA (${name}) : ${r.skip}`); continue; }
     if (!r.text) continue;
-    ai[m.id] = { text: r.text, at: now, odds: !!m.odds, v: AI_VERSION, by: writer.by };
+    ai[m.id] = { text: r.text, at: now, odds: !!m.odds, v: AI_VERSION, by: writer.by, ...(r.sources && r.sources.length ? { sources: r.sources } : {}), ...(r.web ? { web: true } : {}) };
     log(`IA (${writer.by}) : analyse de ${name}`);
   }
   return { ai, quota };

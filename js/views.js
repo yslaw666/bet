@@ -403,6 +403,13 @@ App.views = (() => {
     return html;
   }
 
+  // Pages web utilisées par l'IA (seulement des liens https).
+  function sourcesHtml(list) {
+    const ok = (list || []).filter(x => x && /^https:\/\//.test(x.url || '')).slice(0, 8);
+    if (!ok.length) return '';
+    return `<div class="ai-src"><small>Sources</small>${ok.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title || new URL(x.url).hostname)}</a>`).join('')}</div>`;
+  }
+
   function aiCard(m, now) {
     const live = App.aiAnswers && App.aiAnswers.get(m.id);
     const saved = P().ai && P().ai(m.id);
@@ -415,8 +422,9 @@ App.views = (() => {
     return `<section class="card pad ai" aria-live="polite">
       <div class="sim-head"><h3>Analyse IA</h3><span class="mute small">${esc(when)}</span></div>
       <div class="ai-text">${text ? aiHtml(text) : `<p class="mute">Claude lit les chiffres du match (classement, forme, simulation, cotes) et donne son avis.</p>`}</div>
+      ${sourcesHtml(live ? live.sources : saved && !live ? saved.sources : null)}
       ${live && live.error ? `<p class="note">${esc(live.error)}</p>` : ''}
-      <div class="ai-foot">${btn}<span class="mute small">Avis écrit par ${esc(live ? 'Claude' : (saved && saved.by) || 'une IA')} à partir des chiffres du site. Il ne connaît ni les blessés ni les compositions.</span></div>
+      <div class="ai-foot">${btn}<span class="mute small">Avis écrit par ${esc(live ? 'Claude' : (saved && saved.by) || 'une IA')} à partir des chiffres du site${(live ? live.web : saved && saved.web) ? ' et de recherches sur le web (absents, compositions probables) : vérifie les infos de dernière minute avant de parier' : '. Il ne connaît ni les blessés ni les compositions'}.</span></div>
     </section>`;
   }
 

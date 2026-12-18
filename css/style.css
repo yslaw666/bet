@@ -397,3 +397,7 @@ footer p { max-width: 900px; margin: 0 auto; }
 .sgrid td.real { outline: 3px solid var(--flood); outline-offset: -1px; }
 .sgrid th { font-size: 13px; font-weight: 700; color: color-mix(in srgb, var(--ink) 55%, transparent); padding: 0 6px; }
 .sgrid-leg { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; margin-top: 10px; font-size: 13px; color: color-mix(in srgb, var(--ink) 65%, transparent); }
+.ai-src { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 4px 0 10px; }
+.ai-src small { width: 100%; font-weight: 700; color: color-mix(in srgb, var(--ink) 60%, transparent); }
+.ai-src a { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--surface2); color: var(--ink); text-decoration: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-src a:hover { text-decoration: underline; }

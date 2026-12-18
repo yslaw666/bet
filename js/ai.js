@@ -8,20 +8,35 @@ App.ai = (() => {
   const pc = p => Math.round(p * 100) + ' %';
 
   // Version du format : quand elle change, le site GitHub réécrit les analyses (scripts/ai.mjs).
-  const VERSION = 2;
-  const INSTRUCTIONS = `Tu es l'analyste foot du site yslaw Bet, qui aide un parieur français.
-Écris en français l'analyse d'avant-match du match ci-dessous, à partir des seuls chiffres fournis.
+  const VERSION = 3;
 
+  // Consignes données à l'IA. Avec `search`, elle cherche d'abord sur le web les absents et les compositions.
+  function instructions(search) {
+    const web = search ? `
+Recherche sur le web, avant d'écrire :
+- Cherche les informations d'avant-match récentes (7 derniers jours) sur CE match, à la date indiquée : blessés, suspendus, joueurs incertains, retours de blessure, compositions probables, déclarations des entraîneurs, enjeux (course au titre, maintien, qualification), calendrier chargé ou rotation.
+- Fais plusieurs recherches (en français, en anglais et dans la langue du pays des clubs) et préfère les sources fiables : sites officiels des clubs et des compétitions, grands médias sportifs, sites spécialisés dans les compositions probables.
+- N'écris une absence ou une composition que si une source trouvée la mentionne, et dis « incertain » ou « probable » quand c'est le cas. Si tu ne trouves rien de fiable, dis-le en une phrase.
+- Tiens compte des absences dans tout ton avis : ne mets jamais en avant un buteur blessé ou suspendu, et dis si une absence importante change le pronostic des chiffres.
+` : `
+- N'invente rien : pas de blessés, de suspensions, de compositions, d'arbitre, de cartons, de corners ni d'actualité, car ces informations ne sont pas dans les données. Si une information manque, n'en parle pas.`;
+    const parts = search
+      ? `le favori et pourquoi ; « ## Absents et compositions probables » (absents, incertains, puis les onze probables de chaque équipe s'ils sont connus) ; les scores les plus probables ; les joueurs à suivre (buteurs, en tenant compte des absents) ; la forme récente des deux équipes ; le classement ou les confrontations directes ; la dernière s'appelle exactement « ## Notre idée de pari »`
+      : `le favori et pourquoi ; les scores les plus probables ; les joueurs à suivre (buteurs) ; la forme récente des deux équipes ; le classement ou les confrontations directes ; la dernière s'appelle exactement « ## Notre idée de pari »`;
+    return `Tu es l'analyste foot du site yslaw Bet, qui aide un parieur français.
+Écris en français l'analyse d'avant-match du match ci-dessous${search ? ', à partir des chiffres fournis et de ce que tu trouves sur le web' : ', à partir des seuls chiffres fournis'}.
+${web}
 Règles :
-- N'invente rien : pas de blessés, de suspensions, de compositions, d'arbitre, de cartons, de corners ni d'actualité, car ces informations ne sont pas dans les données. Si une information manque, n'en parle pas.
-- Cite des chiffres précis tirés des données (séries, buts marqués et encaissés, classement, pourcentages de la simulation, buts des joueurs).
-- Les probabilités viennent d'un mélange de notre modèle statistique et de l'avis des bookmakers ; la simulation joue le match 100 000 fois.
+- Cite des chiffres précis tirés des données (séries, buts marqués et encaissés, classement, pourcentages de la simulation, buts des joueurs). Ne change pas ces chiffres.
+- Les probabilités viennent d'un mélange de notre modèle statistique et de l'avis des bookmakers ; la simulation joue le match 100 000 fois. Elles ne tiennent pas compte des absents : à toi de dire s'ils changent la donne.
 - Un pari n'est conseillé que si sa valeur est d'au moins 7 % chez un bookmaker du parieur. Sinon, dis clairement qu'il n'y a pas de pari intéressant et propose au plus une piste à surveiller.
 - Un pari « à vérifier » (gros écart entre modèle et bookmakers) demande de la prudence : dis-le.
 - Ton journalistique, direct et concret, sans promesse de gain.
 
-Format : 5 ou 6 parties, 300 à 420 mots au total. Chaque partie commence par une ligne « ## » suivie d'un titre court qui résume l'idée (exemple : « ## Lyon favori à domicile »), puis un paragraphe de 2 à 4 phrases. Pas d'autre markdown (ni gras, ni listes).
-Parties, dans cet ordre : le favori et pourquoi ; les scores les plus probables ; les joueurs à suivre (buteurs) ; la forme récente des deux équipes ; le classement ou les confrontations directes ; la dernière s'appelle exactement « ## Notre idée de pari ».`;
+Format : ${search ? '6 ou 7 parties, 380 à 560 mots' : '5 ou 6 parties, 300 à 420 mots'} au total. Chaque partie commence par une ligne « ## » suivie d'un titre court qui résume l'idée (exemple : « ## Lyon favori à domicile »), puis un paragraphe de 2 à 4 phrases. Pas d'autre markdown (ni gras, ni listes, ni liens, ni numéros de sources entre crochets).
+Parties, dans cet ordre : ${parts}.`;
+  }
+  const INSTRUCTIONS = instructions(false);
 
   // Classement d'une équipe dans un championnat : « 3e sur 18, 31 pts en 15 matchs, diff. +12 ».
   function rank(teamId, leagueId) {
@@ -53,6 +68,7 @@ Parties, dans cet ordre : le favori et pourquoi ; les scores les plus probables 
     const out = [];
     out.push(`Match : ${H.name} (domicile) contre ${A.name} (extérieur)`);
     out.push(`Compétition : ${L ? L.name : m.league}${P().roundLabel(m) ? ' · ' + P().roundLabel(m) : ''} · ${U.dayTime(m.kickoff)}`);
+    out.push(`Date du match : ${new Date(m.kickoff).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' })} (heure de Paris)`);
 
     for (const T of [H, A]) {
       const ranks = [];
@@ -92,7 +108,7 @@ Parties, dans cet ordre : le favori et pourquoi ; les scores les plus probables 
   }
 
   // Le texte complet envoyé à Claude depuis le navigateur (consignes + chiffres).
-  const prompt = m => `${INSTRUCTIONS}\n\nDonnées du match :\n${facts(m)}`;
+  const prompt = (m, search) => `${instructions(search)}\n\nDonnées du match :\n${facts(m)}`;
 
-  return { VERSION, INSTRUCTIONS, facts, prompt };
+  return { VERSION, INSTRUCTIONS, instructions, facts, prompt };
 })();
