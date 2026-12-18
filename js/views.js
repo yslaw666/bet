@@ -20,6 +20,11 @@ App.views = (() => {
     return `<img class="badge crest${big ? ' big' : ''}" src="${esc(t.crest)}" alt="" loading="lazy"
       onerror="this.hidden=true;this.nextElementSibling.hidden=false">${initials}`;
   }
+  // Logo du championnat (vraies données) ou drapeau (démo).
+  function lgIcon(L) {
+    if (L.emblem) return `<img src="${esc(L.emblem)}" alt="" loading="lazy">`;
+    return L.flag ? `<span aria-hidden="true">${L.flag}</span>` : '';
+  }
   function vclass(v) {
     if (v == null) return '';
     return v >= th() ? 'good' : v >= 0 ? 'mid' : 'bad';
@@ -45,7 +50,7 @@ App.views = (() => {
       `<a class="chip${it.id === active ? ' on' : ''}" href="${hrefFor(it.id)}">${it.label}</a>`).join('')}</div>`;
   }
   function leagueChips(active, hrefFor) {
-    return chips([{ id: '', label: 'Tous' }].concat(P().leagues().map(l => ({ id: l.id, label: `${l.flag} ${esc(l.name)}` }))),
+    return chips([{ id: '', label: 'Tous' }].concat(P().leagues().map(l => ({ id: l.id, label: `${lgIcon(l)}${esc(l.name)}` }))),
       active, hrefFor);
   }
   function empty(msg) { return `<p class="empty">${msg}</p>`; }
@@ -74,7 +79,8 @@ App.views = (() => {
     if (f === 'value') list = list.filter(m => P().status(m, now).s === 'upcoming' && an.get(m.id) &&
       an.get(m.id).rows.some(x => x.value != null && x.value >= th()));
 
-    let html = `<div class="days">${days.map(k =>
+    let html = featured(list, an, now);
+    html += `<div class="days">${days.map(k =>
       `<a class="day${k === day ? ' on' : ''}" href="${link('/', { ...q, d: k })}">${esc(U.dayLabel(k))}</a>`).join('')}</div>`;
     html += leagueChips(lg, id => link('/', { ...q, l: id }));
     html += chips([
@@ -87,7 +93,7 @@ App.views = (() => {
     for (const L of P().leagues()) {
       const ms = list.filter(m => m.league === L.id).sort((a, b) => a.kickoff - b.kickoff);
       if (!ms.length) continue;
-      body += `<section class="card league"><h2><span>${L.flag}</span>${esc(L.name)}<small>${esc(L.country)}</small>
+      body += `<section class="card league"><h2>${lgIcon(L)}${esc(L.name)}<small>${esc(L.country)}</small>
         <span class="oh" aria-hidden="true"><b>1</b><b>X</b><b>2</b></span></h2>`;
       for (const m of ms) body += matchRow(m, now, an.get(m.id));
       body += `</section>`;
@@ -96,6 +102,44 @@ App.views = (() => {
       f === 'value' ? `Aucun value bet au-dessus de ${settings().threshold} % sur les matchs à venir de ce jour.` :
       'Aucun match ce jour-là.');
     el.innerHTML = html;
+    // Sur téléphone, on fait défiler la bande des jours jusqu'au jour choisi.
+    const on = el.querySelector('.day.on');
+    if (on) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.offsetLeft - (on.parentElement.clientWidth - on.clientWidth) / 2;
+  }
+
+  // Match à la une : un match en direct, sinon le meilleur value bet du jour, sinon le prochain match.
+  function featured(list, an, now) {
+    const st = m => P().status(m, now).s;
+    const best = m => {
+      const a = an.get(m.id);
+      return a ? Math.max(-1, ...a.rows.map(x => (x.value == null ? -1 : x.value))) : -1;
+    };
+    const live = list.filter(m => st(m) === 'live' || st(m) === 'ht');
+    const up = list.filter(m => st(m) === 'upcoming');
+    let m, kicker;
+    if (live.length) { m = live[0]; kicker = 'En direct'; }
+    else if (up.length) {
+      m = up.slice().sort((a, b) => best(b) - best(a) || a.kickoff - b.kickoff)[0];
+      kicker = best(m) >= th() ? 'Value bet à la une' : 'Match à suivre';
+    } else if (list.length) { m = list[list.length - 1]; kicker = 'Dernier résultat'; }
+    else return '';
+    const H = P().team(m.home), A = P().team(m.away), L = P().league(m.league);
+    const sc = P().score(m, now);
+    const a = an.get(m.id);
+    const open = st(m) === 'upcoming';
+    const names = [H.name, 'Nul', A.name];
+    const odds = a ? a.rows.slice(0, 3).filter(x => x.best).map((x, i) =>
+      `<span class="odd${open && vclass(x.value) === 'good' ? ' good' : ''}"><small>${esc(names[i])}</small>${U.fmt(x.best.o)}</span>`).join('') : '';
+    return `<section class="feature" aria-label="Match à la une">
+      <div class="f-kicker"><span class="tag">${kicker}</span>${lgIcon(L)}<span>${esc(L.name)}</span></div>
+      <div class="f-board">
+        <div class="f-team">${badge(H, true)}<span>${esc(H.name)}</span></div>
+        <div class="f-mid"><div class="f-score">${sc ? `${sc.h} - ${sc.a}` : U.time(m.kickoff)}</div><div class="f-when">${statusLong(m, now)}</div></div>
+        <div class="f-team">${badge(A, true)}<span>${esc(A.name)}</span></div>
+      </div>
+      ${odds ? `<div class="f-odds">${odds}</div>` : ''}
+      <a class="f-cta" href="${link('/match/' + m.id)}">Voir l'analyse</a>
+    </section>`;
   }
 
   function matchRow(m, now, an) {
@@ -138,7 +182,7 @@ App.views = (() => {
 
     let html = `<a class="back" href="${link('/', { d: U.dayKey(m.kickoff) })}">← Tous les matchs</a>
     <section class="card mhead">
-      <div class="crumb">${L.flag} ${esc(L.name)} · Journée ${m.round}</div>
+      <div class="crumb">${lgIcon(L)} ${esc(L.name)}${m.round ? ` · Journée ${m.round}` : ''}</div>
       <div class="board">
         <div class="side">${badge(H, true)}<span>${esc(H.name)}</span></div>
         <div class="mid"><div class="big">${sc ? `${sc.h}<i>-</i>${sc.a}` : U.time(m.kickoff)}</div><div class="when">${statusLong(m, now)}</div></div>
@@ -161,7 +205,6 @@ App.views = (() => {
   }
 
   function analyseTab(m, H, A, now) {
-    if (!m.odds) return empty('Pas encore de cotes pour ce match.');
     const an = S().analyse(m), p = an.pred;
     const started = P().status(m, now).s !== 'upcoming';
     let html = `<section class="card pad">
@@ -179,7 +222,9 @@ App.views = (() => {
         <div><small>Les deux marquent</small><b>${U.pct(p.BTTS_Y, 0)}</b></div>
       </div>
     </section>`;
-    if (started) html += `<p class="note">Le match a commencé : les cotes ci-dessous sont celles d'avant-match.</p>`;
+    if (!m.odds) html += `<p class="note">Pas encore de cotes pour ce match : les probabilités viennent du modèle seul.
+      Dès qu'un bookmaker cote un pari au-dessus de sa « cote juste », c'est un value bet.</p>`;
+    else if (started) html += `<p class="note">Le match a commencé : les cotes ci-dessous sont celles d'avant-match.</p>`;
     html += `<section class="card"><div class="scroll"><table class="tbl an">
       <thead><tr><th>Pari</th><th class="r">Proba</th><th class="r hm">Cote juste</th><th class="r" title="Meilleure cote disponible">Cote max</th><th class="r">Valeur</th><th class="r hm">Mise conseillée</th><th></th></tr></thead><tbody>
       ${an.rows.map(x => `<tr class="${vclass(x.value) === 'good' && !started ? 'hl' : ''}">
@@ -280,8 +325,8 @@ App.views = (() => {
     html += leagueChips(lg, id => link('/value', { l: id }));
     html += all.length ? `<section class="card vlist">${all.map(({ m, x }) => `<div class="vitem">
         <div class="vmain">
-          <a class="vmatch" href="${link('/match/' + m.id)}">${P().league(m.league).flag} ${esc(P().team(m.home).name)} – ${esc(P().team(m.away).name)}</a>
-          <span class="mute small">${esc(U.dayTime(m.kickoff))}</span>
+          <a class="vmatch" href="${link('/match/' + m.id)}">${badge(P().team(m.home))} ${esc(P().team(m.home).name)} – ${esc(P().team(m.away).name)} ${badge(P().team(m.away))}</a>
+          <span class="mute small">${esc(P().league(m.league).name)} · ${esc(U.dayTime(m.kickoff))}</span>
           <b class="vpick">${esc(x.label)}</b>
           <span class="mute small">Proba ${U.pct(x.p)} · cote <b class="ink">${U.fmt(x.best.o)}</b> chez ${esc(x.best.book.name)}${x.stake > 0 ? ` · mise ${U.money(x.stake)}` : ''}</span>
         </div>
@@ -301,8 +346,8 @@ App.views = (() => {
     const lg = r.q.l || P().leagues()[0].id;
     const L = P().league(lg);
     el.innerHTML = `<h1>Classements</h1>` +
-      chips(P().leagues().map(l => ({ id: l.id, label: `${l.flag} ${esc(l.name)}` })), lg, id => link('/classements', { l: id })) +
-      `<h2 class="h2">${L.flag} ${esc(L.name)}</h2>` + standingsTable(lg) +
+      chips(P().leagues().map(l => ({ id: l.id, label: `${lgIcon(l)}${esc(l.name)}` })), lg, id => link('/classements', { l: id })) +
+      `<h2 class="h2 league-title">${lgIcon(L)} ${esc(L.name)}</h2>` + standingsTable(lg) +
       `<p class="note">J = joués, V/N/D = victoires, nuls, défaites, BP/BC = buts pour et contre.</p>`;
   }
 

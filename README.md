@@ -3,7 +3,8 @@
 Un site pour suivre les matchs et trouver des **value bets** : des paris dont la cote proposée
 par un bookmaker est plus haute que ce que la probabilité réelle justifie.
 
-On commence par le **football** (Ligue 1, Premier League, Liga). Le site est prévu pour accueillir
+On commence par le **football**, avec les 5 grands championnats : Ligue 1, Premier League, Liga,
+Serie A et Bundesliga. Le site est prévu pour accueillir
 d'autres sports ensuite (tennis, basket, rugby…).
 
 Les données viennent de deux services :
@@ -33,11 +34,11 @@ ton PC sans les avoir téléchargées), le site passe en **mode démo** avec des
 
 Réglages facultatifs (*Settings → Secrets and variables → Actions → onglet Variables*) :
 - `ODDS_REGIONS` : groupe de bookmakers (`eu` par défaut ; liste des régions sur the-odds-api.com) ;
-- `ODDS_EVERY_HOURS` : délai minimal entre deux relevés de cotes (8 par défaut).
+- `ODDS_EVERY_HOURS` : délai minimal entre deux relevés de cotes (12 par défaut).
 
-**Crédits The Odds API** : un relevé coûte 2 crédits par championnat. Les cotes sont relevées au
-plus toutes les 8 h, et seulement s'il y a un match dans les 3 jours : environ 300 à 450 crédits par
-mois, sous la limite gratuite de 500. Le programme arrête de relever les cotes s'il reste moins de
+**Crédits The Odds API** : un relevé coûte 2 crédits par championnat, soit 10 pour les 5. Les cotes
+sont relevées au plus toutes les 12 h, et seulement s'il y a un match dans les 3 jours : environ 350 à
+450 crédits par mois, sous la limite gratuite de 500. Le programme arrête de relever les cotes s'il reste moins de
 20 crédits.
 
 **À savoir** : GitHub met en pause les tâches automatiques d'un dépôt sans activité pendant 60 jours.
@@ -57,6 +58,8 @@ Si ça arrive, relance-les depuis l'onglet *Actions*.
   ```bash
   FOOTBALL_DATA_KEY=ta_cle ODDS_API_KEY=ta_cle node scripts/fetch-data.mjs
   ```
+
+  Ajoute `DOWNLOAD_CRESTS=1` au début de la commande pour copier aussi les logos dans `data/crests/`.
 
   Le dossier `data/` créé reste sur ton PC : il n'est pas envoyé sur GitHub.
 

@@ -27,6 +27,16 @@ App.footballSample = (() => {
       ['Athletic Bilbao', 1.25, 0.9, 'ATH'], ['Villarreal', 1.35, 1.05, 'VIL'], ['Real Sociedad', 1.15, 0.95, 'RSO'],
       ['Betis', 1.2, 1.05, 'BET'], ['Séville', 1.05, 1.1, 'SEV'], ['Valence', 1.0, 1.1, 'VAL'],
       ['Gérone', 1.15, 1.2, 'GIR']] },
+    { id: 'it1', name: 'Serie A', country: 'Italie', flag: '🇮🇹', teams: [
+      ['Inter', 1.8, 0.72, 'INT'], ['Naples', 1.55, 0.85, 'NAP'], ['Juventus', 1.45, 0.8, 'JUV'],
+      ['Milan', 1.5, 0.95, 'MIL'], ['Atalanta', 1.6, 0.95, 'ATA'], ['Roma', 1.3, 0.92, 'ROM'],
+      ['Lazio', 1.3, 1.0, 'LAZ'], ['Fiorentina', 1.2, 1.0, 'FIO'], ['Bologne', 1.2, 1.0, 'BOL'],
+      ['Turin', 1.0, 1.1, 'TOR']] },
+    { id: 'de1', name: 'Bundesliga', country: 'Allemagne', flag: '🇩🇪', teams: [
+      ['Bayern', 2.1, 0.8, 'FCB'], ['Leverkusen', 1.75, 0.85, 'B04'], ['Dortmund', 1.65, 1.0, 'BVB'],
+      ['Leipzig', 1.6, 0.95, 'RBL'], ['Stuttgart', 1.5, 1.05, 'VFB'], ['Francfort', 1.45, 1.05, 'SGE'],
+      ['Fribourg', 1.2, 1.05, 'SCF'], ['Wolfsburg', 1.15, 1.15, 'WOB'], ['Brême', 1.1, 1.2, 'SVW'],
+      ['Mönchengladbach', 1.2, 1.2, 'BMG']] },
   ];
 
   const today = U.startOfDay(new Date());

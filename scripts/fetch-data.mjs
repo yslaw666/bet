@@ -9,7 +9,8 @@
 //   FOOTBALL_DATA_KEY   clé football-data.org (obligatoire)
 //   ODDS_API_KEY        clé The Odds API (facultative : sans elle, pas de cotes)
 //   ODDS_REGIONS        régions de bookmakers The Odds API (défaut : eu)
-//   ODDS_EVERY_HOURS    délai minimal entre deux relevés de cotes d'un championnat (défaut : 8)
+//   ODDS_EVERY_HOURS    délai minimal entre deux relevés de cotes d'un championnat (défaut : 12)
+//   DOWNLOAD_CRESTS     1 = télécharger les logos dans data/crests/ (pour une copie hors ligne du site)
 //   PREVIOUS_DATA_URL   adresse du football.json déjà publié, pour garder les cotes entre deux passages
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -18,15 +19,19 @@ const FD_KEY = process.env.FOOTBALL_DATA_KEY;
 const ODDS_KEY = process.env.ODDS_API_KEY;
 const ODDS_REGIONS = process.env.ODDS_REGIONS || 'eu';
 const ODDS_MARKETS = 'h2h,totals';
-const ODDS_EVERY_MS = Number(process.env.ODDS_EVERY_HOURS || 8) * 3600e3;
+const ODDS_EVERY_MS = Number(process.env.ODDS_EVERY_HOURS || 12) * 3600e3;
+const DOWNLOAD_CRESTS = process.env.DOWNLOAD_CRESTS === '1';
 const ODDS_RESERVE = 20; // crédits The Odds API qu'on ne dépense jamais
 const PREVIOUS_URL = process.env.PREVIOUS_DATA_URL;
 const OUT_DIR = new URL('../data/', import.meta.url);
 
+// Les 5 grands championnats. fd = code football-data.org, odds = clé The Odds API.
 const LEAGUES = [
-  { id: 'fr1', fd: 'FL1', odds: 'soccer_france_ligue_one', name: 'Ligue 1', country: 'France', flag: '🇫🇷' },
-  { id: 'en1', fd: 'PL', odds: 'soccer_epl', name: 'Premier League', country: 'Angleterre', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿' },
-  { id: 'es1', fd: 'PD', odds: 'soccer_spain_la_liga', name: 'Liga', country: 'Espagne', flag: '🇪🇸' },
+  { id: 'fr1', fd: 'FL1', odds: 'soccer_france_ligue_one', name: 'Ligue 1', country: 'France' },
+  { id: 'en1', fd: 'PL', odds: 'soccer_epl', name: 'Premier League', country: 'Angleterre' },
+  { id: 'es1', fd: 'PD', odds: 'soccer_spain_la_liga', name: 'Liga', country: 'Espagne' },
+  { id: 'it1', fd: 'SA', odds: 'soccer_italy_serie_a', name: 'Serie A', country: 'Italie' },
+  { id: 'de1', fd: 'BL1', odds: 'soccer_germany_bundesliga', name: 'Bundesliga', country: 'Allemagne' },
 ];
 
 const STATUS = {
@@ -64,6 +69,8 @@ async function loadPrevious() {
 // ---------- Matchs : football-data.org ----------
 async function fetchLeague(L, teams) {
   const { body } = await getJson(`https://api.football-data.org/v4/competitions/${L.fd}/matches`, { 'X-Auth-Token': FD_KEY });
+  const first = (body.matches || [])[0];
+  if (first && first.competition && first.competition.emblem) L.emblem = first.competition.emblem;
   const matches = [];
   for (const m of body.matches || []) {
     if (!m.homeTeam || !m.homeTeam.id || !m.awayTeam || !m.awayTeam.id) continue; // équipes pas encore connues
@@ -162,6 +169,31 @@ async function fetchOdds(L) {
   return { events: body || [], remaining: Number(headers.get('x-requests-remaining')) };
 }
 
+// ---------- Logos ----------
+// Copie locale des logos (data/crests/), pour un site qui fonctionne sans accès à crests.football-data.org.
+async function downloadCrests(data) {
+  const dir = new URL('crests/', OUT_DIR);
+  await mkdir(dir, { recursive: true });
+  const items = [...Object.values(data.teams), ...data.leagues.map(l => ({ crest: l.emblem, set: u => { l.emblem = u; } }))];
+  let ok = 0;
+  for (const it of items) {
+    const url = it.crest;
+    if (!url || !/^https:\/\//.test(url)) continue;
+    const name = url.split('/').pop().replace(/[^A-Za-z0-9._-]/g, '');
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(res.status);
+      await writeFile(new URL(name, dir), Buffer.from(await res.arrayBuffer()));
+      const local = 'data/crests/' + name;
+      if (it.set) it.set(local); else it.crest = local;
+      ok++;
+    } catch (e) {
+      log(`  logo non téléchargé : ${url} (${e.message})`);
+    }
+  }
+  log(`Logos téléchargés : ${ok}/${items.length}`);
+}
+
 // ---------- Programme principal ----------
 async function main() {
   if (!FD_KEY) {
@@ -237,7 +269,7 @@ async function main() {
     oddsFetched,
     oddsRemaining: remaining,
     errors,
-    leagues: LEAGUES.map(({ id, name, country, flag }) => ({ id, name, country, flag })),
+    leagues: LEAGUES.map(({ id, name, country, emblem }) => ({ id, name, country, emblem: emblem || null })),
     teams,
     matches,
     bookNames: books,
@@ -245,6 +277,7 @@ async function main() {
   };
 
   await mkdir(OUT_DIR, { recursive: true });
+  if (DOWNLOAD_CRESTS) await downloadCrests(data);
   const json = JSON.stringify(data);
   await writeFile(new URL('football.json', OUT_DIR), json);
   await writeFile(new URL('football.js', OUT_DIR), `window.App=window.App||{};App.footballData=${json};\n`);
