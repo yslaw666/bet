@@ -53,6 +53,7 @@ App.views = (() => {
     return chips([{ id: '', label: 'Tous' }].concat(P().leagues().map(l => ({ id: l.id, label: `${lgIcon(l)}${esc(l.name)}` }))),
       active, hrefFor);
   }
+  const doubtTag = ` <span class="tag doubt" title="Le modèle et les bookmakers sont en fort désaccord : souvent, le modèle manque une information (blessures, niveau réel de l'effectif…).">à vérifier</span>`;
   function empty(msg) { return `<p class="empty">${msg}</p>`; }
 
   // Bouton « Ajouter à mes paris » (géré par App.onAddBet dans app.js).
@@ -112,7 +113,7 @@ App.views = (() => {
     const st = m => P().status(m, now).s;
     const best = m => {
       const a = an.get(m.id);
-      return a ? Math.max(-1, ...a.rows.map(x => (x.value == null ? -1 : x.value))) : -1;
+      return a ? Math.max(-1, ...a.rows.map(x => (x.value == null || x.doubt ? -1 : x.value))) : -1;
     };
     const live = list.filter(m => st(m) === 'live' || st(m) === 'ht');
     const up = list.filter(m => st(m) === 'upcoming');
@@ -232,7 +233,7 @@ App.views = (() => {
         <td class="r">${U.pct(x.p)}</td>
         <td class="r hm">${U.fmt(x.fair)}</td>
         <td class="r">${x.best ? `<b>${U.fmt(x.best.o)}</b><div class="mute small hm">${esc(x.best.book.name)}</div>` : '–'}</td>
-        <td class="r v ${vclass(x.value)}">${x.value != null ? U.signedPct(x.value) : '–'}</td>
+        <td class="r v ${vclass(x.value)}">${x.value != null ? U.signedPct(x.value) : '–'}${x.doubt && x.value > 0 ? doubtTag : ''}</td>
         <td class="r hm">${x.stake > 0 ? U.money(x.stake) : '<span class="mute">–</span>'}</td>
         <td class="r">${started ? '' : addBtn(m, x)}</td></tr>`).join('')}
       </tbody></table></div></section>
@@ -249,22 +250,25 @@ App.views = (() => {
     const bks = P().booksFor(m);
     // Seuls les paris cotés par au moins un bookmaker sont affichés.
     const mks = S().markets.filter(mk => bks.some(b => m.odds[b.id][mk.k]));
+    // Mes bookmakers d'abord ; la meilleure cote est cherchée parmi eux.
+    const mine = S().myBooks();
+    bks.sort((a, b) => mine.has(b.id) - mine.has(a.id) || a.name.localeCompare(b.name));
     const best = {};
-    for (const mk of mks) best[mk.k] = Math.max(...bks.map(b => m.odds[b.id][mk.k] || 0));
+    for (const mk of mks) best[mk.k] = Math.max(...bks.filter(b => mine.has(b.id)).map(b => m.odds[b.id][mk.k] || 0));
     const full = bks.filter(b => m.odds[b.id]['1'] && m.odds[b.id].X && m.odds[b.id]['2']);
     const margin = full.length
       ? full.reduce((s, b) => s + (1 / m.odds[b.id]['1'] + 1 / m.odds[b.id].X + 1 / m.odds[b.id]['2'] - 1), 0) / full.length
       : null;
     return `<section class="card"><div class="scroll"><table class="tbl odds-tbl">
       <thead><tr><th>Bookmaker</th>${mks.map(mk => `<th class="r" title="${esc(S().marketLabel(mk, m))}">${esc(mk.short)}</th>`).join('')}</tr></thead>
-      <tbody>${bks.map(b => `<tr><td>${esc(b.name)}</td>${mks.map(mk => {
+      <tbody>${bks.map(b => `<tr class="${mine.has(b.id) ? 'mine' : 'other'}"><td>${esc(b.name)}</td>${mks.map(mk => {
         const o = m.odds[b.id][mk.k];
-        return o ? `<td class="r${o === best[mk.k] ? ' best' : ''}">${U.fmt(o)}</td>` : '<td class="r mute">–</td>';
+        return o ? `<td class="r${mine.has(b.id) && o === best[mk.k] ? ' best' : ''}">${U.fmt(o)}</td>` : '<td class="r mute">–</td>';
       }).join('')}</tr>`).join('')}
       ${margin != null ? `<tr class="marg"><td>Marge moyenne 1X2</td><td class="r" colspan="${mks.length}">${U.pct(margin)}</td></tr>` : ''}
       </tbody></table></div></section>
       ${P().oddsUpdated ? `<p class="note">Cotes relevées ${esc(App.ago(P().oddsUpdated))}. Elles bougent : vérifie toujours chez le bookmaker.</p>` : ''}
-      <p class="note">En vert : la meilleure cote pour chaque pari. 1 = victoire domicile, X = nul, 2 = victoire extérieur, +2,5 / −2,5 = plus ou moins de 2,5 buts, LDM = les deux équipes marquent.</p>`;
+      <p class="note">En haut, en gras : tes bookmakers (à choisir dans <a href="#/reglages">Réglages</a>). En jaune : leur meilleure cote pour chaque pari ; les value bets ne sont cherchés que chez eux. 1 = victoire domicile, X = nul, 2 = victoire extérieur, +2,5 / −2,5 = plus ou moins de 2,5 buts, LDM = les deux équipes marquent.</p>`;
   }
 
   function formList(t, before) {
@@ -312,9 +316,10 @@ App.views = (() => {
       for (const x of S().analyse(m).rows) if (x.value != null && x.value >= th()) all.push({ m, x });
     }
     all.sort((a, b) => b.x.value - a.x.value);
-    const top = all[0];
+    const top = all.find(x => !x.x.doubt) || all[0];
     let html = `<h1>Value bets</h1>
-      <p class="sub">Paris des matchs à venir dont la cote dépasse la probabilité estimée par le modèle.</p>
+      <p class="sub">Paris des matchs à venir dont la cote, chez tes bookmakers, dépasse la probabilité estimée.
+        Tes bookmakers se choisissent dans <a href="#/reglages">Réglages</a>.</p>
       <section class="hero">${top ? `<small>Meilleure valeur du moment</small>
         <b>${esc(top.x.label)}</b><span class="hm">${esc(P().team(top.m.home).name)} – ${esc(P().team(top.m.away).name)} · ${esc(U.dayTime(top.m.kickoff))}</span>
         <div class="hv"><strong>${U.signedPct(top.x.value)}</strong> à la cote ${U.fmt(top.x.best.o)} chez ${esc(top.x.best.book.name)}</div>`
@@ -325,12 +330,12 @@ App.views = (() => {
     html += leagueChips(lg, id => link('/value', { l: id }));
     html += all.length ? `<section class="card vlist">${all.map(({ m, x }) => `<div class="vitem">
         <div class="vmain">
-          <a class="vmatch" href="${link('/match/' + m.id)}">${badge(P().team(m.home))} ${esc(P().team(m.home).name)} – ${esc(P().team(m.away).name)} ${badge(P().team(m.away))}</a>
+          <a class="vmatch" href="${link('/match/' + m.id)}"><span class="vb2">${badge(P().team(m.home))}${badge(P().team(m.away))}</span><span>${esc(P().team(m.home).name)} – ${esc(P().team(m.away).name)}</span></a>
           <span class="mute small">${esc(P().league(m.league).name)} · ${esc(U.dayTime(m.kickoff))}</span>
           <b class="vpick">${esc(x.label)}</b>
           <span class="mute small">Proba ${U.pct(x.p)} · cote <b class="ink">${U.fmt(x.best.o)}</b> chez ${esc(x.best.book.name)}${x.stake > 0 ? ` · mise ${U.money(x.stake)}` : ''}</span>
         </div>
-        <div class="vside"><span class="v good vbig">${U.signedPct(x.value)}</span>${addBtn(m, x)}</div>
+        <div class="vside">${x.doubt ? doubtTag : ''}<span class="v good vbig">${U.signedPct(x.value)}</span>${addBtn(m, x)}</div>
       </div>`).join('')}</section>` : empty('Aucun value bet avec ce seuil.');
     html += `<p class="note">Un écart de quelques points peut n'être que du bruit : le modèle se trompe aussi. Vérifie toujours la cote chez le bookmaker avant de parier.</p>`;
     el.innerHTML = html;
@@ -434,6 +439,9 @@ App.views = (() => {
   // ---------- Réglages ----------
   function reglages(el) {
     const s = settings();
+    const allBooks = P().books.slice().sort((a, b) => a.name.localeCompare(b.name));
+    const mine = S().myBooks();
+    const frIds = allBooks.map(b => b.id).filter(id => S().FR_BOOKS.includes(id));
     el.innerHTML = `<h1>Réglages</h1>
       <form class="card pad settings" id="setf">
         <label>Bankroll (€)<input name="bankroll" inputmode="decimal" value="${esc(U.fmt(s.bankroll))}">
@@ -446,6 +454,12 @@ App.views = (() => {
           <small>Le critère de Kelly calcule la mise idéale selon la valeur du pari. En prendre une fraction limite les pertes quand le modèle se trompe.</small></label>
         <label>Mise maximale (% de la bankroll)<input name="maxStake" inputmode="decimal" value="${esc(U.fmt(s.maxStake, 1))}">
           <small>Plafond de sécurité pour un seul pari.</small></label>
+        <fieldset class="books"><legend>Mes bookmakers</legend>
+          <small>Les value bets ne sont cherchés que chez les bookmakers cochés : ceux où tu peux vraiment parier.</small>
+          <div class="booklist">${allBooks.map(b => `<label class="ck"><input type="checkbox" name="books" value="${esc(b.id)}"${mine.has(b.id) ? ' checked' : ''}>
+            ${esc(b.name)}${S().FR_BOOKS.includes(b.id) ? ' <span class="tag">FR</span>' : ''}</label>`).join('')}</div>
+          ${frIds.length ? '<button class="btn ghost2" id="frb" type="button">Seulement les bookmakers français</button>' : ''}
+        </fieldset>
         <button class="btn" type="submit">Enregistrer</button>
       </form>
       <section class="card pad"><h3>Données</h3>
@@ -459,11 +473,23 @@ App.views = (() => {
         kelly: U.num(fd.get('kelly')), maxStake: U.num(fd.get('maxStake')),
       };
       if (Object.values(patch).some(v => v == null || v < 0)) { App.toast('Une valeur est invalide.'); return; }
+      const books = fd.getAll('books');
+      if (allBooks.length && !books.length) { App.toast('Coche au moins un bookmaker.'); return; }
+      if (allBooks.length) patch.books = books;
       App.store.setSettings(patch);
       App.toast('Réglages enregistrés.');
     });
-    el.querySelector('#clr').addEventListener('click', () => {
-      if (confirm('Effacer tous tes paris enregistrés ?')) { App.store.clearBets(); App.toast('Paris effacés.'); }
+    const frb = el.querySelector('#frb');
+    if (frb) frb.addEventListener('click', () => {
+      el.querySelectorAll('input[name=books]').forEach(c => { c.checked = frIds.includes(c.value); });
+    });
+    // Deux clics pour effacer : le premier demande confirmation.
+    const clr = el.querySelector('#clr');
+    clr.addEventListener('click', () => {
+      if (clr.dataset.sure) { App.store.clearBets(); App.toast('Paris effacés.'); clr.textContent = 'Effacer tous mes paris'; delete clr.dataset.sure; return; }
+      clr.dataset.sure = '1';
+      clr.textContent = 'Clique encore pour confirmer';
+      setTimeout(() => { if (clr.dataset.sure) { delete clr.dataset.sure; clr.textContent = 'Effacer tous mes paris'; } }, 4000);
     });
   }
 

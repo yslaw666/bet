@@ -30,7 +30,31 @@
     return mk.label.replace('{home}', P().team(m.home).name).replace('{away}', P().team(m.away).name);
   }
 
-  // Probabilité « du marché » : moyenne des cotes des bookmakers, marge retirée, par groupe de paris.
+  // Bourses de paris : la cote affichée ne compte pas la commission prise sur les gains.
+  const EXCHANGES = { betfair_ex_eu: 0.05, betfair_ex_uk: 0.05, betfair_ex_au: 0.05, matchbook: 0.02, smarkets: 0.02 };
+  // Bookmakers agréés en France, cochés par défaut dans « Mes bookmakers ».
+  const FR_BOOKS = ['betclic_fr', 'unibet_fr', 'winamax_fr', 'pmu_fr', 'parionssport_fr', 'zebet_fr'];
+
+  // Bookmakers retenus pour chercher les value bets : ceux cochés dans Réglages,
+  // sinon les bookmakers français s'il y en a, sinon tous.
+  function myBooks() {
+    const chosen = App.store.settings().books;
+    const ids = P().books.map(b => b.id);
+    if (Array.isArray(chosen) && chosen.some(id => ids.includes(id))) return new Set(chosen);
+    const fr = ids.filter(id => FR_BOOKS.includes(id));
+    return new Set(fr.length ? fr : ids);
+  }
+
+  // Cote réellement touchée : commission des bourses retirée.
+  const netOdds = (b, o) => (EXCHANGES[b.id] ? Math.round((1 + (o - 1) * (1 - EXCHANGES[b.id])) * 100) / 100 : o);
+
+  const median = xs => {
+    const a = xs.slice().sort((x, y) => x - y), n = a.length;
+    return n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2;
+  };
+
+  // Probabilité « du marché » : médiane des probabilités données par tous les bookmakers, marge retirée,
+  // par groupe de paris. La médiane évite qu'un bookmaker très généreux fausse l'avis du marché.
   // Seuls les bookmakers qui cotent toutes les issues d'un groupe comptent.
   function marketProbs(m) {
     if (!m.odds) return null;
@@ -39,16 +63,18 @@
       const ks = markets.filter(mk => mk.group === g).map(mk => mk.k);
       const bks = P().booksFor(m).filter(b => ks.every(k => m.odds[b.id][k] > 1));
       if (!bks.length) continue;
-      const raw = ks.map(k => bks.reduce((s, b) => s + 1 / m.odds[b.id][k], 0) / bks.length);
+      const raw = ks.map(k => median(bks.map(b => 1 / m.odds[b.id][k])));
       const tot = raw.reduce((s, x) => s + x, 0);
       ks.forEach((k, i) => { out[k] = raw[i] / tot; });
     }
     return out;
   }
 
-  // Poids du modèle face au marché : les bookmakers se trompent rarement de beaucoup,
-  // donc on ne garde qu'un tiers environ de l'avis du modèle. Cela évite les faux value bets.
-  const MODEL_WEIGHT = 0.35;
+  // Poids du modèle face au marché : les bookmakers se trompent rarement de beaucoup, et le modèle
+  // ne connaît que la saison en cours. On ne garde donc qu'un quart de son avis.
+  const MODEL_WEIGHT = 0.25;
+  // Au-delà de cet écart entre modèle et marché, le pari est signalé « à vérifier ».
+  const DOUBT_GAP = 0.15;
 
   // Pour chaque pari : proba estimée, cote juste, meilleure cote, valeur, mise conseillée.
   function analyse(m) {
@@ -61,14 +87,18 @@
     const rows = markets.map(mk => {
       const p = est[mk.k];
       let best = null;
+      const mine = myBooks();
       for (const b of P().booksFor(m)) {
-        const o = m.odds[b.id][mk.k];
-        if (o && (!best || o > best.o)) best = { o, book: b };
+        if (!mine.has(b.id) || !m.odds[b.id][mk.k]) continue;
+        const o = netOdds(b, m.odds[b.id][mk.k]);
+        if (!best || o > best.o) best = { o, book: b };
       }
       const value = best ? p * best.o - 1 : null;
       const k = best ? App.model.kelly(p, best.o) : 0;
       const stake = Math.min(k * s.kelly, s.maxStake / 100) * s.bankroll;
-      return { mk, label: marketLabel(mk, m), p, model: pred[mk.k], market: mkt && mkt[mk.k], fair: 1 / p, best, value, stake: Math.round(stake * 100) / 100 };
+      const market = mkt && mkt[mk.k];
+      const doubt = market != null && Math.abs(pred[mk.k] - market) > DOUBT_GAP;
+      return { mk, label: marketLabel(mk, m), p, model: pred[mk.k], market, doubt, fair: 1 / p, best, value, stake: Math.round(stake * 100) / 100 };
     });
     return { pred: est, model: pred, market: mkt, rows, fit };
   }
@@ -77,6 +107,7 @@
   App.sports.football = {
     id: 'football', name: 'Football', icon: '⚽',
     provider: App.footballLive() || App.footballSample, markets, outcome, marketLabel, analyse,
+    myBooks, netOdds, FR_BOOKS,
   };
 })();
 

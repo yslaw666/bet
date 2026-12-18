@@ -148,6 +148,16 @@ h3 { font: 700 19px/1.2 var(--cond); margin: 0 0 10px; display: flex; align-item
 
 .tag { display: inline-block; border-radius: 99px; padding: 3px 9px; font: 700 13px/1.1 var(--cond); letter-spacing: .02em; background: var(--surface2); color: var(--mute); }
 .tag.good { background: var(--flood); color: var(--flood-ink); }
+.tag.doubt { background: transparent; color: var(--mid); border: 1px solid currentColor; cursor: help; }
+.odds-tbl tr.mine td:first-child { font-weight: 700; }
+.odds-tbl tr.other td { color: var(--mute); }
+.odds-tbl tr.mine + tr.other td { border-top: 2px solid var(--line); }
+.books { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+.books legend { font: 700 19px/1.2 var(--cond); color: var(--ink); padding: 0; margin-bottom: 4px; }
+.booklist { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 4px 12px; }
+.ck { flex-direction: row !important; align-items: center; gap: 10px !important; min-height: 40px; color: var(--ink) !important; font-size: 15px !important; }
+.ck input { width: 20px; height: 20px; min-height: 0; accent-color: var(--pitch); }
+.btn.ghost2 { background: transparent; color: var(--ink); border: 1px solid var(--line); justify-self: start; font-size: 16px; padding: 9px 16px; }
 
 /* ---------- Fiche match ---------- */
 .back { display: inline-flex; align-items: center; min-height: 40px; margin: 0 0 6px; color: var(--mute); text-decoration: none; font-weight: 500; }
@@ -231,7 +241,9 @@ h3 { font: 700 19px/1.2 var(--cond); margin: 0 0 10px; display: flex; align-item
 .vmain { flex: 1; display: flex; flex-direction: column; gap: 3px; }
 .vmatch { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; text-decoration: none; }
 .vmatch:hover { text-decoration: underline; }
-.vmatch img, .vmatch .badge { width: 22px; height: 22px; }
+.vmatch .badge { width: 22px; height: 22px; }
+.vb2 { display: inline-flex; gap: 3px; flex: none; }
+@media (max-width: 600px) { .vitem { flex-wrap: wrap; } .vside { width: 100%; justify-content: flex-end; } }
 .vpick { font: 700 20px/1.15 var(--cond); margin-top: 2px; }
 .vside { display: flex; align-items: center; gap: 10px; flex: none; }
 .vbig { font-size: 24px; }

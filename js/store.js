@@ -6,6 +6,7 @@ App.store = (() => {
     threshold: 5,    // valeur minimale (%) pour signaler un value bet
     kelly: 0.25,     // fraction de Kelly appliquée
     maxStake: 5,     // mise maximale en % de la bankroll
+    books: null,     // bookmakers cochés (null = bookmakers français par défaut)
   };
 
   let state = load();
