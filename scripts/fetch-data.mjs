@@ -22,7 +22,8 @@ const ODDS_MARKETS = 'h2h,totals';
 const ODDS_EVERY_MS = Number(process.env.ODDS_EVERY_HOURS || 12) * 3600e3;
 const DOWNLOAD_CRESTS = process.env.DOWNLOAD_CRESTS === '1';
 const ODDS_RESERVE = 20; // crédits The Odds API qu'on ne dépense jamais
-const ODDS_LOW = 150;    // en dessous, on relève les cotes deux fois moins souvent
+const ODDS_LOW = 150;
+const SCORERS_EVERY_MS = 6 * 3600e3;    // en dessous, on relève les cotes deux fois moins souvent
 const PREVIOUS_URL = process.env.PREVIOUS_DATA_URL;
 const OUT_DIR = new URL('../data/', import.meta.url);
 
@@ -71,8 +72,29 @@ async function loadPrevious() {
 }
 
 // ---------- Matchs : football-data.org ----------
+// L'offre gratuite autorise 10 appels par minute : on attend quand le quota de la minute est épuisé.
+let fdLeft = 10, fdReset = 60;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function fdGet(path) {
+  if (fdLeft <= 0) { log(`  pause ${fdReset + 1} s (quota football-data.org)`); await sleep((fdReset + 1) * 1000); }
+  let res;
+  try {
+    res = await getJson('https://api.football-data.org/v4/' + path, { 'X-Auth-Token': FD_KEY });
+  } catch (e) {
+    if (!/^429/.test(e.message)) throw e;
+    log('  pause 61 s (quota football-data.org)');
+    await sleep(61000);
+    res = await getJson('https://api.football-data.org/v4/' + path, { 'X-Auth-Token': FD_KEY });
+  }
+  const left = Number(res.headers.get('x-requests-available-minute'));
+  const reset = Number(res.headers.get('x-requestcounter-reset'));
+  if (Number.isFinite(left)) fdLeft = left;
+  if (Number.isFinite(reset)) fdReset = reset;
+  return res;
+}
+
 async function fetchLeague(L, teams) {
-  const { body } = await getJson(`https://api.football-data.org/v4/competitions/${L.fd}/matches`, { 'X-Auth-Token': FD_KEY });
+  const { body } = await fdGet(`competitions/${L.fd}/matches`);
   const first = (body.matches || [])[0];
   if (first && first.competition && first.competition.emblem) L.emblem = first.competition.emblem;
   const matches = [];
@@ -99,6 +121,15 @@ async function fetchLeague(L, teams) {
     matches.push(out);
   }
   return matches;
+}
+
+// ---------- Buteurs : football-data.org ----------
+// Tous les buteurs de la saison d'une compétition : buts, passes décisives, penalties, matchs joués.
+async function fetchScorers(L) {
+  const { body } = await fdGet(`competitions/${L.fd}/scorers?limit=400`);
+  return (body.scorers || []).filter(x => x.player && x.team && x.goals > 0).map(x => ({
+    team: 'fd' + x.team.id, name: x.player.name, g: x.goals, a: x.assists || 0, pen: x.penalties || 0, pm: x.playedMatches || 0,
+  }));
 }
 
 // ---------- Cotes : The Odds API ----------
@@ -235,6 +266,36 @@ async function main() {
     process.exit(1);
   }
 
+  // Buteurs : relevés toutes les 6 h (ils ne changent qu'après chaque journée), sinon on garde les précédents.
+  // Pour chaque club, on garde ceux de son championnat (ou de la coupe s'il n'est que là).
+  const scorersFetched = { ...(prev && prev.scorersFetched) };
+  const prevScorers = {};
+  for (const [team, x] of Object.entries((prev && prev.scorers) || {})) {
+    for (const pl of x.list) (prevScorers[x.league] || (prevScorers[x.league] = [])).push({ team, ...pl });
+  }
+  const scorerLists = {};
+  for (const L of LEAGUES) {
+    if (!leaguesOk.has(L.id)) continue;
+    if (scorersFetched[L.id] && now - scorersFetched[L.id] < SCORERS_EVERY_MS && prevScorers[L.id]) { scorerLists[L.id] = prevScorers[L.id]; continue; }
+    try {
+      scorerLists[L.id] = await fetchScorers(L);
+      scorersFetched[L.id] = now;
+      log(`${L.name} : ${scorerLists[L.id].length} buteurs`);
+    } catch (e) {
+      errors.push(`${L.name} (buteurs) : ${e.message}`);
+      if (prevScorers[L.id]) scorerLists[L.id] = prevScorers[L.id];
+    }
+  }
+  const scorers = {};
+  for (const [lid, list] of Object.entries(scorerLists)) {
+    for (const x of list) {
+      const t = teams[x.team];
+      if (!t || (t.league !== lid && t.league !== undefined && scorerLists[t.league])) continue;
+      (scorers[x.team] || (scorers[x.team] = { league: lid, list: [] })).list.push({ name: x.name, g: x.g, a: x.a, pen: x.pen, pm: x.pm });
+    }
+  }
+  for (const id in scorers) scorers[id].list.sort((a, b) => b.g - a.g || b.a - a.a);
+
   // Cotes : on reprend celles déjà relevées, puis on rafraîchit si c'est le moment.
   const books = { ...(prev && prev.bookNames) };
   for (const m of matches) {
@@ -281,6 +342,8 @@ async function main() {
     leagues: LEAGUES.map(({ id, name, country, emblem, cup }) => ({ id, name, country, emblem: emblem || null, ...(cup ? { cup } : {}) })),
     teams,
     matches,
+    scorers,
+    scorersFetched,
     bookNames: books,
     books: Object.entries(books).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
   };

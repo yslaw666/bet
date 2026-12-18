@@ -124,6 +124,24 @@ App.footballCore = data => {
   // Bookmakers qui proposent des cotes pour ce match.
   const booksFor = m => (m.odds ? books.filter(b => m.odds[b.id]) : []);
 
+  // Buteurs de la saison d'un club, avec leur part des buts de l'équipe dans la compétition d'où ils viennent.
+  // share = buts du joueur / buts de l'équipe ; le reste (« autres ») couvre les autres joueurs et les csc.
+  const scorerCache = {};
+  function scorersFor(teamId) {
+    if (scorerCache[teamId]) return scorerCache[teamId];
+    const x = data.scorers && data.scorers[teamId];
+    if (!x || !x.list.length) return null;
+    let tg = 0;
+    for (const m of matches) {
+      if (m.league !== x.league || m.fh == null || status(m).s !== 'ft') continue;
+      if (m.home === teamId) tg += m.fh; else if (m.away === teamId) tg += m.fa;
+    }
+    const tot = Math.max(tg, x.list.reduce((s, p) => s + p.g, 0));
+    if (!tot) return null;
+    const list = x.list.map(p => ({ ...p, share: p.g / tot }));
+    return (scorerCache[teamId] = { list, teamGoals: tot, league: x.league });
+  }
+
   // « Journée 12 », « 8es de finale »…
   const STAGES = { LEAGUE_STAGE: 'Phase de ligue', GROUP_STAGE: 'Phase de groupes', PLAYOFFS: 'Barrages', LAST_32: '16es de finale',
     LAST_16: '8es de finale', QUARTER_FINALS: 'Quarts de finale', SEMI_FINALS: 'Demi-finales', FINAL: 'Finale' };
@@ -133,7 +151,7 @@ App.footballCore = data => {
   }
 
   return {
-    roundLabel,
+    roundLabel, scorersFor,
     demo: !!data.demo,
     updated: data.updated || null,
     oddsUpdated: data.oddsUpdated || null,

@@ -264,6 +264,7 @@ App.views = (() => {
         <div><small>Ne prend pas de but</small><b>${nw(esc(H.short) + ' ' + U.pct(r.csH, 0))} · ${nw(esc(A.short) + ' ' + U.pct(r.csA, 0))}</b></div>
         <div><small>Mi-temps / fin (le plus fréquent)</small><b>${esc(lbl[r.htft[0].k[0]])} / ${esc(lbl[r.htft[0].k[2]])}</b> <span class="mute">${U.pct(r.htft[0].p, 0)}</span></div>
       </div>
+      ${scorersBlock(r, H, A)}
       <h4 class="sim-h4">Autres paris (calculés par la simulation)</h4>
       <div class="scroll"><table class="tbl extra">
         <thead><tr><th>Pari</th><th class="r">Proba</th><th class="r">Cote juste</th></tr></thead>
@@ -275,6 +276,25 @@ App.views = (() => {
       à partir des probabilités estimées ci-dessous (modèle + avis des bookmakers). Ce n'est pas une certitude :
       même l'issue la plus probable ne se produit que dans ${U.pct(fav[0], 0)} des cas.</p>
     </section>`;
+  }
+
+  // Buteurs potentiels : dans chaque simulation, chaque but est attribué à un joueur
+  // au prorata de ses buts de la saison.
+  function scorersBlock(r, H, A) {
+    if (!r.scorers) return `<p class="note">Pas encore de données de buteurs pour ce match.</p>`;
+    const table = (T, list) => {
+      const top = list.slice().sort((a, b) => b.any - a.any).slice(0, 6);
+      if (!top.length) return `<div><h4 class="sim-h4">${badge(T)} ${esc(T.name)}</h4><p class="mute small">Pas de données de buteurs.</p></div>`;
+      return `<div><h4 class="sim-h4">${badge(T)} ${esc(T.name)}</h4>
+        <table class="tbl small scorers"><thead><tr><th>Joueur</th><th class="r">Marque</th><th class="r">Cote juste</th><th class="r">1er buteur</th><th class="r">Doublé</th></tr></thead>
+        <tbody>${top.map(p => `<tr><td><b>${esc(p.name)}</b><div class="mute small">${p.g} but${p.g > 1 ? 's' : ''} en ${p.pm} match${p.pm > 1 ? 's' : ''}${p.pen ? ` · ${p.pen} pen.` : ''}</div></td>
+          <td class="r"><b>${U.pct(p.any, 0)}</b></td><td class="r">${p.any > 0.005 ? U.fmt(1 / p.any) : '–'}</td>
+          <td class="r">${U.pct(p.first, 0)}</td><td class="r">${U.pct(p.two, 0)}</td></tr>`).join('')}</tbody></table></div>`;
+    };
+    return `<h4 class="sim-h4 big">Buteurs potentiels</h4>
+      <div class="sim-grid">${table(H, r.scorers.home)}${table(A, r.scorers.away)}</div>
+      <p class="note">Dans chaque simulation, chaque but est donné à un joueur au prorata de ses buts cette saison.
+      Le site ne connaît ni les blessés ni la composition d'équipe : vérifie que le joueur est titulaire avant de parier.</p>`;
   }
 
   // Paris dérivés de la simulation : double chance, remboursé si nul, écarts, buts par équipe, mi-temps.

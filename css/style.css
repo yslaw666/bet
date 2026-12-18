@@ -208,6 +208,10 @@ h3 { font: 700 19px/1.2 var(--cond); margin: 0 0 10px; display: flex; align-item
 /* ---------- Autres paris (simulation) ---------- */
 .sim-h4 { font: 700 17px/1.2 var(--cond); margin: 14px 0 6px; }
 .tbl.extra, .tbl.small { min-width: 0; }
+.sim-h4.big { font-size: 22px; margin-top: 18px; }
+.sim-h4 .badge { width: 22px; height: 22px; vertical-align: -5px; }
+.tbl.scorers td, .tbl.scorers th { padding: 7px 6px; }
+.tbl.scorers td:first-child { padding-left: 0; } .tbl.scorers th:first-child { padding-left: 0; }
 .tbl.extra td, .tbl.extra th { padding-top: 7px; padding-bottom: 7px; }
 
 /* ---------- Équipes favorites ---------- */
