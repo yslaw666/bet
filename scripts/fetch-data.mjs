@@ -135,7 +135,7 @@ async function fetchScorers(L) {
 // ---------- Photos des joueurs : TheSportsDB ----------
 // Clé de test gratuite (nombre de recherches par minute limité) : on cherche quelques joueurs à chaque passage
 // et on garde les résultats. Un joueur introuvable est recherché de nouveau au bout de 7 jours.
-const PHOTOS_PER_RUN = Number(process.env.PHOTOS_PER_RUN || 20);
+const PHOTOS_PER_RUN = Number(process.env.PHOTOS_PER_RUN ?? 20);
 const PHOTO_RETRY_MS = 7 * 864e5;
 async function findPhoto(p, team) {
   const url = `https://www.thesportsdb.com/api/v1/json/123/searchplayers.php?p=${encodeURIComponent(p.name)}`;
