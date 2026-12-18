@@ -63,25 +63,44 @@ async function claudeWriter() {
   };
 }
 
-function githubWriter(token) {
+// Deux adresses : celle de GitHub Models, puis l'ancienne (Azure) si la première ne répond pas comme prévu.
+const GH_ENDPOINTS = [
+  { url: 'https://models.github.ai/inference/chat/completions', model: m => m },
+  { url: 'https://models.inference.ai.azure.com/chat/completions', model: m => m.replace(/^[^/]+\//, '') },
+];
+
+function githubWriter(token, log) {
+  let ep = 0; // adresse qui a marché la dernière fois
+  async function call(e, system, user) {
+    const res = await fetch(e.url, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: e.model(GH_MODEL), max_tokens: 1500, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+    });
+    const body = await res.text();
+    let j = null;
+    try { j = JSON.parse(body); } catch { /* réponse qui n'est pas du JSON */ }
+    return { status: res.status, j, body };
+  }
   return {
     by: 'GitHub Models (GPT-4.1)', perRun: GH_PER_RUN, perDay: GH_PER_DAY,
     async write(system, user) {
-      let res;
-      try {
-        res = await fetch('https://models.github.ai/inference/chat/completions', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'X-GitHub-Api-Version': '2022-11-28' },
-          body: JSON.stringify({ model: GH_MODEL, max_tokens: 1500, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
-        });
-      } catch (e) { return { stop: `GitHub Models injoignable (${e.message})`, error: true }; }
-      if (res.status === 429) return { stop: 'limite gratuite de GitHub Models atteinte' };
-      if (res.status === 401 || res.status === 403) return { stop: `GitHub Models refuse l'accès (${res.status})`, error: true };
-      if (!res.ok) return { skip: `GitHub Models : erreur ${res.status} ${(await res.text()).slice(0, 120)}`, error: true };
-      const j = await res.json();
-      const c = j.choices && j.choices[0];
-      if (!c || c.finish_reason === 'content_filter') return { skip: 'refusé' };
-      return { text: String(c.message && c.message.content || '').trim() };
+      let last = '';
+      for (let i = ep; i < GH_ENDPOINTS.length; i++) {
+        let r;
+        try { r = await call(GH_ENDPOINTS[i], system, user); }
+        catch (e) { last = `${GH_ENDPOINTS[i].url} injoignable (${e.message})`; continue; }
+        if (r.status === 429) return { stop: 'limite gratuite de GitHub Models atteinte' };
+        const c = r.j && r.j.choices && r.j.choices[0];
+        if (r.status >= 200 && r.status < 300 && c) {
+          ep = i;
+          if (c.finish_reason === 'content_filter') return { skip: 'refusé' };
+          return { text: String((c.message && c.message.content) || '').trim() };
+        }
+        last = `${GH_ENDPOINTS[i].url} → ${r.status} ${r.body.replace(/\s+/g, ' ').slice(0, 160)}`;
+        log(`IA : ${last}`);
+      }
+      return { stop: `GitHub Models ne répond pas (${last})`, error: true };
     },
   };
 }
@@ -98,7 +117,7 @@ export async function addAi(data, prev, now, log, errors) {
 
   let writer;
   if (process.env.ANTHROPIC_API_KEY) writer = await claudeWriter();
-  else if (process.env.GITHUB_TOKEN && process.env.AI_GITHUB_MODELS !== '0') writer = githubWriter(process.env.GITHUB_TOKEN);
+  else if (process.env.GITHUB_TOKEN && process.env.AI_GITHUB_MODELS !== '0') writer = githubWriter(process.env.GITHUB_TOKEN, log);
   else { log('Pas de nouvelle analyse IA (ni ANTHROPIC_API_KEY ni GITHUB_TOKEN).'); return { ai, quota }; }
 
   let room = writer.perRun;
