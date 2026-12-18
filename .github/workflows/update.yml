@@ -1,11 +1,11 @@
 # Récupère les matchs et les cotes, puis publie le site sur GitHub Pages.
-# Tourne toutes les 15 minutes (GitHub peut décaler un peu), à chaque modification de main,
+# Tourne toutes les 5 minutes, le minimum permis par GitHub (qui peut décaler un peu), à chaque modification de main,
 # et à la demande (onglet Actions → « Mise à jour du site » → Run workflow).
 name: Mise à jour du site
 
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '*/5 * * * *'
   push:
     branches: [main]
   workflow_dispatch:

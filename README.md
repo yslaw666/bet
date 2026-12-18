@@ -11,7 +11,7 @@ Les données viennent de deux services :
 - **football-data.org** : matchs, scores en direct, résultats ;
 - **The Odds API** : cotes des bookmakers (1 / X / 2 et plus/moins de 2,5 buts).
 
-Toutes les 15 minutes, GitHub lance `scripts/fetch-data.mjs`, qui récupère ces données et publie
+Toutes les 5 minutes, GitHub lance `scripts/fetch-data.mjs`, qui récupère ces données et publie
 le site sur **https://yslaw666.github.io/bet/**. Sans données (par exemple en ouvrant le site sur
 ton PC sans les avoir téléchargées), le site passe en **mode démo** avec des matchs inventés.
 
@@ -110,7 +110,7 @@ js/bilan.js                    page Bilan du modèle
 js/combo.js                    page Combiné
 js/app.js                      navigation, bandeau, rechargement des données
 scripts/fetch-data.mjs         récupération des matchs et des cotes
-.github/workflows/update.yml   tâche GitHub : données toutes les 15 min + publication
+.github/workflows/update.yml   tâche GitHub : données toutes les 5 min + publication
 ```
 
 Ligue 2 et Ligue Europa ne sont pas dans l'offre gratuite de football-data.org. Chaque championnat
