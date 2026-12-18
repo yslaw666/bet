@@ -67,6 +67,11 @@ jobs:
       - name: Retirer les dépendances avant publication
         run: rm -rf scripts/node_modules
 
+      # Les navigateurs gardent les fichiers 10 minutes : on ajoute un numéro de version à chaque publication
+      # pour que la nouvelle version (code et données) s'affiche tout de suite.
+      - name: Numéroter les fichiers du site
+        run: sed -i -E "s#(src|href)=\"((css|js|data)/[^\"?]+\.(css|js))\"#\1=\"\2?v=${GITHUB_RUN_ID}\"#g" index.html && grep -c "?v=" index.html
+
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3
