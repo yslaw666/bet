@@ -37,6 +37,7 @@ App.sim = (() => {
     const htft = {};                              // « 1/1 », « N/2 »…
     let w = 0, d = 0, l = 0, btts = 0, o15 = 0, o25 = 0, o35 = 0, csH = 0, csA = 0;
     let firstH = 0, firstA = 0, sumGoals = 0;
+    let wtnH = 0, wtnA = 0, by2H = 0, by2A = 0, twoH = 0, twoA = 0, htGoal = 0, htLeadH = 0, htLeadA = 0;
     const res = (x, y) => (x > y ? '1' : x < y ? '2' : 'N');
 
     for (let i = 0; i < n; i++) {
@@ -62,6 +63,14 @@ App.sim = (() => {
       if (t > 3) o35++;
       if (a === 0) csH++;
       if (h === 0) csA++;
+      if (h > a && a === 0) wtnH++;
+      if (a > h && h === 0) wtnA++;
+      if (h - a >= 2) by2H++;
+      if (a - h >= 2) by2A++;
+      if (h >= 2) twoH++;
+      if (a >= 2) twoA++;
+      if (htH + htA > 0) htGoal++;
+      if (htH > htA) htLeadH++; else if (htA > htH) htLeadA++;
       if (firstSide === 1) firstH++; else if (firstSide === 2) firstA++;
       const key = Math.min(h, 9) + '-' + Math.min(a, 9);
       scores.set(key, (scores.get(key) || 0) + 1);
@@ -79,6 +88,8 @@ App.sim = (() => {
       csH: csH / n, csA: csA / n,
       firstH: firstH / n, firstA: firstA / n, firstNone: 1 - (firstH + firstA) / n,
       htft: htftTop,
+      wtnH: wtnH / n, wtnA: wtnA / n, by2H: by2H / n, by2A: by2A / n, twoH: twoH / n, twoA: twoA / n,
+      htGoal: htGoal / n, htLeadH: htLeadH / n, htLeadA: htLeadA / n,
     };
   }
 

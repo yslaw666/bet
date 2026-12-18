@@ -55,6 +55,12 @@ App.views = (() => {
   }
   const doubtTag = ` <span class="tag doubt" title="Le modèle et les bookmakers sont en fort désaccord : souvent, le modèle manque une information (blessures, niveau réel de l'effectif…).">à vérifier</span>`;
   function empty(msg) { return `<p class="empty">${msg}</p>`; }
+  // Étoile « équipe favorite » (gérée par le clic [data-fav] dans app.js).
+  function favBtn(t) {
+    const on = App.store.isFav(t.id);
+    return `<button class="fav${on ? ' on' : ''}" type="button" data-fav="${esc(t.id)}" aria-pressed="${on}"
+      title="${on ? 'Retirer des' : 'Ajouter aux'} équipes favorites" aria-label="${esc(t.name)} : équipe favorite">${on ? '★' : '☆'}</button>`;
+  }
 
   // Bouton « Ajouter à mes paris » (géré par App.onAddBet dans app.js).
   function addBtn(m, row) {
@@ -80,7 +86,7 @@ App.views = (() => {
     if (f === 'value') list = list.filter(m => P().status(m, now).s === 'upcoming' && an.get(m.id) &&
       an.get(m.id).rows.some(x => x.value != null && x.value >= th()));
 
-    let html = featured(list, an, now);
+    let html = favSection(now, lg) + featured(list, an, now);
     html += `<div class="days">${days.map(k =>
       `<a class="day${k === day ? ' on' : ''}" href="${link('/', { ...q, d: k })}">${esc(U.dayLabel(k))}</a>`).join('')}</div>`;
     html += leagueChips(lg, id => link('/', { ...q, l: id }));
@@ -106,6 +112,23 @@ App.views = (() => {
     // Sur téléphone, on fait défiler la bande des jours jusqu'au jour choisi.
     const on = el.querySelector('.day.on');
     if (on) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.offsetLeft - (on.parentElement.clientWidth - on.clientWidth) / 2;
+  }
+
+  // « Mes équipes » : le match en cours ou le prochain match de chaque équipe favorite.
+  function favSection(now, lg) {
+    const favs = App.store.favs().filter(id => P().team(id));
+    if (!favs.length) return '';
+    const seen = new Set(), list = [];
+    for (const id of favs) {
+      const ms = P().matches().filter(m => (m.home === id || m.away === id) && (!lg || m.league === lg));
+      const cur = ms.find(m => ['live', 'ht'].includes(P().status(m, now).s)) ||
+        ms.find(m => P().status(m, now).s === 'upcoming');
+      if (cur && !seen.has(cur.id)) { seen.add(cur.id); list.push(cur); }
+    }
+    if (!list.length) return '';
+    list.sort((a, b) => a.kickoff - b.kickoff);
+    return `<section class="card league favs"><h2><span class="star" aria-hidden="true">★</span>Mes équipes<small>prochain match</small></h2>
+      ${list.map(m => matchRow(m, now, m.odds ? S().analyse(m) : null, true)).join('')}</section>`;
   }
 
   // Match à la une : un match en direct, sinon le meilleur value bet du jour, sinon le prochain match.
@@ -143,7 +166,7 @@ App.views = (() => {
     </section>`;
   }
 
-  function matchRow(m, now, an) {
+  function matchRow(m, now, an, withDate) {
     const H = P().team(m.home), A = P().team(m.away);
     const sc = P().score(m, now);
     const st = P().status(m, now);
@@ -161,7 +184,7 @@ App.views = (() => {
     }
     const hasValue = an && st.s === 'upcoming' && an.rows.some(x => x.value != null && x.value >= th());
     return `<a class="mrow${['live', 'ht'].includes(st.s) ? ' is-live' : ''}" href="${link('/match/' + m.id)}">
-      <span class="st">${statusHtml(m, now)}</span>
+      <span class="st">${withDate && P().status(m, now).s === 'upcoming' ? `<small class="dt">${esc(U.shortDate(m.kickoff))}</small>` : ''}${statusHtml(m, now)}</span>
       <span class="teams">
         <span class="tm${won === 'h' ? ' w' : ''}">${badge(H)}<span class="nm">${esc(H.name)}</span><b>${sc ? sc.h : ''}</b></span>
         <span class="tm${won === 'a' ? ' w' : ''}">${badge(A)}<span class="nm">${esc(A.name)}</span><b>${sc ? sc.a : ''}</b></span>
@@ -183,11 +206,11 @@ App.views = (() => {
 
     let html = `<a class="back" href="${link('/', { d: U.dayKey(m.kickoff) })}">← Tous les matchs</a>
     <section class="card mhead">
-      <div class="crumb">${lgIcon(L)} ${esc(L.name)}${m.round ? ` · Journée ${m.round}` : ''}</div>
+      <div class="crumb">${lgIcon(L)} ${esc(L.name)}${P().roundLabel && P().roundLabel(m) ? ` · ${esc(P().roundLabel(m))}` : ''}</div>
       <div class="board">
-        <div class="side">${badge(H, true)}<span>${esc(H.name)}</span></div>
+        <div class="side">${badge(H, true)}<span>${esc(H.name)} ${favBtn(H)}</span></div>
         <div class="mid"><div class="big">${sc ? `${sc.h}<i>-</i>${sc.a}` : U.time(m.kickoff)}</div><div class="when">${statusLong(m, now)}</div></div>
-        <div class="side">${badge(A, true)}<span>${esc(A.name)}</span></div>
+        <div class="side">${badge(A, true)}<span>${esc(A.name)} ${favBtn(A)}</span></div>
       </div>
       ${goals.length ? `<ul class="goals">${goals.map(g =>
         `<li class="${g.side}"><b>${g.min}'</b> ⚽ But ${esc((g.side === 'home' ? H : A).name)}</li>`).join('')}</ul>` : ''}
@@ -241,10 +264,38 @@ App.views = (() => {
         <div><small>Ne prend pas de but</small><b>${nw(esc(H.short) + ' ' + U.pct(r.csH, 0))} · ${nw(esc(A.short) + ' ' + U.pct(r.csA, 0))}</b></div>
         <div><small>Mi-temps / fin (le plus fréquent)</small><b>${esc(lbl[r.htft[0].k[0]])} / ${esc(lbl[r.htft[0].k[2]])}</b> <span class="mute">${U.pct(r.htft[0].p, 0)}</span></div>
       </div>
+      <h4 class="sim-h4">Autres paris (calculés par la simulation)</h4>
+      <div class="scroll"><table class="tbl extra">
+        <thead><tr><th>Pari</th><th class="r">Proba</th><th class="r">Cote juste</th></tr></thead>
+        <tbody>${extraBets(r, H, A).map(([t, p]) => `<tr><td>${esc(t)}</td><td class="r">${U.pct(p, 0)}</td><td class="r"><b>${p > 0.005 ? U.fmt(1 / p) : '–'}</b></td></tr>`).join('')}</tbody>
+      </table></div>
+      <p class="note">Cote juste = cote à partir de laquelle le pari devient rentable. Si ton bookmaker propose plus, c'est un value bet.
+      Ces paris n'ont pas de cotes dans nos données : compare toi-même.</p>
       <p class="note">Chaque simulation tire la forme du jour des deux équipes, le nombre de buts de chacune et la minute de chaque but,
       à partir des probabilités estimées ci-dessous (modèle + avis des bookmakers). Ce n'est pas une certitude :
       même l'issue la plus probable ne se produit que dans ${U.pct(fav[0], 0)} des cas.</p>
     </section>`;
+  }
+
+  // Paris dérivés de la simulation : double chance, remboursé si nul, écarts, buts par équipe, mi-temps.
+  function extraBets(r, H, A) {
+    return [
+      [`Double chance : ${H.name} ou nul`, r.p1 + r.pX],
+      [`Double chance : ${A.name} ou nul`, r.p2 + r.pX],
+      [`Double chance : ${H.name} ou ${A.name}`, r.p1 + r.p2],
+      [`Remboursé si nul : ${H.name}`, r.p1 / (r.p1 + r.p2)],
+      [`Remboursé si nul : ${A.name}`, r.p2 / (r.p1 + r.p2)],
+      [`${H.name} gagne sans encaisser`, r.wtnH],
+      [`${A.name} gagne sans encaisser`, r.wtnA],
+      [`${H.name} gagne par 2 buts ou plus`, r.by2H],
+      [`${A.name} gagne par 2 buts ou plus`, r.by2A],
+      [`${H.name} marque 2 buts ou plus`, r.twoH],
+      [`${A.name} marque 2 buts ou plus`, r.twoA],
+      ['Au moins un but en 1re mi-temps', r.htGoal],
+      [`${H.name} mène à la mi-temps`, r.htLeadH],
+      [`${A.name} mène à la mi-temps`, r.htLeadA],
+      ...r.top.slice(0, 3).map(x => [`Score exact ${x.s}`, x.p]),
+    ];
   }
 
   function analyseTab(m, H, A, now) {
@@ -326,7 +377,7 @@ App.views = (() => {
     return `<section class="card"><div class="scroll"><table class="tbl stand">
       <thead><tr><th class="r">#</th><th>Équipe</th><th class="r">J</th><th class="r">V</th><th class="r">N</th><th class="r">D</th><th class="r">BP</th><th class="r">BC</th><th class="r">Diff</th><th class="r">Pts</th><th>Forme</th></tr></thead>
       <tbody>${rows.map((x, i) => `<tr class="${highlight.includes(x.team.id) ? 'hl' : ''}">
-        <td class="r mute">${i + 1}</td><td><span class="tcell">${badge(x.team)} ${esc(x.team.name)}</span></td>
+        <td class="r mute">${i + 1}</td><td><span class="tcell">${badge(x.team)} ${esc(x.team.name)} ${favBtn(x.team)}</span></td>
         <td class="r">${x.p}</td><td class="r">${x.w}</td><td class="r">${x.d}</td><td class="r">${x.l}</td>
         <td class="r">${x.gf}</td><td class="r">${x.ga}</td><td class="r">${x.gf - x.ga > 0 ? '+' : ''}${x.gf - x.ga}</td>
         <td class="r"><b>${x.pts}</b></td>
@@ -385,15 +436,61 @@ App.views = (() => {
   }
 
   // ---------- Mes paris ----------
+  // Règle les paris en cours avec les vrais résultats. Un combiné est perdu dès qu'une sélection est perdue,
+  // gagné quand toutes sont gagnées ; un match reporté est remboursé.
+  // En démo, les matchs changent chaque jour : seuls les paris du jour sont réglés.
+  function legResult(leg) {
+    const m = P().match(leg.matchId);
+    if (!m) return 'pending';
+    const st = P().status(m).s;
+    if (st === 'off') return 'void';
+    if (st !== 'ft' || m.fh == null) return 'pending';
+    return S().outcome(leg.market, m.fh, m.fa) ? 'won' : 'lost';
+  }
   function settle() {
     const today = U.dayKey(Date.now());
     for (const b of App.store.bets()) {
-      if (b.status !== 'pending' || !b.matchId || !b.market || U.dayKey(b.created) !== today) continue;
-      const m = P().match(b.matchId);
-      if (m && P().status(m).s === 'ft') {
-        App.store.updateBet(b.id, { status: S().outcome(b.market, m.fh, m.fa) ? 'won' : 'lost', score: `${m.fh}-${m.fa}` });
+      if (b.status !== 'pending' || (b.demo && U.dayKey(b.created) !== today) || (b.demo && !P().demo) || (!b.demo && P().demo)) continue;
+      if (b.legs) {
+        const rs = b.legs.map(legResult);
+        if (rs.includes('lost')) App.store.updateBet(b.id, { status: 'lost', settledAt: Date.now() });
+        else if (rs.every(x => x === 'won' || x === 'void') && rs.includes('won')) {
+          // Sélection remboursée : sa cote compte pour 1.
+          const odds = Math.round(b.legs.reduce((o, l, i) => o * (rs[i] === 'void' ? 1 : l.odds), 1) * 100) / 100;
+          App.store.updateBet(b.id, { status: 'won', odds, settledAt: Date.now() });
+        } else if (rs.every(x => x === 'void')) App.store.updateBet(b.id, { status: 'void', settledAt: Date.now() });
+        continue;
       }
+      if (!b.matchId || !b.market) continue;
+      const r = legResult(b);
+      if (r === 'pending') continue;
+      const m = P().match(b.matchId);
+      App.store.updateBet(b.id, { status: r, settledAt: Date.now(), ...(r !== 'void' ? { score: `${m.fh}-${m.fa}` } : {}) });
     }
+  }
+
+  // Courbe de la bankroll : capital de départ + gains cumulés des paris réglés, dans l'ordre.
+  function bankrollChart(bets) {
+    const done = bets.filter(b => b.status !== 'pending').sort((a, b) => (a.settledAt || a.created) - (b.settledAt || b.created));
+    if (done.length < 2) return '';
+    const start = settings().bankroll;
+    const pts = [start];
+    for (const b of done) pts.push(pts[pts.length - 1] + profit(b));
+    const W = 600, Hh = 160, pad = 6;
+    const lo = Math.min(...pts), hi = Math.max(...pts), span = hi - lo || 1;
+    const x = i => pad + (i / (pts.length - 1)) * (W - 2 * pad);
+    const y = v => pad + (1 - (v - lo) / span) * (Hh - 2 * pad);
+    const line = pts.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+    const end = pts[pts.length - 1], up = end >= start;
+    return `<section class="card pad chart"><div class="sim-head"><h3>Ma bankroll</h3>
+        <span class="mute small">${done.length} paris réglés</span></div>
+      <svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" role="img" aria-label="Bankroll : de ${esc(U.money(start))} à ${esc(U.money(end))}">
+        <line x1="0" x2="${W}" y1="${y(start)}" y2="${y(start)}" class="base"/>
+        <polyline points="${pts.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')} ${x(pts.length - 1)},${Hh} ${x(0)},${Hh}" class="area ${up ? 'up' : 'down'}"/>
+        <polyline points="${line}" class="ln ${up ? 'up' : 'down'}" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <div class="chart-legend"><span>Départ ${U.money(start)}</span><b class="${up ? 'good' : 'bad'}">Aujourd'hui ${U.money(end)}</b></div>
+    </section>`;
   }
   const STATUS = { pending: 'En cours', won: 'Gagné', lost: 'Perdu', void: 'Remboursé' };
   function profit(b) {
@@ -417,8 +514,10 @@ App.views = (() => {
       ['En cours', `${pending.length} · ${U.money(pending.reduce((s, b) => s + b.stake, 0))}`, ''],
     ];
     el.innerHTML = `<h1>Mes paris</h1>
-      <p class="sub">Note tous tes paris, même ceux faits ailleurs, pour suivre ton bénéfice réel.</p>
+      <p class="sub">Note tous tes paris, même ceux faits ailleurs, pour suivre ton bénéfice réel.
+        Ceux ajoutés depuis le site se règlent tout seuls avec les vrais résultats.</p>
       <div class="tiles">${tiles.map(t => `<div class="tile"><small>${t[0]}</small><b class="${t[2]}">${t[1]}</b></div>`).join('')}</div>
+      ${bankrollChart(bets)}
       <form class="card pad addform" id="addf">
         <h3>Ajouter un pari</h3>
         <div class="grid">
@@ -436,7 +535,7 @@ App.views = (() => {
           return `<tr data-id="${esc(b.id)}">
           <td class="mute">${U.shortDate(b.created)}</td>
           <td>${esc(b.match)}${b.demo ? ' <span class="tag">démo</span>' : ''}${b.score ? `<div class="mute small">Score ${esc(b.score)}</div>` : ''}</td>
-          <td>${esc(b.pick)}</td><td class="r">${U.fmt(b.odds)}</td>
+          <td>${esc(b.pick)}${b.legs ? `<ul class="legs">${b.legs.map(l => `<li class="${legResult(l)}">${esc(l.match)} : ${esc(l.pick)} <span class="mute">${U.fmt(l.odds)}</span></li>`).join('')}</ul>` : ''}</td><td class="r">${U.fmt(b.odds)}</td>
           <td class="r"><input class="stake" inputmode="decimal" value="${esc(U.fmt(b.stake))}" aria-label="Mise"></td>
           <td><select class="stat" aria-label="Statut">${Object.keys(STATUS).map(k =>
             `<option value="${k}"${k === b.status ? ' selected' : ''}>${STATUS[k]}</option>`).join('')}</select></td>
@@ -521,5 +620,9 @@ App.views = (() => {
     });
   }
 
-  return { matchs, match, value, classements, paris, reglages };
+  return {
+    matchs, match, value, classements, paris, reglages,
+    // Petits composants partagés avec les autres pages (bilan.js, combo.js).
+    h: { link, badge, lgIcon, chips, leagueChips, empty, vclass, doubtTag, favBtn, matchRow, profit },
+  };
 })();

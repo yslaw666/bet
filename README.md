@@ -67,12 +67,14 @@ Si ça arrive, relance-les depuis l'onglet *Actions*.
 
 | Page | Contenu |
 | --- | --- |
-| **Matchs** | Matchs par jour et par championnat, scores en direct, meilleures cotes 1 / X / 2, badge « Value ». |
-| **Fiche match** | Probabilités estimées, buts attendus, score le plus probable, valeur de chaque pari, mise conseillée, comparatif des cotes, forme des équipes, face-à-face, classement. |
-| **Value bets** | Tous les paris à valeur des matchs à venir, du plus intéressant au moins intéressant. |
-| **Classements** | Classement de chaque championnat avec la forme récente. |
-| **Mes paris** | Suivi de tes paris : bénéfice, rendement (ROI), taux de réussite. |
-| **Réglages** | Bankroll, seuil de value bet, prudence des mises (fraction de Kelly), mise maximale. |
+| **Matchs** | Matchs par jour et par championnat (5 grands + Ligue des champions), scores en direct, meilleures cotes 1 / X / 2, badge « Value », « Mes équipes » (favorites ★) en haut. |
+| **Fiche match** | Prédiction (match simulé 100 000 fois) : issue et score les plus probables, scores fréquents, nombre de buts, autres paris avec leur cote juste (double chance, remboursé si nul, écarts, mi-temps…). Puis valeur de chaque pari, mise conseillée, comparatif des cotes, forme, face-à-face, classement. |
+| **Value bets** | Tous les paris à valeur des matchs à venir, chez tes bookmakers. |
+| **Combiné** | Choisis un pari sur plusieurs matchs : vraie chance que tout passe, cote combinée chez ton meilleur bookmaker, valeur, mise conseillée. |
+| **Classements** | Classement de chaque championnat (phase de ligue pour la Ligue des champions), étoile pour suivre une équipe. |
+| **Bilan** | Le modèle rejoue chaque match passé avec les seuls matchs d'avant : taux de réussite, calibration, comparaison aux bookmakers, résultat des value bets signalés. |
+| **Mes paris** | Suivi de tes paris (simples et combinés), réglés automatiquement avec les vrais résultats ; bénéfice, ROI, courbe de bankroll. |
+| **Réglages** | Bankroll, seuil de value bet, prudence des mises (fraction de Kelly), mise maximale, mes bookmakers. |
 
 Les réglages et les paris sont enregistrés dans le navigateur (localStorage).
 
@@ -82,8 +84,8 @@ Les réglages et les paris sont enregistrés dans le navigateur (localStorage).
    à partir des matchs déjà joués cette saison. On en déduit les buts attendus de chaque équipe,
    puis la loi de Poisson donne la probabilité de chaque score (et donc 1 / X / 2, plus/moins de
    2,5 buts, les deux équipes marquent).
-2. **Marché** : on prend la moyenne des cotes des bookmakers et on retire leur marge.
-3. **Estimation finale** : 35 % modèle + 65 % marché. Les bookmakers se trompent rarement de
+2. **Marché** : on prend la médiane des probabilités des bookmakers, marge retirée.
+3. **Estimation finale** : 25 % modèle + 75 % marché. Les bookmakers se trompent rarement de
    beaucoup ; ce mélange évite de voir des « value bets » partout quand le modèle se trompe.
 
 **Valeur** = probabilité × cote − 1. Un pari est signalé au-dessus du seuil choisi (5 % par défaut).
@@ -102,11 +104,18 @@ js/sports/football/core.js     statut, classement, forme, face-à-face (commun d
 js/sports/football/sample.js   données d'exemple (mode démo)
 js/sports/football/live.js     lecture des vraies données (data/football.js)
 js/sports/football/index.js    marchés de paris et analyse du football
-js/views.js                    les pages
+js/sim.js                      simulation d'un match (100 000 fois)
+js/views.js                    les pages principales
+js/bilan.js                    page Bilan du modèle
+js/combo.js                    page Combiné
 js/app.js                      navigation, bandeau, rechargement des données
 scripts/fetch-data.mjs         récupération des matchs et des cotes
 .github/workflows/update.yml   tâche GitHub : données toutes les 15 min + publication
 ```
+
+Ligue 2 et Ligue Europa ne sont pas dans l'offre gratuite de football-data.org. Chaque championnat
+ajouté coûte 2 crédits The Odds API par relevé de cotes ; sous 150 crédits restants, le script relève
+les cotes deux fois moins souvent.
 
 **Ajouter un championnat** : ajouter une ligne dans `LEAGUES` de `scripts/fetch-data.mjs` avec le
 code football-data.org (ex. `SA` pour la Serie A) et la clé de sport The Odds API

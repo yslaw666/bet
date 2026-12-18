@@ -75,11 +75,13 @@ App.footballCore = data => {
 
   function standings(leagueId, now = Date.now()) {
     const rows = {};
-    for (const id in teams) {
-      if (teams[id].league === leagueId) rows[id] = { team: teams[id], p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 };
-    }
+    const row = id => rows[id] || (rows[id] = { team: teams[id], p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 });
+    // Coupe : le classement ne compte que la phase de ligue, avec tous les clubs qui y jouent.
+    const inTable = m => m.league === leagueId && (!m.stage || m.stage === 'LEAGUE_STAGE');
+    for (const id in teams) if (teams[id].league === leagueId) row(id);
+    for (const m of matches) if (inTable(m) && teams[m.home] && teams[m.away]) { row(m.home); row(m.away); }
     for (const m of matches) {
-      if (m.league !== leagueId || !finishedBy(m, now)) continue;
+      if (!inTable(m) || !finishedBy(m, now)) continue;
       const h = rows[m.home], a = rows[m.away];
       if (!h || !a) continue;
       h.p++; a.p++;
@@ -122,7 +124,16 @@ App.footballCore = data => {
   // Bookmakers qui proposent des cotes pour ce match.
   const booksFor = m => (m.odds ? books.filter(b => m.odds[b.id]) : []);
 
+  // « Journée 12 », « 8es de finale »…
+  const STAGES = { LEAGUE_STAGE: 'Phase de ligue', GROUP_STAGE: 'Phase de groupes', PLAYOFFS: 'Barrages', LAST_32: '16es de finale',
+    LAST_16: '8es de finale', QUARTER_FINALS: 'Quarts de finale', SEMI_FINALS: 'Demi-finales', FINAL: 'Finale' };
+  function roundLabel(m) {
+    if (m.stage && m.stage !== 'LEAGUE_STAGE' && m.stage !== 'GROUP_STAGE') return STAGES[m.stage] || '';
+    return m.round ? `Journée ${m.round}` : '';
+  }
+
   return {
+    roundLabel,
     demo: !!data.demo,
     updated: data.updated || null,
     oddsUpdated: data.oddsUpdated || null,

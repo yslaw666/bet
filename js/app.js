@@ -17,7 +17,7 @@
     return { parts: h.split('/').filter(Boolean), q };
   }
 
-  const ROUTES = { matchs: 'matchs', match: 'match', value: 'value', classements: 'classements', paris: 'paris', reglages: 'reglages' };
+  const ROUTES = { matchs: 'matchs', match: 'match', value: 'value', combine: 'combine', classements: 'classements', bilan: 'bilan', paris: 'paris', reglages: 'reglages' };
   const TAB_OF = { match: 'matchs' };
 
   App.render = () => {
@@ -72,6 +72,17 @@
       stake: row.stake > 0 ? row.stake : 1,
     });
     App.toast(`Ajouté à Mes paris : ${row.label} à ${U.fmt(row.best.o)}`);
+  });
+
+  // Étoile : ajoute ou retire une équipe favorite.
+  view.addEventListener('click', e => {
+    const b = e.target.closest('[data-fav]');
+    if (!b) return;
+    e.preventDefault();
+    const t = App.sport().provider.team(b.dataset.fav);
+    const on = App.store.toggleFav(b.dataset.fav);
+    App.toast(on ? `${t.name} ajouté à Mes équipes (en haut de la page Matchs)` : `${t.name} retiré de Mes équipes`);
+    App.render();
   });
 
   // En-tête : sélecteur de sport.

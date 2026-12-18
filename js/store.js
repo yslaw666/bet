@@ -14,9 +14,9 @@ App.store = (() => {
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(KEY));
-      if (s) return { settings: { ...DEFAULT_SETTINGS, ...s.settings }, bets: s.bets || [] };
+      if (s) return { settings: { ...DEFAULT_SETTINGS, ...s.settings }, bets: s.bets || [], favs: s.favs || [], combo: s.combo || [] };
     } catch (e) { /* stockage indisponible ou illisible */ }
-    return { settings: { ...DEFAULT_SETTINGS }, bets: [] };
+    return { settings: { ...DEFAULT_SETTINGS }, bets: [], favs: [], combo: [] };
   }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
@@ -39,5 +39,16 @@ App.store = (() => {
     },
     removeBet(id) { state.bets = state.bets.filter(x => x.id !== id); save(); },
     clearBets() { state.bets = []; save(); },
+    // Équipes favorites (identifiants d'équipes).
+    favs: () => state.favs,
+    isFav: id => state.favs.includes(id),
+    toggleFav(id) {
+      state.favs = state.favs.includes(id) ? state.favs.filter(x => x !== id) : state.favs.concat(id);
+      save();
+      return state.favs.includes(id);
+    },
+    // Combiné en préparation : [{ matchId, k }], une sélection par match.
+    combo: () => state.combo,
+    setCombo(list) { state.combo = list; save(); },
   };
 })();

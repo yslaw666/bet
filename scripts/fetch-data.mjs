@@ -22,16 +22,20 @@ const ODDS_MARKETS = 'h2h,totals';
 const ODDS_EVERY_MS = Number(process.env.ODDS_EVERY_HOURS || 12) * 3600e3;
 const DOWNLOAD_CRESTS = process.env.DOWNLOAD_CRESTS === '1';
 const ODDS_RESERVE = 20; // crédits The Odds API qu'on ne dépense jamais
+const ODDS_LOW = 150;    // en dessous, on relève les cotes deux fois moins souvent
 const PREVIOUS_URL = process.env.PREVIOUS_DATA_URL;
 const OUT_DIR = new URL('../data/', import.meta.url);
 
-// Les 5 grands championnats. fd = code football-data.org, odds = clé The Odds API.
+// Les 5 grands championnats et la Ligue des champions. fd = code football-data.org, odds = clé The Odds API.
+// (Ligue 2 et Ligue Europa ne sont pas dans l'offre gratuite de football-data.org.)
 const LEAGUES = [
   { id: 'fr1', fd: 'FL1', odds: 'soccer_france_ligue_one', name: 'Ligue 1', country: 'France' },
   { id: 'en1', fd: 'PL', odds: 'soccer_epl', name: 'Premier League', country: 'Angleterre' },
   { id: 'es1', fd: 'PD', odds: 'soccer_spain_la_liga', name: 'Liga', country: 'Espagne' },
   { id: 'it1', fd: 'SA', odds: 'soccer_italy_serie_a', name: 'Serie A', country: 'Italie' },
   { id: 'de1', fd: 'BL1', odds: 'soccer_germany_bundesliga', name: 'Bundesliga', country: 'Allemagne' },
+  // En dernier : un club déjà vu dans son championnat y reste rattaché.
+  { id: 'cl', fd: 'CL', odds: 'soccer_uefa_champs_league', name: 'Ligue des champions', country: 'Europe', cup: true },
 ];
 
 const STATUS = {
@@ -75,18 +79,22 @@ async function fetchLeague(L, teams) {
   for (const m of body.matches || []) {
     if (!m.homeTeam || !m.homeTeam.id || !m.awayTeam || !m.awayTeam.id) continue; // équipes pas encore connues
     for (const t of [m.homeTeam, m.awayTeam]) {
+      if (L.cup && teams['fd' + t.id]) continue;
       teams['fd' + t.id] = {
         id: 'fd' + t.id, name: t.shortName || t.name, full: t.name,
         short: t.tla || (t.shortName || t.name).slice(0, 3).toUpperCase(), crest: t.crest || null, league: L.id,
       };
     }
-    const ft = (m.score && m.score.fullTime) || {};
+    // Les paris se jouent sur 90 minutes : sans la prolongation ni les tirs au but.
+    const sc = m.score || {};
+    const ft = (sc.duration && sc.duration !== 'REGULAR' && sc.regularTime) || sc.fullTime || {};
     const out = {
       id: 'fd' + m.id, league: L.id, round: m.matchday || null,
       home: 'fd' + m.homeTeam.id, away: 'fd' + m.awayTeam.id,
       kickoff: Date.parse(m.utcDate), status: STATUS[m.status] || 'upcoming',
       fh: ft.home ?? null, fa: ft.away ?? null,
     };
+    if (m.stage && m.stage !== 'REGULAR_SEASON') out.stage = m.stage;
     if (m.minute) out.minute = Number(m.minute) || undefined;
     matches.push(out);
   }
@@ -218,7 +226,7 @@ async function main() {
       // On garde les données précédentes de ce championnat.
       if (prev) {
         for (const m of prev.matches) if (m.league === L.id) matches.push(m);
-        for (const id in prev.teams) if (prev.teams[id].league === L.id) teams[id] = prev.teams[id];
+        for (const id in prev.teams) if (prev.teams[id].league === L.id && !teams[id]) teams[id] = prev.teams[id];
       }
     }
   }
@@ -239,7 +247,8 @@ async function main() {
     for (const L of LEAGUES) {
       if (!leaguesOk.has(L.id)) continue;
       const soon = matches.some(m => m.league === L.id && m.status === 'upcoming' && m.kickoff > now && m.kickoff < now + 3 * 864e5);
-      const due = !oddsFetched[L.id] || now - oddsFetched[L.id] >= ODDS_EVERY_MS;
+      const every = remaining != null && remaining < ODDS_LOW ? 2 * ODDS_EVERY_MS : ODDS_EVERY_MS;
+      const due = !oddsFetched[L.id] || now - oddsFetched[L.id] >= every;
       if (!soon || !due) { log(`${L.name} : cotes non relevées (${!soon ? 'pas de match dans les 3 jours' : 'relevé récent'})`); continue; }
       if (remaining != null && remaining < ODDS_RESERVE) {
         log(`${L.name} : cotes non relevées (crédits The Odds API presque épuisés)`);
@@ -269,7 +278,7 @@ async function main() {
     oddsFetched,
     oddsRemaining: remaining,
     errors,
-    leagues: LEAGUES.map(({ id, name, country, emblem }) => ({ id, name, country, emblem: emblem || null })),
+    leagues: LEAGUES.map(({ id, name, country, emblem, cup }) => ({ id, name, country, emblem: emblem || null, ...(cup ? { cup } : {}) })),
     teams,
     matches,
     bookNames: books,
