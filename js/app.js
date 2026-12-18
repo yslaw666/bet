@@ -23,6 +23,13 @@
   App.render = () => {
     const r = parse();
     const name = ROUTES[r.parts[0]] || 'matchs';
+    // Fiche d'un match de l'autre sport (lien partagé) : on passe sur ce sport.
+    if (name === 'match' && r.parts[1] && !App.sport().provider.match(r.parts[1])) {
+      const other = Object.values(App.sports).find(x => x.provider && x.provider.match && x.provider.match(r.parts[1]));
+      if (other) App.setSport(other.id, false);
+    }
+    sportNav();
+    banner();
     document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === (TAB_OF[name] || name)));
     App.views[name](view, r);
   };
@@ -44,7 +51,7 @@
       el.innerHTML = '<b>Mode démo</b> : matchs, scores et cotes inventés, générés automatiquement. Ne parie pas sur ces données.';
     } else {
       el.className = 'updated';
-      el.textContent = `Données mises à jour ${App.ago(P.updated)} · résultats football-data.org · cotes The Odds API`;
+      el.textContent = `Données mises à jour ${App.ago(P.updated)} · ${App.sport().credits || 'résultats football-data.org · cotes The Odds API'}`;
     }
   }
 
@@ -134,11 +141,22 @@
     App.render();
   });
 
-  // En-tête : sélecteur de sport.
-  document.getElementById('sports').innerHTML = App.sportList.map(s =>
-    s.soon
-      ? `<span class="sport soon" title="${s.name} : bientôt">${s.icon}<span>${s.name}</span></span>`
-      : `<a class="sport on" href="#/">${s.icon}<span>${s.name}</span></a>`).join('');
+  // En-tête : sélecteur de sport (le choix est gardé dans le navigateur).
+  function sportNav() {
+    document.getElementById('sports').innerHTML = App.sportList.map(s =>
+      s.soon || !(App.sports[s.id] && App.sports[s.id].provider)
+        ? `<span class="sport soon" title="${s.name} : bientôt">${s.icon}<span>${s.name}</span></span>`
+        : `<a class="sport${App.sportId === s.id ? ' on' : ''}" href="#/" data-sport="${s.id}">${s.icon}<span>${s.name}</span></a>`).join('');
+  }
+  document.getElementById('sports').addEventListener('click', e => {
+    const a = e.target.closest('[data-sport]');
+    if (!a) return;
+    e.preventDefault();
+    App.setSport(a.dataset.sport, true);
+    if (location.hash && location.hash !== '#/') location.hash = '#/';
+    else App.render();
+    window.scrollTo(0, 0);
+  });
 
   window.addEventListener('hashchange', () => { App.render(); window.scrollTo(0, 0); });
 
@@ -149,25 +167,25 @@
     if ((n === 'matchs' || n === 'match') && !document.hidden) App.render();
   }, 30000);
 
-  // Avec les vraies données, on recharge data/football.js toutes les 2 min pour suivre les mises à jour.
+  // Avec les vraies données, on recharge le fichier du sport affiché toutes les 2 min pour suivre les mises à jour.
+  const FILES = { football: ['data/football.js', () => App.footballLive()], rugby: ['data/rugby.js', () => App.rugbyLive()] };
   function reloadData() {
-    if (document.hidden) return;
+    const id = App.sportId, f = FILES[id];
+    if (document.hidden || !f || App.sport().provider.demo) return;
     const s = document.createElement('script');
-    s.src = 'data/football.js?v=' + Date.now();
+    s.src = f[0] + '?v=' + Date.now();
     s.onload = () => {
-      const live = App.footballLive();
-      if (live && live.updated !== App.sport().provider.updated) {
-        App.sports.football.provider = live;
-        banner();
-        App.render();
+      const live = f[1]();
+      if (live && live.updated !== App.sports[id].provider.updated) {
+        App.sports[id].provider = live;
+        if (App.sportId === id) App.render();
       }
       s.remove();
     };
     s.onerror = () => s.remove();
     document.head.appendChild(s);
   }
-  if (!App.sport().provider.demo) setInterval(reloadData, 120000);
+  setInterval(reloadData, 120000);
 
-  banner();
   App.render();
 })();

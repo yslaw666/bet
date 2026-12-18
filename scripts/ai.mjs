@@ -10,21 +10,24 @@ const HOURS_AHEAD = Number(process.env.AI_HOURS_AHEAD || 36);
 const PER_RUN = Number(process.env.AI_PER_RUN ?? 6); // analyses écrites au plus par passage (toutes les 5 min)
 const AI_VERSION = 3; // même valeur que App.ai.VERSION (js/ai.js)
 const SITE_FILES = ['js/util.js', 'js/model.js', 'js/sim.js', 'js/store.js', 'js/sports/football/core.js',
-  'js/sports/football/live.js', 'js/sports/football/index.js', 'js/ai.js'];
+  'js/sports/football/live.js', 'js/sports/football/index.js',
+  'js/sports/rugby/core.js', 'js/sports/rugby/model.js', 'js/sports/rugby/index.js', 'js/ai.js'];
 
 // Le site tel qu'il tourne dans le navigateur, avec les données du jour.
-export async function loadSite(data) {
+// sport : 'football' (par défaut) ou 'rugby'.
+export async function loadSite(data, sport = 'football') {
   const ctx = vm.createContext({
     console, performance,
     localStorage: { getItem: () => null, setItem() {} },
   });
   ctx.window = ctx;
   vm.runInContext('window.App = {};', ctx);
-  ctx.App.footballData = data;
+  if (sport === 'rugby') ctx.App.rugbyData = data; else ctx.App.footballData = data;
   for (const f of SITE_FILES) {
     const code = await readFile(new URL('../' + f, import.meta.url), 'utf8');
     vm.runInContext(code, ctx, { filename: f });
   }
+  ctx.App.sportId = sport;
   return ctx.App;
 }
 
@@ -130,7 +133,7 @@ function geminiWriter(key, log) {
 
 // Renvoie les analyses à publier : celles d'avant (pour les matchs encore présents) et les nouvelles.
 // Une analyse est écrite une fois par match, dès que ses cotes sont connues (ou 6 h avant s'il n'y en a pas).
-export async function addAi(data, prev, now, log, errors) {
+export async function addAi(data, prev, now, log, errors, { sport = 'football' } = {}) {
   const prevAi = (prev && prev.ai) || {};
   const ids = new Set(data.matches.map(m => m.id));
   const ai = {};
@@ -143,7 +146,7 @@ export async function addAi(data, prev, now, log, errors) {
   else if (process.env.GEMINI_API_KEY) writer = geminiWriter(process.env.GEMINI_API_KEY, log);
   else { log('Pas de nouvelle analyse IA : ajoute le secret GEMINI_API_KEY (gratuit) pour les activer.'); return { ai, quota }; }
 
-  let room = writer.perRun;
+  let room = sport === 'rugby' ? Math.min(writer.perRun, 2) : writer.perRun;
   if (writer.perDay) room = Math.min(room, writer.perDay - quota.n);
   if (room <= 0) { log(`IA : quota du jour atteint (${quota.n} analyses)`); return { ai, quota }; }
 
@@ -155,7 +158,7 @@ export async function addAi(data, prev, now, log, errors) {
     .slice(0, room);
   if (!todo.length) return { ai, quota };
 
-  const App = await loadSite({ ...data, ai });
+  const App = await loadSite({ ...data, ai }, sport);
   const P = App.sport().provider;
   const t0 = Date.now();
   for (const x of todo) {
@@ -164,7 +167,7 @@ export async function addAi(data, prev, now, log, errors) {
     const name = `${P.team(m.home).name} – ${P.team(m.away).name}`;
     const r = await writer.write({ plain: App.ai.instructions(false), web: App.ai.instructions(true) }, `Données du match :\n${App.ai.facts(m)}`);
     quota.n++;
-    if (r.stop) { (r.error ? errors : { push: log }).push(`Analyse IA : ${r.stop}`); break; }
+    if (r.stop) { (r.error ? errors : { push: log }).push(`Analyse IA${sport === 'rugby' ? ' (rugby)' : ''} : ${r.stop}`); break; }
     if (r.skip) { (r.error ? errors : { push: log }).push(`Analyse IA (${name}) : ${r.skip}`); continue; }
     if (!r.text) continue;
     ai[m.id] = { text: r.text, at: now, odds: !!m.odds, v: AI_VERSION, by: writer.by, ...(r.sources && r.sources.length ? { sources: r.sources } : {}), ...(r.web ? { web: true } : {}) };

@@ -209,6 +209,7 @@ App.views = (() => {
         <div class="mid"><div class="big">${sc ? `${sc.h}<i>-</i>${sc.a}` : U.time(m.kickoff)}</div><div class="when">${statusLong(m, now)}</div></div>
         <div class="side">${badge(A, true)}<span>${esc(A.name)} ${favBtn(A)}</span></div>
       </div>
+      ${S().views && S().views.headEvents ? S().views.headEvents(m, H, A, now) : ''}
       ${goals.length ? `<ul class="goals">${goals.map(g =>
         `<li class="${g.side}"><b>${g.min}'</b> ⚽ But ${esc((g.side === 'home' ? H : A).name)}</li>`).join('')}</ul>` : ''}
     </section>`;
@@ -218,11 +219,12 @@ App.views = (() => {
       { id: 'forme', label: 'Forme' }, { id: 'classement', label: 'Classement' },
     ], tab, id => link('/match/' + m.id, { t: id }));
 
-    if (tab === 'ia') html += iaTab(m, H, A, now);
+    const SV = S().views || {};
+    if (tab === 'ia') html += (SV.iaTab || iaTab)(m, H, A, now);
     else if (tab === 'cotes') html += oddsTab(m);
     else if (tab === 'forme') html += formTab(m, H, A);
     else if (tab === 'classement') html += standingsTable(m.league, [m.home, m.away]);
-    else html += analyseTab(m, H, A, now);
+    else html += (SV.analyseTab || analyseTab)(m, H, A, now);
     el.innerHTML = html;
   }
 
@@ -476,7 +478,7 @@ App.views = (() => {
       ${margin != null ? `<tr class="marg"><td>Marge moyenne 1X2</td><td class="r" colspan="${mks.length}">${U.pct(margin)}</td></tr>` : ''}
       </tbody></table></div></section>
       ${P().oddsUpdated ? `<p class="note">Cotes relevées ${esc(App.ago(P().oddsUpdated))}. Elles bougent : vérifie toujours chez le bookmaker.</p>` : ''}
-      <p class="note">En haut, en gras : tes bookmakers. En jaune : leur meilleure cote pour chaque pari ; les value bets ne sont cherchés que chez eux. 1 = victoire domicile, X = nul, 2 = victoire extérieur, +2,5 / −2,5 = plus ou moins de 2,5 buts, LDM = les deux équipes marquent.</p>`;
+      <p class="note">En haut, en gras : tes bookmakers. En jaune : leur meilleure cote pour chaque pari ; les value bets ne sont cherchés que chez eux. ${S().oddsNote || '1 = victoire domicile, X = nul, 2 = victoire extérieur, +2,5 / −2,5 = plus ou moins de 2,5 buts, LDM = les deux équipes marquent.'}</p>`;
   }
 
   function formList(t, before) {
@@ -484,7 +486,7 @@ App.views = (() => {
     if (!f.length) return empty('Pas de match récent.');
     const gf = f.reduce((s, x) => s + x.gf, 0) / f.length, ga = f.reduce((s, x) => s + x.ga, 0) / f.length;
     return `<div class="pills">${f.map(x => `<span class="pill ${x.res}" title="${esc(x.opp.name)} ${x.gf}-${x.ga}">${x.res}</span>`).join('')}</div>
-      <p class="mute small">${U.fmt(gf, 1)} buts marqués et ${U.fmt(ga, 1)} encaissés par match</p>
+      <p class="mute small">${U.fmt(gf, 1)} ${S().unit || 'buts'} marqués et ${U.fmt(ga, 1)} encaissés par match</p>
       <ul class="flist">${f.map(x => `<li><span class="mute">${U.shortDate(x.match.kickoff)}</span>
         <span>${x.home ? 'vs' : '@'} ${esc(x.opp.name)}</span><b>${x.gf}-${x.ga}</b><span class="pill ${x.res}">${x.res}</span></li>`).join('')}</ul>`;
   }
@@ -502,6 +504,7 @@ App.views = (() => {
   }
 
   function standingsTable(leagueId, highlight = []) {
+    if (S().views && S().views.standingsTable) return S().views.standingsTable(leagueId, highlight);
     const rows = P().standings(leagueId);
     return `<section class="card"><div class="scroll"><table class="tbl stand">
       <thead><tr><th class="r">#</th><th>Équipe</th><th class="r">J</th><th class="r">V</th><th class="r">N</th><th class="r">D</th><th class="r">BP</th><th class="r">BC</th><th class="r">Diff</th><th class="r">Pts</th><th>Forme</th></tr></thead>
@@ -561,7 +564,7 @@ App.views = (() => {
     el.innerHTML = `<h1>Classements</h1>` +
       chips(P().leagues().map(l => ({ id: l.id, label: `${lgIcon(l)}${esc(l.name)}` })), lg, id => link('/classements', { l: id })) +
       `<h2 class="h2 league-title">${lgIcon(L)} ${esc(L.name)}</h2>` + standingsTable(lg) +
-      `<p class="note">J = joués, V/N/D = victoires, nuls, défaites, BP/BC = buts pour et contre.</p>`;
+      `<p class="note">${S().standingsNote ? S().standingsNote(L) : 'J = joués, V/N/D = victoires, nuls, défaites, BP/BC = buts pour et contre.'}</p>`;
   }
 
   // ---------- Mes paris ----------
@@ -753,6 +756,6 @@ App.views = (() => {
     matchs, match, value, classements, paris, reglages,
     // Petits composants partagés avec les autres pages (bilan.js, combo.js).
     aiCardFor: m => aiCard(m, Date.now()),
-    h: { aiHtml, link, badge, lgIcon, chips, leagueChips, empty, vclass, doubtTag, favBtn, matchRow, profit },
+    h: { aiHtml, link, badge, lgIcon, chips, leagueChips, empty, vclass, doubtTag, favBtn, matchRow, profit, avatar, aiCard, addBtn, formList },
   };
 })();

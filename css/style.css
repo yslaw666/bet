@@ -401,3 +401,21 @@ footer p { max-width: 900px; margin: 0 auto; }
 .ai-src small { width: 100%; font-weight: 700; color: color-mix(in srgb, var(--ink) 60%, transparent); }
 .ai-src a { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--surface2); color: var(--ink); text-decoration: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-src a:hover { text-decoration: underline; }
+
+/* Rugby : actions du match, tableau des écarts */
+.tries { margin: 10px 0 0; font-size: 15px; text-align: center; }
+.goals.rugby { font-size: 14px; max-height: 260px; overflow: auto; }
+.goals.rugby .mute { color: inherit; opacity: .6; }
+.mgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 8px 0 14px; }
+.mgrid > div { border-radius: 10px; padding: 10px 6px; text-align: center; display: grid; gap: 4px;
+  background: color-mix(in srgb, var(--coral) var(--a), var(--surface2)); }
+.mgrid > div b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.mgrid > div small { font-size: 12px; line-height: 1.25; }
+.mgrid > div.hi { color: #fff; }
+.mgrid > div.real { outline: 3px solid var(--flood); outline-offset: -1px; }
+@media (max-width: 600px) { .mgrid { grid-template-columns: repeat(2, 1fr); } .mgrid > div:nth-child(3) { grid-column: span 2; } }
+.tag.bad { background: color-mix(in srgb, #d33 18%, transparent); color: #b22; }
+.hrow.w { grid-template-columns: 96px minmax(0, 1fr) 52px; }
+.hrow.w span { font-size: 15px; white-space: nowrap; }
+.hrow.best i { background: var(--coral); }
+.hrow.w:first-of-type:not(.best) i { background: light-dark(#d9cdea, #3b2b55); }

@@ -1,0 +1,161 @@
+// Cœur commun du rugby : à partir des données (data/rugby.js, produit par scripts/fetch-rugby.mjs), fournit
+// statut, score, classement avec bonus, forme, face-à-face, marqueurs d'essais et compositions.
+//
+// match : { id, league, round?, home, away, kickoff, status, minute?, fh, fa,
+//           tries?: { h, a }, ev?: [{ k: 'try'|'ptry'|'con'|'pen'|'drop'|'yc'|'rc', side, min, p? }],
+//           lineup?: { home: [{ n, j, pos }], away }, odds?, lines?: { s, t } }
+App.rugbyCore = data => {
+  const U = App.util;
+  const MIN = 60000;
+  const MATCH_SPAN = 100 * MIN;
+  const { leagues, teams, matches } = data;
+  const books = data.books || [];
+  matches.sort((a, b) => a.kickoff - b.kickoff);
+  const byId = {};
+  for (const m of matches) byId[m.id] = m;
+
+  function byClock(m, now) {
+    const e = (now - m.kickoff) / MIN;
+    if (e < 0) return { s: 'upcoming' };
+    if (e < 42) return { s: 'live', min: Math.max(1, Math.ceil(e)) };
+    if (e < 57) return { s: 'ht', min: 40 };
+    if (e < 100) return { s: 'live', min: Math.min(80, Math.ceil(e - 17)) };
+    return { s: 'ft', min: 80 };
+  }
+  function status(m, now = Date.now()) {
+    if (m.status === 'ft') return { s: 'ft', min: 80 };
+    if (m.status === 'off') return { s: 'off' };
+    if (m.status === 'ht') return { s: 'ht', min: 40 };
+    const clock = byClock(m, now);
+    if (m.status === 'live') return { s: 'live', min: m.minute || (clock.s === 'live' ? clock.min : 80) };
+    if (clock.s === 'live' || clock.s === 'ht') return clock;
+    return { s: 'upcoming' };
+  }
+  function score(m, now = Date.now()) {
+    const st = status(m, now);
+    if (st.s === 'upcoming' || st.s === 'off' || m.fh == null || m.fa == null) return null;
+    return { h: m.fh, a: m.fa };
+  }
+  // Actions de jeu affichées sous le score : essais, pénalités, drops, cartons.
+  const goalsSoFar = () => [];
+  function events(m, now = Date.now()) {
+    const st = status(m, now).s;
+    if (st === 'upcoming' || st === 'off' || !m.ev) return [];
+    return m.ev.filter(e => e.k !== 'con');
+  }
+
+  const finishedBy = (x, t) => x.kickoff + MATCH_SPAN <= t && x.status === 'ft' && x.fh != null && x.fa != null;
+  const L = id => leagues.find(l => l.id === id);
+
+  // Bonus offensif / défensif d'une équipe dans un match terminé (null si on ne connaît pas les essais).
+  function bonus(m, side, lg = L(m.league)) {
+    const b = (lg && lg.bonus) || { tries: 4, def: 7 };
+    const pf = side === 'home' ? m.fh : m.fa, pa = side === 'home' ? m.fa : m.fh;
+    const tf = m.tries && !m.partial ? (side === 'home' ? m.tries.h : m.tries.a) : null;
+    const ta = m.tries && !m.partial ? (side === 'home' ? m.tries.a : m.tries.h) : null;
+    let bo = null;
+    if (tf != null) bo = b.tryDiff ? (pf > pa && tf - ta >= b.tryDiff ? 1 : 0) : (tf >= b.tries ? 1 : 0);
+    const bd = pf < pa && pa - pf <= b.def ? 1 : 0;
+    return { bo, bd };
+  }
+
+  // Classement : 4 pts la victoire, 2 le nul, + bonus. En coupe : la phase de poules seulement.
+  function standings(leagueId, now = Date.now()) {
+    const lg = L(leagueId);
+    const rows = {};
+    const row = id => rows[id] || (rows[id] = { team: teams[id], p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, tf: 0, ta: 0, bo: 0, bd: 0, pts: 0, noTries: 0 });
+    for (const id in teams) if (teams[id].league === leagueId) row(id);
+    for (const m of matches) if (m.league === leagueId && teams[m.home] && teams[m.away]) { row(m.home); row(m.away); }
+    for (const m of matches) {
+      if (m.league !== leagueId || !finishedBy(m, now)) continue;
+      for (const side of ['home', 'away']) {
+        const r = rows[m[side]];
+        const pf = side === 'home' ? m.fh : m.fa, pa = side === 'home' ? m.fa : m.fh;
+        r.p++; r.gf += pf; r.ga += pa;
+        if (m.tries) { r.tf += side === 'home' ? m.tries.h : m.tries.a; r.ta += side === 'home' ? m.tries.a : m.tries.h; }
+        if (pf > pa) { r.w++; r.pts += 4; } else if (pf < pa) r.l++; else { r.d++; r.pts += 2; }
+        const b = bonus(m, side, lg);
+        if (b.bo == null) r.noTries++; else { r.bo += b.bo; r.pts += b.bo; }
+        r.bd += b.bd; r.pts += b.bd;
+      }
+    }
+    return Object.values(rows).sort((x, y) =>
+      y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf || x.team.name.localeCompare(y.team.name));
+  }
+
+  function form(teamId, n = 5, before = Date.now()) {
+    return matches
+      .filter(m => (m.home === teamId || m.away === teamId) && finishedBy(m, before))
+      .sort((a, b) => b.kickoff - a.kickoff)
+      .slice(0, n)
+      .map(m => {
+        const home = m.home === teamId;
+        const gf = home ? m.fh : m.fa, ga = home ? m.fa : m.fh;
+        const tf = m.tries ? (home ? m.tries.h : m.tries.a) : null, ta = m.tries ? (home ? m.tries.a : m.tries.h) : null;
+        return { match: m, home, opp: teams[home ? m.away : m.home], gf, ga, tf, ta, res: gf > ga ? 'V' : gf < ga ? 'D' : 'N' };
+      });
+  }
+  function h2h(a, b, before = Date.now()) {
+    return matches
+      .filter(m => ((m.home === a && m.away === b) || (m.home === b && m.away === a)) && finishedBy(m, before))
+      .sort((x, y) => y.kickoff - x.kickoff);
+  }
+  function days() {
+    const today = U.startOfDay(new Date());
+    const from = +U.addDays(today, -7), to = +U.addDays(today, 11);
+    const keys = new Set(matches.filter(m => m.kickoff >= from && m.kickoff < to).map(m => U.dayKey(m.kickoff)));
+    return [...keys].sort();
+  }
+  const booksFor = m => (m.odds ? books.filter(b => m.odds[b.id]) : []);
+
+  // Historique pour le modèle : matchs terminés avant le coup d'envoi, dans les compétitions de clubs
+  // (ou internationales pour un match international).
+  const fitCache = new Map();
+  function fitFor(m) {
+    const lg = L(m.league);
+    const intl = !!(lg && lg.intl);
+    const key = (intl ? 'i' : 'c') + '@' + m.kickoff;
+    if (!fitCache.has(key)) {
+      const hist = matches.filter(x => !!(L(x.league) || {}).intl === intl && finishedBy(x, m.kickoff));
+      fitCache.set(key, App.rugbyModel.fit(hist, leagues));
+    }
+    return fitCache.get(key);
+  }
+
+  // Marqueurs d'essais d'un club. Si la composition est connue, on ne garde que les joueurs retenus.
+  function scorersFor(teamId, m) {
+    const x = data.scorers && data.scorers[teamId];
+    if (!x || !x.list.length) return null;
+    const side = m && m.lineup ? (m.home === teamId ? 'home' : m.away === teamId ? 'away' : null) : null;
+    const lu = side && m.lineup[side];
+    const inLu = lu ? new Map(lu.map(p => [p.n, p])) : null;
+    const tot = Math.max(1, x.tries);
+    const list = x.list.filter(p => p.t > 0).map(p => {
+      const sel = inLu ? inLu.get(p.name) : null;
+      return { ...p, share: p.t / tot, sel: inLu ? (sel ? (sel.j <= 15 ? 'tit' : 'remp') : 'abs') : null, j: sel ? sel.j : null };
+    });
+    return { list, teamTries: x.tries, played: x.played, lineup: !!inLu };
+  }
+
+  function roundLabel(m) {
+    if (m.round) return `Journée ${m.round}`;
+    return '';
+  }
+
+  return {
+    sport: 'rugby', roundLabel, scorersFor, bonus, events,
+    ai: id => (data.ai && data.ai[id]) || null,
+    demo: false,
+    updated: data.updated || null,
+    oddsUpdated: data.oddsUpdated || null,
+    books, booksFor,
+    leagues: () => leagues,
+    league: L,
+    team: id => teams[id],
+    match: id => byId[id],
+    matches: () => matches,
+    matchesOn: key => matches.filter(m => U.dayKey(m.kickoff) === key),
+    days, status, score, goalsSoFar, fitFor, standings, form, h2h,
+  };
+};
+App.rugbyLive = () => (App.rugbyData ? App.rugbyCore(App.rugbyData) : null);

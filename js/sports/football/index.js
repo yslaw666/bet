@@ -114,8 +114,14 @@
 // Liste des sports affichés dans l'en-tête. Les sports « soon » ne sont pas encore branchés.
 App.sportList = [
   { id: 'football', name: 'Football', icon: '⚽' },
+  { id: 'rugby', name: 'Rugby', icon: '🏉' },
   { id: 'tennis', name: 'Tennis', icon: '🎾', soon: true },
   { id: 'basket', name: 'Basket', icon: '🏀', soon: true },
-  { id: 'rugby', name: 'Rugby', icon: '🏉', soon: true },
 ];
-App.sport = () => App.sports.football;
+// Sport affiché : choisi dans l'en-tête et gardé dans le navigateur.
+App.sportId = (() => { try { return localStorage.getItem('yb.sport') || 'football'; } catch (e) { return 'football'; } })();
+App.sport = () => (App.sports[App.sportId] && App.sports[App.sportId].provider ? App.sports[App.sportId] : App.sports.football);
+App.setSport = (id, keep) => {
+  App.sportId = id;
+  if (keep) try { localStorage.setItem('yb.sport', id); } catch (e) { /* navigation privée */ }
+};

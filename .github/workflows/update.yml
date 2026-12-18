@@ -1,4 +1,4 @@
-# Récupère les matchs et les cotes, puis publie le site sur GitHub Pages.
+# Récupère les matchs et les cotes (football et rugby), puis publie le site sur GitHub Pages.
 # Tourne toutes les 5 minutes, le minimum permis par GitHub (qui peut décaler un peu), à chaque modification de main,
 # et à la demande (onglet Actions → « Mise à jour du site » → Run workflow).
 name: Mise à jour du site
@@ -22,7 +22,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -50,7 +50,22 @@ jobs:
         run: |
           export PREVIOUS_DATA_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data/football.json"
           node scripts/fetch-data.mjs
-          rm -rf scripts/node_modules
+
+      # Rugby : si cette étape échoue, le site est publié quand même (avec les données rugby d'avant si possible).
+      - name: Récupérer les matchs de rugby
+        continue-on-error: true
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TZ: Europe/Paris
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          ODDS_REGIONS: ${{ vars.ODDS_REGIONS || 'eu' }}
+        run: |
+          export PREVIOUS_RUGBY_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data/rugby.json"
+          node scripts/fetch-rugby.mjs || (curl -fsS "$PREVIOUS_RUGBY_URL" -o data/rugby.json && node -e "const fs=require('fs');fs.writeFileSync('data/rugby.js','window.App=window.App||{};App.rugbyData='+fs.readFileSync('data/rugby.json','utf8')+';\\n')")
+
+      - name: Retirer les dépendances avant publication
+        run: rm -rf scripts/node_modules
 
       - uses: actions/configure-pages@v5
 
