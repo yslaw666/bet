@@ -62,11 +62,8 @@ App.views = (() => {
       title="${on ? 'Retirer des' : 'Ajouter aux'} équipes favorites" aria-label="${esc(t.name)} : équipe favorite">${on ? '★' : '☆'}</button>`;
   }
 
-  // Bouton « Ajouter à mes paris » (géré par App.onAddBet dans app.js).
-  function addBtn(m, row) {
-    if (!row.best) return '';
-    return `<button class="add" type="button" data-add="${esc(m.id)}|${row.mk.k}" title="Ajouter à mes paris" aria-label="Ajouter « ${esc(row.label)} » à mes paris">+</button>`;
-  }
+  // Plus de section « Mes paris » : pas de bouton « + » dans les tableaux de cotes.
+  const addBtn = () => '';
 
   // ---------- Matchs ----------
   function matchs(el, r) {
@@ -347,8 +344,7 @@ App.views = (() => {
       <p class="note">Proba = mélange de notre modèle (forces d'attaque et de défense calculées sur les matchs déjà joués) et de l'avis moyen des bookmakers, marge retirée.
       Valeur = probabilité × cote − 1. Au-dessus de ${settings().threshold} %, le pari est signalé comme value bet.
       La cote juste est la cote minimale à partir de laquelle le pari devient rentable selon le modèle.
-      La mise conseillée suit ${U.fmt(settings().kelly * 100, 0)} % du critère de Kelly sur une bankroll de ${U.money(settings().bankroll)}
-      (modifiable dans <a href="#/reglages">Réglages</a>).</p>`;
+      La mise conseillée suit ${U.fmt(settings().kelly * 100, 0)} % du critère de Kelly sur une bankroll de ${U.money(settings().bankroll)}.</p>`;
     return html;
   }
 
@@ -375,7 +371,7 @@ App.views = (() => {
       ${margin != null ? `<tr class="marg"><td>Marge moyenne 1X2</td><td class="r" colspan="${mks.length}">${U.pct(margin)}</td></tr>` : ''}
       </tbody></table></div></section>
       ${P().oddsUpdated ? `<p class="note">Cotes relevées ${esc(App.ago(P().oddsUpdated))}. Elles bougent : vérifie toujours chez le bookmaker.</p>` : ''}
-      <p class="note">En haut, en gras : tes bookmakers (à choisir dans <a href="#/reglages">Réglages</a>). En jaune : leur meilleure cote pour chaque pari ; les value bets ne sont cherchés que chez eux. 1 = victoire domicile, X = nul, 2 = victoire extérieur, +2,5 / −2,5 = plus ou moins de 2,5 buts, LDM = les deux équipes marquent.</p>`;
+      <p class="note">En haut, en gras : tes bookmakers. En jaune : leur meilleure cote pour chaque pari ; les value bets ne sont cherchés que chez eux. 1 = victoire domicile, X = nul, 2 = victoire extérieur, +2,5 / −2,5 = plus ou moins de 2,5 buts, LDM = les deux équipes marquent.</p>`;
   }
 
   function formList(t, before) {
