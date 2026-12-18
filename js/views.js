@@ -79,32 +79,84 @@ App.views = (() => {
     let list = P().matchesOn(day).filter(m => !lg || m.league === lg);
     const liveCount = list.filter(m => ['live', 'ht'].includes(P().status(m, now).s)).length;
     if (f === 'live') list = list.filter(m => ['live', 'ht'].includes(P().status(m, now).s));
-    const an = new Map(list.map(m => [m.id, m.odds ? S().analyse(m) : null]));
 
-    let html = favSection(now, lg) + featured(list, an, now);
-    html += `<div class="days">${days.map(k =>
-      `<a class="day${k === day ? ' on' : ''}" href="${link('/', { ...q, d: k })}">${esc(U.dayLabel(k))}</a>`).join('')}</div>`;
+    // Sélecteur de date compact : jour précédent / suivant parmi les jours qui ont des matchs.
+    const i = days.indexOf(day);
+    const prev = i > 0 ? days[i - 1] : null, next = i >= 0 && i < days.length - 1 ? days[i + 1] : null;
+    const dObj = new Date(day + 'T12:00:00');
+    const long = dObj.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+    const nav = (k, t, lbl) => k ? `<a class="dn-b" href="${link('/', { ...q, d: k })}" aria-label="${lbl}">${t}</a>` : `<span class="dn-b off">${t}</span>`;
+    let html = `<div class="toolbar">
+      <div class="dnav">${nav(prev, '‹', 'Jour précédent')}
+        <div class="dn-c"><b>${esc(U.dayLabel(day))}</b><small>${esc(long)}</small></div>${nav(next, '›', 'Jour suivant')}</div>
+      ${day !== todayKey && days.includes(todayKey) ? `<a class="chip" href="${link('/', { ...q, d: todayKey })}">Aujourd'hui</a>` : ''}
+      <a class="chip${f === 'live' ? ' on' : ''}" href="${link('/', { ...q, f: f === 'live' ? '' : 'live' })}"><span class="ldot"></span>En direct${liveCount ? ` <b>${liveCount}</b>` : ''}</a>
+    </div>`;
     html += leagueChips(lg, id => link('/', { ...q, l: id }));
-    html += chips([
-      { id: '', label: 'Tous les matchs' },
-      { id: 'live', label: `En direct${liveCount ? ` <b>${liveCount}</b>` : ''}` },
-    ], f, id => link('/', { ...q, f: id }));
+    html += favSection(now, lg);
 
     let body = '';
     for (const L of P().leagues()) {
       const ms = list.filter(m => m.league === L.id).sort((a, b) => a.kickoff - b.kickoff);
       if (!ms.length) continue;
-      body += `<section class="card league"><h2>${lgIcon(L)}${esc(L.name)}<small>${esc(L.country)}</small>
-        <span class="oh" aria-hidden="true"><b>1</b><b>X</b><b>2</b></span></h2>`;
-      for (const m of ms) body += matchRow(m, now, an.get(m.id));
-      body += `</section>`;
+      const ctx = rankCtx(L.id);
+      body += `<section class="lgroup"><div class="lg-h">${lgIcon(L)}<b>${esc(L.name)}</b><small>${esc(L.country || '')}</small><span class="lg-n">${ms.length} match${ms.length > 1 ? 's' : ''}</span></div>
+        ${ms.map(m => matchCard(m, now, ctx)).join('')}</section>`;
     }
-    html += body || empty(f === 'live' ? 'Aucun match en direct pour le moment.' :
-      'Aucun match ce jour-là.');
+    html += body || empty(f === 'live' ? 'Aucun match en direct pour le moment.' : 'Aucun match ce jour-là.');
     el.innerHTML = html;
-    // Sur téléphone, on fait défiler la bande des jours jusqu'au jour choisi.
-    const on = el.querySelector('.day.on');
-    if (on) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.offsetLeft - (on.parentElement.clientWidth - on.clientWidth) / 2;
+  }
+
+  // Classement d'une compétition, pour afficher « 3e · 32 pts » sous chaque équipe.
+  function rankCtx(leagueId) {
+    const out = {};
+    try { P().standings(leagueId).forEach((x, i) => { if (x.p) out[x.team.id] = { rank: i + 1, pts: x.pts, x }; }); } catch (e) { /* coupe sans classement */ }
+    return out;
+  }
+  function safeAnalyse(m) {
+    try { return S().analyse(m); } catch (e) { return null; }
+  }
+  const ord = n => (n === 1 ? '1er' : `${n}e`);
+  function dots(teamId, before) {
+    const f = P().form(teamId, 5, before).reverse();
+    return f.length ? `<span class="dots">${f.map(x => `<i class="${x.res}" title="${esc(x.opp.name)} ${x.gf}-${x.ga}"></i>`).join('')}</span>` : '';
+  }
+  function h2hLine(m) {
+    const hh = P().h2h(m.home, m.away, m.kickoff);
+    if (!hh.length) return '';
+    let w = 0, l = 0;
+    for (const x of hh) { const gh = x.home === m.home ? x.fh : x.fa, ga = x.home === m.home ? x.fa : x.fh; if (gh > ga) w++; else if (gh < ga) l++; }
+    return `H2H <b>${w}-${l}</b>`;
+  }
+
+  // Carte d'un match : les deux équipes côte à côte, cote, probabilité, forme ; le favori est surligné.
+  function matchCard(m, now, ctx = {}) {
+    const H = P().team(m.home), A = P().team(m.away);
+    const st = P().status(m, now), sc = P().score(m, now);
+    const an = safeAnalyse(m), p = an && an.pred;
+    const p1 = p ? p['1'] : null, p2 = p ? p['2'] : null;
+    const favSide = p1 != null && p2 != null ? (p1 >= p2 ? 'h' : 'a') : null;
+    const won = st.s === 'ft' && sc ? (sc.h > sc.a ? 'h' : sc.h < sc.a ? 'a' : 'n') : null;
+    const row = k => an && an.rows.find(x => x.mk.k === k);
+    const odd = k => { const x = row(k); return x && x.best ? U.fmt(x.best.o) : null; };
+    const side = (T, s, pr, k) => {
+      const r = ctx[T.id];
+      const o = odd(k);
+      const cls = [favSide === s && st.s === 'upcoming' ? 'is-fav' : '', won === s ? 'win' : '', won && won !== s && won !== 'n' ? 'lose' : ''].join(' ');
+      return `<div class="tp ${cls}">
+        <div class="tp-t">${badge(T)}<div class="tp-n"><b>${esc(T.name)}</b><small>${r ? `${ord(r.rank)} · ${r.pts} pts` : esc(P().league(m.league).name)}</small></div>
+          ${sc ? `<div class="tp-sc">${s === 'h' ? sc.h : sc.a}</div>` : o ? `<div class="tp-o"><small>Cote</small><b>${o}</b></div>` : ''}</div>
+        <div class="tp-b">${dots(T.id, m.kickoff)}${pr != null ? `<span class="tp-p">${U.pct(pr, 0)}</span>` : ''}${favSide === s && st.s === 'upcoming' ? '<span class="tp-f">Favori</span>' : ''}</div>
+      </div>`;
+    };
+    const rl = P().roundLabel ? P().roundLabel(m) : '';
+    const live = ['live', 'ht'].includes(st.s);
+    const draw = odd('X');
+    return `<a class="mc${live ? ' is-live' : ''}" href="${link('/match/' + m.id)}">
+      <div class="mc-h">${rl ? `<span class="tag">${esc(rl)}</span>` : ''}<span class="mc-w">${statusLong(m, now)}</span></div>
+      <div class="mc-b">${side(H, 'h', p1, '1')}<div class="vs">VS${draw ? `<small>N ${draw}</small>` : ''}</div>${side(A, 'a', p2, '2')}</div>
+      <div class="mc-f"><span>${h2hLine(m)}</span><span class="go">Voir l'analyse →</span></div>
+    </a>`;
   }
 
   // « Mes équipes » : le match en cours ou le prochain match de chaque équipe favorite.
@@ -120,8 +172,8 @@ App.views = (() => {
     }
     if (!list.length) return '';
     list.sort((a, b) => a.kickoff - b.kickoff);
-    return `<section class="card league favs"><h2><span class="star" aria-hidden="true">★</span>Mes équipes<small>prochain match</small></h2>
-      ${list.map(m => matchRow(m, now, m.odds ? S().analyse(m) : null, true)).join('')}</section>`;
+    return `<section class="lgroup"><div class="lg-h"><span class="star" aria-hidden="true">★</span><b>Mes équipes</b><small>prochain match</small></div>
+      ${list.map(m => matchCard(m, now, rankCtx(m.league))).join('')}</section>`;
   }
 
   // Match à la une : un match en direct, sinon le match le plus serré à venir, sinon le dernier résultat.
@@ -194,13 +246,7 @@ App.views = (() => {
     const goals = P().goalsSoFar(m, now);
 
     let html = `<a class="back" href="${link('/', { d: U.dayKey(m.kickoff) })}">← Tous les matchs</a>
-    <section class="card mhead">
-      <div class="crumb">${lgIcon(L)} ${esc(L.name)}${P().roundLabel && P().roundLabel(m) ? ` · ${esc(P().roundLabel(m))}` : ''}</div>
-      <div class="board">
-        <div class="side">${badge(H, true)}<span>${esc(H.name)} ${favBtn(H)}</span></div>
-        <div class="mid"><div class="big">${sc ? `${sc.h}<i>-</i>${sc.a}` : U.time(m.kickoff)}</div><div class="when">${statusLong(m, now)}</div></div>
-        <div class="side">${badge(A, true)}<span>${esc(A.name)} ${favBtn(A)}</span></div>
-      </div>
+    <section class="card mhead">${matchHead(m, H, A, L, sc, now)}
       ${S().views && S().views.headEvents ? S().views.headEvents(m, H, A, now) : ''}
       ${goals.length ? `<ul class="goals">${goals.map(g =>
         `<li class="${g.side}"><b>${g.min}'</b> ⚽ But ${esc((g.side === 'home' ? H : A).name)}</li>`).join('')}</ul>` : ''}
@@ -220,6 +266,44 @@ App.views = (() => {
     el.innerHTML = html;
   }
 
+  // En-tête de la fiche : deux cartes d'équipe avec leur probabilité de victoire, puis quelques chiffres clés.
+  function matchHead(m, H, A, L, sc, now) {
+    const an = safeAnalyse(m), p = an && an.pred;
+    const ctx = rankCtx(m.league);
+    const st = P().status(m, now);
+    const p1 = p ? p['1'] : null, p2 = p ? p['2'] : null, pX = p && p.X != null ? p.X : 0;
+    const favSide = p1 != null ? (p1 >= p2 ? 'h' : 'a') : null;
+    const rec = id => {
+      const f = P().form(id, 50, m.kickoff);
+      const w = f.filter(x => x.res === 'V').length, d = f.filter(x => x.res === 'N').length, l = f.filter(x => x.res === 'D').length;
+      return { w, d, l, n: f.length };
+    };
+    const card = (T, s, pr) => {
+      const r = ctx[T.id], b = rec(T.id);
+      return `<div class="tc ${favSide === s ? 'is-fav' : 'oth'}">
+        <div class="tc-t">${badge(T, true)}<div class="tc-n"><b>${esc(T.name)} ${favBtn(T)}</b><small>${r ? `${ord(r.rank)} du classement · ${r.pts} pts` : esc(L.name)}${favSide === s ? ' · <span class="crown">Favori</span>' : ''}</small></div>
+          ${pr != null ? `<div class="tc-p"><b>${U.pct(pr, 0)}</b><small>probabilité</small></div>` : ''}</div>
+        ${b.n ? `<div class="tc-r"><span class="lbl">Bilan cette saison</span><div class="tc-bar"><span class="mono">${b.w}V</span><i><u style="width:${(b.w / b.n) * 100}%"></u></i><span class="mono mute">${b.l}D</span><em>${U.pct(b.w / b.n, 0)}</em></div></div>` : ''}
+        <div class="tc-f"><span class="lbl">Forme</span>${P().form(T.id, 5, m.kickoff).reverse().map(x => `<span class="pill ${x.res}" title="${esc(x.opp.name)} ${x.gf}-${x.ga}">${x.res}</span>`).join('')}</div>
+      </div>`;
+    };
+    const rl = P().roundLabel ? P().roundLabel(m) : '';
+    const hh = h2hLine(m);
+    const unit = S().unit || 'buts';
+    const mu = an && (an.mu || null);
+    const tiles = [];
+    if (ctx[H.id] && ctx[A.id]) tiles.push(['Classement', `${ord(ctx[H.id].rank)} / ${ord(ctx[A.id].rank)}`, `${H.short} / ${A.short}`]);
+    if (hh) tiles.push(['Face-à-face', hh.replace(/^H2H /, '').replace(/<\/?b>/g, ''), `victoires ${H.short} – ${A.short}`]);
+    if (mu) tiles.push([`${unit[0].toUpperCase()}${unit.slice(1)} attendus`, `${U.fmt(mu.h, 1)} – ${U.fmt(mu.a, 1)}`, 'simulation']);
+    else if (p && p.O25 != null) tiles.push(['Plus de 2,5 buts', U.pct(p.O25, 0), 'probabilité']);
+    if (p && pX > 0.01) tiles.push(['Match nul', U.pct(pX, 0), 'probabilité']);
+    return `<div class="mh-tags"><span class="tag">${lgIcon(L)} ${esc(L.name)}</span>${rl ? `<span class="tag">${esc(rl)}</span>` : ''}<span class="tag">${statusLong(m, now)}</span></div>
+      <div class="duo">${card(H, 'h', p1)}<div class="mh-mid">${sc ? `<div class="big">${sc.h}<i>-</i>${sc.a}</div>` : `<div class="mh-ko">${U.time(m.kickoff)}</div>`}<small>${st.s === 'upcoming' ? 'VS' : ''}</small></div>${card(A, 'a', p2)}</div>
+      ${p1 != null ? `<div class="pb2"><div class="pb2-h"><b class="${favSide === 'h' ? 'g' : 'b'}">${esc(H.name)}</b><span class="lbl">Probabilité de victoire</span><b class="${favSide === 'a' ? 'g' : 'b'}">${esc(A.name)}</b></div>
+        <div class="pb2-t"><i class="${favSide === 'h' ? 'g' : 'b'}" style="flex:${p1}"></i>${pX > 0.01 ? `<i class="n" style="flex:${pX}"></i>` : ''}<i class="${favSide === 'a' ? 'g' : 'b'}" style="flex:${p2}"></i></div></div>` : ''}
+      ${tiles.length ? `<div class="kt">${tiles.map(t => `<div><span class="lbl">${t[0]}</span><b>${t[1]}</b><small>${esc(t[2])}</small></div>`).join('')}</div>` : ''}`;
+  }
+
   // Prédiction : le match simulé 100 000 fois (voir js/sim.js).
   function simCard(m, H, A, an) {
     const r = App.sim.forMatch(m, an.pred);
@@ -236,12 +320,6 @@ App.views = (() => {
         <div><small>Issue la plus probable</small><b>${esc(fav[1])}</b><span>${U.pct(fav[0], 0)} des simulations · confiance ${conf}</span></div>
         <div><small>Score le plus probable</small><b>${r.top[0].s}</b><span>${U.pct(r.top[0].p, 1)} des simulations</span></div>
       </div>
-      <div class="pbar" role="img" aria-label="${esc(H.name)} ${U.pct(r.p1, 0)}, nul ${U.pct(r.pX, 0)}, ${esc(A.name)} ${U.pct(r.p2, 0)}">
-        <span class="p1" style="flex:${r.p1}">${U.pct(r.p1, 0)}</span>
-        <span class="px" style="flex:${r.pX}">${U.pct(r.pX, 0)}</span>
-        <span class="p2" style="flex:${r.p2}">${U.pct(r.p2, 0)}</span>
-      </div>
-      <div class="plegend"><span><b style="color:var(--violet)">${U.pct(r.p1, 0)}</b> ${esc(H.short || H.name)}</span><span>Nul <b>${U.pct(r.pX, 0)}</b></span><span>${esc(A.short || A.name)} <b style="color:var(--blue)">${U.pct(r.p2, 0)}</b></span></div>
       <div class="sim-grid">
         <div><h4>Scores les plus fréquents</h4>
           ${r.top.map(x => `<div class="hrow"><span>${x.s}</span><i style="width:${(x.p / maxScore) * 100}%"></i><b>${U.pct(x.p, 1)}</b></div>`).join('')}</div>

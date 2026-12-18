@@ -101,12 +101,6 @@
         <div><small>Issue la plus probable</small><b>${esc(fav[1])}</b><span>${U.pct(fav[0], 0)} des simulations · confiance ${conf}</span></div>
         <div><small>Écart le plus probable</small><b>${esc(lm.t)}</b><span>${U.pct(lm.p, 0)} des simulations</span></div>
       </div>
-      <div class="pbar" role="img" aria-label="${esc(H.name)} ${U.pct(r.p1, 0)}, nul ${U.pct(r.pX, 0)}, ${esc(A.name)} ${U.pct(r.p2, 0)}">
-        <span class="p1" style="flex:${r.p1}">${U.pct(r.p1, 0)}</span>
-        <span class="px" style="flex:${Math.max(r.pX, 0.02)}">${U.pct(r.pX, 0)}</span>
-        <span class="p2" style="flex:${r.p2}">${U.pct(r.p2, 0)}</span>
-      </div>
-      <div class="plegend"><span><b style="color:var(--violet)">${U.pct(r.p1, 0)}</b> ${esc(H.short || H.name)}</span><span>Nul <b>${U.pct(r.pX, 0)}</b></span><span>${esc(A.short || A.name)} <b style="color:var(--blue)">${U.pct(r.p2, 0)}</b></span></div>
       <div class="sim-grid">
         <div><h4>Écart final</h4>${marginBars(r, H, A)}</div>
         <div><h4>Points dans le match</h4>${totalBars(r)}</div>
