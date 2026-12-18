@@ -31,11 +31,16 @@ export async function loadSite(data) {
 // Deux façons d'écrire les analyses :
 // - Google Gemini (gratuit, clé GEMINI_API_KEY créée sur Google AI Studio) ;
 // - Claude (payant) si le secret ANTHROPIC_API_KEY existe : il passe en premier.
-const GEMINI_MODEL = process.env.AI_GEMINI_MODEL || 'gemini-flash-latest';
+// Modèles essayés dans l'ordre : d'abord les plus rapides (peu ou pas de réflexion avant d'écrire).
+const GEMINI_MODELS = process.env.AI_GEMINI_MODEL ? [{ model: process.env.AI_GEMINI_MODEL }] : [
+  { model: 'gemini-flash-lite-latest' },
+  { model: 'gemini-2.5-flash', thinking: { thinkingBudget: 0 } },
+  { model: 'gemini-flash-latest' },
+];
 const GEMINI_PER_DAY = Number(process.env.AI_GEMINI_PER_DAY || 200); // sous la limite gratuite
 const GEMINI_PER_RUN = 3;
 const AI_TIME_BUDGET = 150e3; // au plus 2 min 30 d'IA par mise à jour, pour que le site reste à jour
-const AI_TIMEOUT = 75e3;      // une analyse qui tarde plus est abandonnée (réessayée au passage suivant)
+const AI_TIMEOUT = 60e3;      // une analyse qui tarde plus est abandonnée (réessayée au passage suivant)
 
 async function claudeWriter() {
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
@@ -65,37 +70,46 @@ async function claudeWriter() {
   };
 }
 
-function geminiWriter(key) {
+function geminiWriter(key, log) {
+  let k = 0; // modèle qui a marché la dernière fois
+  async function call(c, system, user) {
+    const generationConfig = { maxOutputTokens: 4000, ...(c.thinking ? { thinkingConfig: c.thinking } : {}) };
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${c.model}:generateContent`, {
+      method: 'POST',
+      headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(AI_TIMEOUT),
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig }),
+    });
+    const body = await res.text();
+    let j = null;
+    try { j = JSON.parse(body); } catch { /* pas du JSON */ }
+    return { status: res.status, body, j };
+  }
   return {
     by: 'Gemini (Google)', perRun: GEMINI_PER_RUN, perDay: GEMINI_PER_DAY,
     async write(system, user) {
-      let res;
-      try {
-        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
-          method: 'POST',
-          headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(AI_TIMEOUT),
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: system }] },
-            contents: [{ role: 'user', parts: [{ text: user }] }],
-            generationConfig: { maxOutputTokens: 4000 },
-          }),
-        });
-      } catch (e) {
-        if (e.name === 'TimeoutError') return { stop: 'Gemini trop lent, on reprend au prochain passage' };
-        return { stop: `Gemini injoignable (${e.message})`, error: true };
+      for (; k < GEMINI_MODELS.length; k++) {
+        const c = GEMINI_MODELS[k];
+        let r;
+        const t = Date.now();
+        try { r = await call(c, system, user); } catch (e) {
+          if (e.name === 'TimeoutError') return { stop: `Gemini (${c.model}) trop lent, on reprend au prochain passage` };
+          return { stop: `Gemini injoignable (${e.message})`, error: true };
+        }
+        if (r.status === 429) return { stop: 'limite gratuite de Gemini atteinte' };
+        if (r.status === 503 || r.status === 500) return { stop: 'Gemini surchargé, on reprend au prochain passage' };
+        if (/API_KEY_INVALID|API key not valid/i.test(r.body)) return { stop: 'clé GEMINI_API_KEY refusée', error: true };
+        if (r.status === 401 || r.status === 403) return { stop: `Gemini refuse l'accès (${r.status})`, error: true };
+        // Modèle inconnu ou réglage refusé : on passe au modèle suivant de la liste.
+        if (r.status === 404 || r.status === 400) { log(`IA : ${c.model} indisponible (${r.status}), modèle suivant`); continue; }
+        if (!r.j || r.status !== 200) return { skip: `Gemini : erreur ${r.status} ${r.body.replace(/\s+/g, ' ').slice(0, 160)}`, error: true };
+        const cand = r.j.candidates && r.j.candidates[0];
+        if (!cand || !cand.content) return { skip: `refusé (${(cand && cand.finishReason) || (r.j.promptFeedback && r.j.promptFeedback.blockReason) || 'sans réponse'})` };
+        log(`IA : ${c.model} a répondu en ${Math.round((Date.now() - t) / 1000)} s`);
+        return { text: (cand.content.parts || []).map(x => x.text || '').join('').trim() };
       }
-      const body = await res.text();
-      if (res.status === 429) return { stop: 'limite gratuite de Gemini atteinte' };
-      if (res.status === 503 || res.status === 500) return { stop: 'Gemini surchargé, on reprend au prochain passage' };
-      if (res.status === 400 && /API_KEY|api key/i.test(body)) return { stop: 'clé GEMINI_API_KEY refusée', error: true };
-      if (res.status === 401 || res.status === 403) return { stop: `Gemini refuse l'accès (${res.status})`, error: true };
-      let j = null;
-      try { j = JSON.parse(body); } catch { /* pas du JSON */ }
-      if (!res.ok || !j) return { skip: `Gemini : erreur ${res.status} ${body.replace(/\s+/g, ' ').slice(0, 160)}`, error: true };
-      const c = j.candidates && j.candidates[0];
-      if (!c || !c.content) return { skip: `refusé (${(c && c.finishReason) || (j.promptFeedback && j.promptFeedback.blockReason) || 'sans réponse'})` };
-      return { text: (c.content.parts || []).map(x => x.text || '').join('').trim() };
+      k = 0;
+      return { stop: 'aucun modèle Gemini disponible', error: true };
     },
   };
 }
@@ -112,7 +126,7 @@ export async function addAi(data, prev, now, log, errors) {
 
   let writer;
   if (process.env.ANTHROPIC_API_KEY) writer = await claudeWriter();
-  else if (process.env.GEMINI_API_KEY) writer = geminiWriter(process.env.GEMINI_API_KEY);
+  else if (process.env.GEMINI_API_KEY) writer = geminiWriter(process.env.GEMINI_API_KEY, log);
   else { log('Pas de nouvelle analyse IA : ajoute le secret GEMINI_API_KEY (gratuit) pour les activer.'); return { ai, quota }; }
 
   let room = writer.perRun;
