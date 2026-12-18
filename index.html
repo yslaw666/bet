@@ -22,7 +22,7 @@
     <a href="#/reglages" data-r="reglages">Réglages</a>
   </nav>
 </header>
-<div class="demo" id="demo" role="note"><b>Mode démo</b> : matchs, scores et cotes inventés, générés automatiquement. Ne parie pas sur ces données.</div>
+<div class="demo" id="demo" role="note"></div>
 <main id="view"></main>
 <footer>
   <p>Les probabilités sont des estimations : aucun pari n'est sûr. Ne mise que ce que tu peux perdre. 18+ ·
@@ -32,7 +32,11 @@
 <script src="js/util.js"></script>
 <script src="js/model.js"></script>
 <script src="js/store.js"></script>
+<script src="js/sports/football/core.js"></script>
+<!-- Vraies données, produites par scripts/fetch-data.mjs. Absent = mode démo. -->
+<script src="data/football.js"></script>
 <script src="js/sports/football/sample.js"></script>
+<script src="js/sports/football/live.js"></script>
 <script src="js/sports/football/index.js"></script>
 <script src="js/views.js"></script>
 <script src="js/app.js"></script>

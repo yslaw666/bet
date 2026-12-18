@@ -1,6 +1,7 @@
 // Déclaration du sport « Football » : marchés de paris, règles de résultat, analyse.
 (() => {
-  const P = App.footballSample;
+  // Source active : vraies données si data/football.js est chargé, sinon démo.
+  const P = () => App.sports.football.provider;
 
   const markets = [
     { k: '1', group: '1X2', short: '1', label: 'Victoire {home}' },
@@ -26,16 +27,19 @@
   }
 
   function marketLabel(mk, m) {
-    return mk.label.replace('{home}', P.team(m.home).name).replace('{away}', P.team(m.away).name);
+    return mk.label.replace('{home}', P().team(m.home).name).replace('{away}', P().team(m.away).name);
   }
 
   // Probabilité « du marché » : moyenne des cotes des bookmakers, marge retirée, par groupe de paris.
+  // Seuls les bookmakers qui cotent toutes les issues d'un groupe comptent.
   function marketProbs(m) {
     if (!m.odds) return null;
     const out = {};
     for (const g of [...new Set(markets.map(mk => mk.group))]) {
       const ks = markets.filter(mk => mk.group === g).map(mk => mk.k);
-      const raw = ks.map(k => P.books.reduce((s, b) => s + 1 / m.odds[b.id][k], 0) / P.books.length);
+      const bks = P().booksFor(m).filter(b => ks.every(k => m.odds[b.id][k] > 1));
+      if (!bks.length) continue;
+      const raw = ks.map(k => bks.reduce((s, b) => s + 1 / m.odds[b.id][k], 0) / bks.length);
       const tot = raw.reduce((s, x) => s + x, 0);
       ks.forEach((k, i) => { out[k] = raw[i] / tot; });
     }
@@ -49,16 +53,16 @@
   // Pour chaque pari : proba estimée, cote juste, meilleure cote, valeur, mise conseillée.
   function analyse(m) {
     const s = App.store.settings();
-    const fit = P.fitFor(m);
+    const fit = P().fitFor(m);
     const pred = App.model.predict(fit, m.home, m.away);
     const mkt = marketProbs(m);
     const est = { ...pred };
-    if (mkt) for (const mk of markets) est[mk.k] = MODEL_WEIGHT * pred[mk.k] + (1 - MODEL_WEIGHT) * mkt[mk.k];
+    if (mkt) for (const mk of markets) if (mkt[mk.k] != null) est[mk.k] = MODEL_WEIGHT * pred[mk.k] + (1 - MODEL_WEIGHT) * mkt[mk.k];
     const rows = markets.map(mk => {
       const p = est[mk.k];
       let best = null;
-      for (const b of P.books) {
-        const o = m.odds && m.odds[b.id] && m.odds[b.id][mk.k];
+      for (const b of P().booksFor(m)) {
+        const o = m.odds[b.id][mk.k];
         if (o && (!best || o > best.o)) best = { o, book: b };
       }
       const value = best ? p * best.o - 1 : null;
@@ -72,7 +76,7 @@
   App.sports = App.sports || {};
   App.sports.football = {
     id: 'football', name: 'Football', icon: '⚽',
-    provider: P, markets, outcome, marketLabel, analyse,
+    provider: App.footballLive() || App.footballSample, markets, outcome, marketLabel, analyse,
   };
 })();
 

@@ -14,7 +14,11 @@ App.views = (() => {
     return '#' + path + (p.length ? '?' + p.join('&') : '');
   }
   function badge(t, big) {
-    return `<span class="badge${big ? ' big' : ''}" style="--h:${U.hue(t.name)}" aria-hidden="true">${esc(t.short)}</span>`;
+    const initials = `<span class="badge${big ? ' big' : ''}" style="--h:${U.hue(t.name)}" aria-hidden="true"${t.crest ? ' hidden' : ''}>${esc(t.short)}</span>`;
+    if (!t.crest) return initials;
+    // Logo du club ; s'il ne se charge pas, on affiche les initiales à la place.
+    return `<img class="badge crest${big ? ' big' : ''}" src="${esc(t.crest)}" alt="" loading="lazy"
+      onerror="this.hidden=true;this.nextElementSibling.hidden=false">${initials}`;
   }
   function vclass(v) {
     if (v == null) return '';
@@ -25,6 +29,7 @@ App.views = (() => {
     if (st.s === 'upcoming') return `<span class="ko">${U.time(m.kickoff)}</span>`;
     if (st.s === 'live') return `<span class="live"><i></i>${st.min}'</span>`;
     if (st.s === 'ht') return `<span class="live"><i></i>MT</span>`;
+    if (st.s === 'off') return `<span class="ft" title="Reporté ou annulé">Rep.</span>`;
     return `<span class="ft">Fin</span>`;
   }
   function statusLong(m, now) {
@@ -32,6 +37,7 @@ App.views = (() => {
     if (st.s === 'upcoming') return U.dayTime(m.kickoff);
     if (st.s === 'live') return `<span class="live"><i></i>En direct · ${st.min}'</span>`;
     if (st.s === 'ht') return `<span class="live"><i></i>Mi-temps</span>`;
+    if (st.s === 'off') return 'Reporté ou annulé';
     return 'Terminé';
   }
   function chips(items, active, hrefFor) {
@@ -55,7 +61,8 @@ App.views = (() => {
     const now = Date.now();
     const days = P().days();
     const todayKey = U.dayKey(now);
-    const day = r.q.d || (days.includes(todayKey) ? todayKey : days[0]);
+    // Par défaut : aujourd'hui, sinon le prochain jour de match, sinon le dernier.
+    const day = r.q.d || days.find(k => k >= todayKey) || days[days.length - 1] || todayKey;
     const lg = r.q.l || '';
     const f = r.q.f || '';
     const q = { d: day, l: lg, f };
@@ -194,18 +201,24 @@ App.views = (() => {
 
   function oddsTab(m) {
     if (!m.odds) return empty('Pas encore de cotes pour ce match.');
-    const mks = S().markets;
+    const bks = P().booksFor(m);
+    // Seuls les paris cotés par au moins un bookmaker sont affichés.
+    const mks = S().markets.filter(mk => bks.some(b => m.odds[b.id][mk.k]));
     const best = {};
-    for (const mk of mks) best[mk.k] = Math.max(...P().books.map(b => m.odds[b.id][mk.k]));
+    for (const mk of mks) best[mk.k] = Math.max(...bks.map(b => m.odds[b.id][mk.k] || 0));
+    const full = bks.filter(b => m.odds[b.id]['1'] && m.odds[b.id].X && m.odds[b.id]['2']);
+    const margin = full.length
+      ? full.reduce((s, b) => s + (1 / m.odds[b.id]['1'] + 1 / m.odds[b.id].X + 1 / m.odds[b.id]['2'] - 1), 0) / full.length
+      : null;
     return `<section class="card"><div class="scroll"><table class="tbl odds-tbl">
       <thead><tr><th>Bookmaker</th>${mks.map(mk => `<th class="r" title="${esc(S().marketLabel(mk, m))}">${esc(mk.short)}</th>`).join('')}</tr></thead>
-      <tbody>${P().books.map(b => `<tr><td>${esc(b.name)}</td>${mks.map(mk => {
+      <tbody>${bks.map(b => `<tr><td>${esc(b.name)}</td>${mks.map(mk => {
         const o = m.odds[b.id][mk.k];
-        return `<td class="r${o === best[mk.k] ? ' best' : ''}">${U.fmt(o)}</td>`;
+        return o ? `<td class="r${o === best[mk.k] ? ' best' : ''}">${U.fmt(o)}</td>` : '<td class="r mute">–</td>';
       }).join('')}</tr>`).join('')}
-      <tr class="marg"><td>Marge moyenne 1X2</td><td class="r" colspan="${mks.length}">${U.pct(
-        P().books.reduce((s, b) => s + (1 / m.odds[b.id]['1'] + 1 / m.odds[b.id].X + 1 / m.odds[b.id]['2'] - 1), 0) / P().books.length)}</td></tr>
+      ${margin != null ? `<tr class="marg"><td>Marge moyenne 1X2</td><td class="r" colspan="${mks.length}">${U.pct(margin)}</td></tr>` : ''}
       </tbody></table></div></section>
+      ${P().oddsUpdated ? `<p class="note">Cotes relevées ${esc(App.ago(P().oddsUpdated))}. Elles bougent : vérifie toujours chez le bookmaker.</p>` : ''}
       <p class="note">En vert : la meilleure cote pour chaque pari. 1 = victoire domicile, X = nul, 2 = victoire extérieur, +2,5 / −2,5 = plus ou moins de 2,5 buts, LDM = les deux équipes marquent.</p>`;
   }
 

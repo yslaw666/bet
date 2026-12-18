@@ -1,0 +1,54 @@
+# Récupère les matchs et les cotes, puis publie le site sur GitHub Pages.
+# Tourne toutes les 15 minutes (GitHub peut décaler un peu), à chaque modification de main,
+# et à la demande (onglet Actions → « Mise à jour du site » → Run workflow).
+name: Mise à jour du site
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Récupérer les matchs et les cotes
+        env:
+          FOOTBALL_DATA_KEY: ${{ secrets.FOOTBALL_DATA_KEY }}
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          ODDS_REGIONS: ${{ vars.ODDS_REGIONS || 'eu' }}
+          ODDS_EVERY_HOURS: ${{ vars.ODDS_EVERY_HOURS || '8' }}
+        # Adresse des données déjà publiées, pour garder les cotes entre deux passages.
+        run: |
+          export PREVIOUS_DATA_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data/football.json"
+          node scripts/fetch-data.mjs
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+      - id: deploy
+        uses: actions/deploy-pages@v4

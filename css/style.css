@@ -98,6 +98,9 @@ h3 { font-size: 15px; margin: 0 0 10px; display: flex; align-items: center; gap:
 .badge { --h: 200; flex: none; width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 8.5px; font-weight: 800; letter-spacing: -.02em;
   color: #fff; background: hsl(var(--h) 52% 38%); }
 .badge.big { width: 54px; height: 54px; font-size: 15px; }
+.badge.crest { background: none; border-radius: 0; object-fit: contain; }
+.badge[hidden] { display: none; }
+.updated { text-align: center; color: var(--mute); font-size: 12.5px; padding: 6px 12px 0; }
 
 .tag { display: inline-block; border-radius: 99px; padding: 2px 8px; font-size: 11.5px; font-weight: 700; background: var(--surface2); color: var(--mute); }
 .tag.good { background: var(--good-bg); color: var(--good); }

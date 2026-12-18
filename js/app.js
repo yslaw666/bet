@@ -27,6 +27,27 @@
     App.views[name](view, r);
   };
 
+  // « il y a 5 min », « il y a 2 h », « le 12 déc. à 14:05 »
+  App.ago = ms => {
+    const m = Math.round((Date.now() - ms) / 60000);
+    if (m < 1) return "à l'instant";
+    if (m < 60) return `il y a ${m} min`;
+    if (m < 24 * 60) return `il y a ${Math.round(m / 60)} h`;
+    return `le ${U.shortDate(ms)} à ${U.time(ms)}`;
+  };
+
+  // Bandeau sous l'en-tête : « Mode démo » ou heure de la dernière mise à jour des données.
+  function banner() {
+    const P = App.sport().provider, el = document.getElementById('demo');
+    if (P.demo) {
+      el.className = 'demo';
+      el.innerHTML = '<b>Mode démo</b> : matchs, scores et cotes inventés, générés automatiquement. Ne parie pas sur ces données.';
+    } else {
+      el.className = 'updated';
+      el.textContent = `Données mises à jour ${App.ago(P.updated)} · résultats football-data.org · cotes The Odds API`;
+    }
+  }
+
   App.toast = msg => {
     const t = document.getElementById('toast');
     t.textContent = msg;
@@ -59,15 +80,34 @@
       ? `<span class="sport soon" title="${s.name} : bientôt">${s.icon}<span>${s.name}</span></span>`
       : `<a class="sport on" href="#/">${s.icon}<span>${s.name}</span></a>`).join('');
 
-  if (!App.sport().provider.demo) document.getElementById('demo').hidden = true;
-
   window.addEventListener('hashchange', () => { App.render(); window.scrollTo(0, 0); });
 
   // Les scores en direct avancent : on rafraîchit les pages de matchs toutes les 30 s.
   setInterval(() => {
+    banner();
     const n = parse().parts[0] || 'matchs';
     if ((n === 'matchs' || n === 'match') && !document.hidden) App.render();
   }, 30000);
 
+  // Avec les vraies données, on recharge data/football.js toutes les 2 min pour suivre les mises à jour.
+  function reloadData() {
+    if (document.hidden) return;
+    const s = document.createElement('script');
+    s.src = 'data/football.js?v=' + Date.now();
+    s.onload = () => {
+      const live = App.footballLive();
+      if (live && live.updated !== App.sport().provider.updated) {
+        App.sports.football.provider = live;
+        banner();
+        App.render();
+      }
+      s.remove();
+    };
+    s.onerror = () => s.remove();
+    document.head.appendChild(s);
+  }
+  if (!App.sport().provider.demo) setInterval(reloadData, 120000);
+
+  banner();
   App.render();
 })();

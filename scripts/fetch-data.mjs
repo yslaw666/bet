@@ -1,0 +1,255 @@
+#!/usr/bin/env node
+// Récupère les matchs (football-data.org) et les cotes (The Odds API), puis écrit
+// data/football.json et data/football.js, lus par le site.
+//
+// Lancé automatiquement par GitHub Actions (.github/workflows/update.yml).
+// En local :  FOOTBALL_DATA_KEY=xxx ODDS_API_KEY=yyy node scripts/fetch-data.mjs
+//
+// Variables :
+//   FOOTBALL_DATA_KEY   clé football-data.org (obligatoire)
+//   ODDS_API_KEY        clé The Odds API (facultative : sans elle, pas de cotes)
+//   ODDS_REGIONS        régions de bookmakers The Odds API (défaut : eu)
+//   ODDS_EVERY_HOURS    délai minimal entre deux relevés de cotes d'un championnat (défaut : 8)
+//   PREVIOUS_DATA_URL   adresse du football.json déjà publié, pour garder les cotes entre deux passages
+
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+
+const FD_KEY = process.env.FOOTBALL_DATA_KEY;
+const ODDS_KEY = process.env.ODDS_API_KEY;
+const ODDS_REGIONS = process.env.ODDS_REGIONS || 'eu';
+const ODDS_MARKETS = 'h2h,totals';
+const ODDS_EVERY_MS = Number(process.env.ODDS_EVERY_HOURS || 8) * 3600e3;
+const ODDS_RESERVE = 20; // crédits The Odds API qu'on ne dépense jamais
+const PREVIOUS_URL = process.env.PREVIOUS_DATA_URL;
+const OUT_DIR = new URL('../data/', import.meta.url);
+
+const LEAGUES = [
+  { id: 'fr1', fd: 'FL1', odds: 'soccer_france_ligue_one', name: 'Ligue 1', country: 'France', flag: '🇫🇷' },
+  { id: 'en1', fd: 'PL', odds: 'soccer_epl', name: 'Premier League', country: 'Angleterre', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿' },
+  { id: 'es1', fd: 'PD', odds: 'soccer_spain_la_liga', name: 'Liga', country: 'Espagne', flag: '🇪🇸' },
+];
+
+const STATUS = {
+  SCHEDULED: 'upcoming', TIMED: 'upcoming',
+  IN_PLAY: 'live', LIVE: 'live', PAUSED: 'ht',
+  FINISHED: 'ft', AWARDED: 'ft',
+  POSTPONED: 'off', SUSPENDED: 'off', CANCELLED: 'off',
+};
+
+const log = (...a) => console.log(...a);
+const errors = [];
+
+async function getJson(url, headers = {}) {
+  const res = await fetch(url, { headers });
+  const text = await res.text();
+  let body;
+  try { body = JSON.parse(text); } catch { body = null; }
+  if (!res.ok) {
+    const msg = (body && (body.message || body.error_code)) || text.slice(0, 200);
+    throw new Error(`${res.status} ${msg}`);
+  }
+  return { body, headers: res.headers };
+}
+
+async function loadPrevious() {
+  try {
+    if (PREVIOUS_URL) {
+      const r = await fetch(PREVIOUS_URL + '?v=' + Date.now());
+      if (r.ok) return await r.json();
+    }
+  } catch { /* première publication : rien à reprendre */ }
+  try { return JSON.parse(await readFile(new URL('football.json', OUT_DIR), 'utf8')); } catch { return null; }
+}
+
+// ---------- Matchs : football-data.org ----------
+async function fetchLeague(L, teams) {
+  const { body } = await getJson(`https://api.football-data.org/v4/competitions/${L.fd}/matches`, { 'X-Auth-Token': FD_KEY });
+  const matches = [];
+  for (const m of body.matches || []) {
+    if (!m.homeTeam || !m.homeTeam.id || !m.awayTeam || !m.awayTeam.id) continue; // équipes pas encore connues
+    for (const t of [m.homeTeam, m.awayTeam]) {
+      teams['fd' + t.id] = {
+        id: 'fd' + t.id, name: t.shortName || t.name, full: t.name,
+        short: t.tla || (t.shortName || t.name).slice(0, 3).toUpperCase(), crest: t.crest || null, league: L.id,
+      };
+    }
+    const ft = (m.score && m.score.fullTime) || {};
+    const out = {
+      id: 'fd' + m.id, league: L.id, round: m.matchday || null,
+      home: 'fd' + m.homeTeam.id, away: 'fd' + m.awayTeam.id,
+      kickoff: Date.parse(m.utcDate), status: STATUS[m.status] || 'upcoming',
+      fh: ft.home ?? null, fa: ft.away ?? null,
+    };
+    if (m.minute) out.minute = Number(m.minute) || undefined;
+    matches.push(out);
+  }
+  return matches;
+}
+
+// ---------- Cotes : The Odds API ----------
+const STOP = new Set(['fc', 'cf', 'afc', 'ac', 'as', 'sc', 'rc', 'ogc', 'osc', 'ssc', 'us', 'sd', 'ud', 'cd', 'rcd', 'ca',
+  'club', 'de', 'del', 'la', 'le', 'les', 'du', 'and', 'the', 'football', 'futbol', 'calcio', 'sporting', 'stade', 'olympique',
+  'association', 'hotspur', 'albion', 'wanderers', 'balompie']);
+const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
+function tokens(s) {
+  const all = norm(s).split(' ').filter(Boolean);
+  const kept = all.filter(w => !STOP.has(w));
+  return new Set(kept.length ? kept : all);
+}
+function commonPrefix(a, b) {
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  return i;
+}
+function similarity(a, b) {
+  const A = tokens(a), B = tokens(b);
+  let inter = 0;
+  for (const w of A) if (B.has(w)) inter++;
+  if (!inter) {
+    // « Man » / « Manchester », « Rennais » / « Rennes » : début de mot commun
+    for (const w of A) for (const v of B) {
+      if (w.length >= 3 && v.length >= 3 && (w.startsWith(v) || v.startsWith(w) || commonPrefix(w, v) >= 4)) inter += 0.5;
+    }
+  }
+  return inter / Math.min(A.size, B.size);
+}
+const teamScore = (t, name) => Math.max(similarity(t.name, name), similarity(t.full || t.name, name));
+
+// Associe chaque événement de cotes à un match : même championnat, coup d'envoi à 3 h près, noms proches.
+function attachOdds(events, matches, teams, books) {
+  let linked = 0;
+  for (const ev of events) {
+    const t = Date.parse(ev.commence_time);
+    let best = null;
+    for (const m of matches) {
+      if (Math.abs(m.kickoff - t) > 3 * 3600e3) continue;
+      const sc = teamScore(teams[m.home], ev.home_team) + teamScore(teams[m.away], ev.away_team);
+      if (!best || sc > best.sc) best = { m, sc };
+    }
+    if (!best || best.sc < 0.5) { log(`  cotes non rattachées : ${ev.home_team} – ${ev.away_team}`); continue; }
+    const odds = {};
+    for (const bk of ev.bookmakers || []) {
+      const o = {};
+      for (const mk of bk.markets || []) {
+        if (mk.key === 'h2h') {
+          for (const x of mk.outcomes) {
+            if (x.name === ev.home_team) o['1'] = x.price;
+            else if (x.name === ev.away_team) o['2'] = x.price;
+            else if (x.name === 'Draw') o.X = x.price;
+          }
+        } else if (mk.key === 'totals') {
+          for (const x of mk.outcomes) {
+            if (x.point !== 2.5) continue;
+            if (x.name === 'Over') o.O25 = x.price;
+            if (x.name === 'Under') o.U25 = x.price;
+          }
+        }
+      }
+      if (Object.keys(o).length) {
+        odds[bk.key] = o;
+        books[bk.key] = bk.title;
+      }
+    }
+    if (Object.keys(odds).length) { best.m.odds = odds; linked++; }
+  }
+  return linked;
+}
+
+async function fetchOdds(L) {
+  const url = `https://api.the-odds-api.com/v4/sports/${L.odds}/odds/?apiKey=${encodeURIComponent(ODDS_KEY)}` +
+    `&regions=${encodeURIComponent(ODDS_REGIONS)}&markets=${ODDS_MARKETS}&oddsFormat=decimal&dateFormat=iso`;
+  const { body, headers } = await getJson(url);
+  return { events: body || [], remaining: Number(headers.get('x-requests-remaining')) };
+}
+
+// ---------- Programme principal ----------
+async function main() {
+  if (!FD_KEY) {
+    console.error('FOOTBALL_DATA_KEY manquante : ajoute la clé football-data.org (voir README).');
+    process.exit(1);
+  }
+  const prev = await loadPrevious();
+  const prevMatches = new Map((prev && prev.matches || []).map(m => [m.id, m]));
+  const now = Date.now();
+
+  const teams = {}, matches = [];
+  const leaguesOk = new Set();
+  for (const L of LEAGUES) {
+    try {
+      const ms = await fetchLeague(L, teams);
+      matches.push(...ms);
+      leaguesOk.add(L.id);
+      log(`${L.name} : ${ms.length} matchs`);
+    } catch (e) {
+      errors.push(`${L.name} (matchs) : ${e.message}`);
+      log(`${L.name} : erreur ${e.message}`);
+      // On garde les données précédentes de ce championnat.
+      if (prev) {
+        for (const m of prev.matches) if (m.league === L.id) matches.push(m);
+        for (const id in prev.teams) if (prev.teams[id].league === L.id) teams[id] = prev.teams[id];
+      }
+    }
+  }
+  if (!matches.length) {
+    console.error('Aucun match récupéré :', errors.join(' | '));
+    process.exit(1);
+  }
+
+  // Cotes : on reprend celles déjà relevées, puis on rafraîchit si c'est le moment.
+  const books = { ...(prev && prev.bookNames) };
+  for (const m of matches) {
+    const old = prevMatches.get(m.id);
+    if (old && old.odds && !m.odds) m.odds = old.odds;
+  }
+  const oddsFetched = { ...(prev && prev.oddsFetched) };
+  let remaining = prev ? prev.oddsRemaining ?? null : null; // crédits The Odds API restants
+  if (ODDS_KEY) {
+    for (const L of LEAGUES) {
+      if (!leaguesOk.has(L.id)) continue;
+      const soon = matches.some(m => m.league === L.id && m.status === 'upcoming' && m.kickoff > now && m.kickoff < now + 3 * 864e5);
+      const due = !oddsFetched[L.id] || now - oddsFetched[L.id] >= ODDS_EVERY_MS;
+      if (!soon || !due) { log(`${L.name} : cotes non relevées (${!soon ? 'pas de match dans les 3 jours' : 'relevé récent'})`); continue; }
+      if (remaining != null && remaining < ODDS_RESERVE) {
+        log(`${L.name} : cotes non relevées (crédits The Odds API presque épuisés)`);
+        continue;
+      }
+      try {
+        const res = await fetchOdds(L);
+        const leagueMatches = matches.filter(m => m.league === L.id && m.status === 'upcoming');
+        const linked = attachOdds(res.events, leagueMatches, teams, books);
+        oddsFetched[L.id] = now;
+        if (Number.isFinite(res.remaining)) remaining = res.remaining;
+        log(`${L.name} : cotes de ${linked}/${res.events.length} matchs (crédits restants : ${remaining})`);
+      } catch (e) {
+        errors.push(`${L.name} (cotes) : ${e.message}`);
+        log(`${L.name} : erreur cotes ${e.message}`);
+      }
+    }
+  } else {
+    log('ODDS_API_KEY absente : pas de nouvelles cotes.');
+  }
+
+  const lastOdds = Math.max(0, ...Object.values(oddsFetched));
+  const data = {
+    demo: false,
+    updated: now,
+    oddsUpdated: lastOdds || null,
+    oddsFetched,
+    oddsRemaining: remaining,
+    errors,
+    leagues: LEAGUES.map(({ id, name, country, flag }) => ({ id, name, country, flag })),
+    teams,
+    matches,
+    bookNames: books,
+    books: Object.entries(books).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
+  };
+
+  await mkdir(OUT_DIR, { recursive: true });
+  const json = JSON.stringify(data);
+  await writeFile(new URL('football.json', OUT_DIR), json);
+  await writeFile(new URL('football.js', OUT_DIR), `window.App=window.App||{};App.footballData=${json};\n`);
+  log(`Écrit data/football.json (${matches.length} matchs, ${Object.keys(teams).length} équipes, ${data.books.length} bookmakers).`);
+  if (errors.length) log('Avertissements :', errors.join(' | '));
+}
+
+main().catch(e => { console.error(e); process.exit(1); });

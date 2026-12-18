@@ -3,25 +3,62 @@
 Un site pour suivre les matchs et trouver des **value bets** : des paris dont la cote proposée
 par un bookmaker est plus haute que ce que la probabilité réelle justifie.
 
-On commence par le **football**. Le site est prévu pour accueillir d'autres sports ensuite
-(tennis, basket, rugby…).
+On commence par le **football** (Ligue 1, Premier League, Liga). Le site est prévu pour accueillir
+d'autres sports ensuite (tennis, basket, rugby…).
 
-> ⚠️ **Mode démo** : pour l'instant, les matchs, scores et cotes sont **inventés** (générés
-> automatiquement). Il ne faut pas parier en se fiant à ces données. Prochaine étape :
-> brancher une vraie source de données (API).
+Les données viennent de deux services :
+- **football-data.org** : matchs, scores en direct, résultats ;
+- **The Odds API** : cotes des bookmakers (1 / X / 2 et plus/moins de 2,5 buts).
+
+Toutes les 15 minutes, GitHub lance `scripts/fetch-data.mjs`, qui récupère ces données et publie
+le site sur **https://yslaw666.github.io/bet/**. Sans données (par exemple en ouvrant le site sur
+ton PC sans les avoir téléchargées), le site passe en **mode démo** avec des matchs inventés.
+
+## Mise en route (une seule fois, sur github.com)
+
+1. **Les clés** (gratuites) :
+   - football-data.org : crée un compte (offre Free), la clé arrive par e-mail ;
+   - the-odds-api.com : choisis l'offre gratuite (500 crédits par mois), la clé arrive par e-mail.
+2. **Les ajouter au dépôt** : *Settings → Secrets and variables → Actions → New repository secret*
+   - `FOOTBALL_DATA_KEY` = la clé football-data.org
+   - `ODDS_API_KEY` = la clé The Odds API
+
+   Les clés restent secrètes : elles n'apparaissent ni dans le code ni sur le site.
+3. **Rendre le dépôt public** (obligatoire pour GitHub Pages avec un compte gratuit) :
+   *Settings → General → Danger Zone → Change visibility*. Le code et les données de matchs
+   deviennent visibles ; tes paris et tes réglages restent dans ton navigateur.
+4. **Activer GitHub Pages** : *Settings → Pages → Source : GitHub Actions*.
+5. **Lancer une première fois** : onglet *Actions → Mise à jour du site → Run workflow*.
+   Ensuite, ça tourne tout seul.
+
+Réglages facultatifs (*Settings → Secrets and variables → Actions → onglet Variables*) :
+- `ODDS_REGIONS` : groupe de bookmakers (`eu` par défaut ; liste des régions sur the-odds-api.com) ;
+- `ODDS_EVERY_HOURS` : délai minimal entre deux relevés de cotes (8 par défaut).
+
+**Crédits The Odds API** : un relevé coûte 2 crédits par championnat. Les cotes sont relevées au
+plus toutes les 8 h, et seulement s'il y a un match dans les 3 jours : environ 300 à 450 crédits par
+mois, sous la limite gratuite de 500. Le programme arrête de relever les cotes s'il reste moins de
+20 crédits.
+
+**À savoir** : GitHub met en pause les tâches automatiques d'un dépôt sans activité pendant 60 jours.
+Si ça arrive, relance-les depuis l'onglet *Actions*.
 
 ## Ouvrir le site
 
-Aucune installation nécessaire.
-
+- **En ligne** : https://yslaw666.github.io/bet/ une fois la mise en route faite.
 - **Sur ton ordinateur** : récupère le dépôt puis double-clique sur `index.html`.
 
   ```bash
   git clone https://github.com/yslaw666/bet
   ```
 
-- **En ligne** : le site peut être publié gratuitement avec GitHub Pages
-  (dans le dépôt sur GitHub : *Settings → Pages → Deploy from a branch → main*).
+  Sans données, c'est le mode démo. Pour télécharger les vraies données (Node.js 18 ou plus) :
+
+  ```bash
+  FOOTBALL_DATA_KEY=ta_cle ODDS_API_KEY=ta_cle node scripts/fetch-data.mjs
+  ```
+
+  Le dossier `data/` créé reste sur ton PC : il n'est pas envoyé sur GitHub.
 
 ## Ce que fait le site
 
@@ -39,9 +76,9 @@ Les réglages et les paris sont enregistrés dans le navigateur (localStorage).
 ## Comment sont calculées les probabilités
 
 1. **Modèle** : pour chaque équipe, une force d'attaque et une force de défense sont calculées
-   à partir des matchs déjà joués. On en déduit les buts attendus de chaque équipe, puis la loi
-   de Poisson donne la probabilité de chaque score (et donc 1 / X / 2, plus/moins de 2,5 buts,
-   les deux équipes marquent).
+   à partir des matchs déjà joués cette saison. On en déduit les buts attendus de chaque équipe,
+   puis la loi de Poisson donne la probabilité de chaque score (et donc 1 / X / 2, plus/moins de
+   2,5 buts, les deux équipes marquent).
 2. **Marché** : on prend la moyenne des cotes des bookmakers et on retire leur marge.
 3. **Estimation finale** : 35 % modèle + 65 % marché. Les bookmakers se trompent rarement de
    beaucoup ; ce mélange évite de voir des « value bets » partout quand le modèle se trompe.
@@ -58,18 +95,22 @@ css/style.css                  le style (clair / sombre automatique)
 js/util.js                     outils : formats, dates, hasard, loi de Poisson
 js/model.js                    modèle de prédiction et critère de Kelly
 js/store.js                    réglages et paris enregistrés
-js/sports/football/sample.js   données d'exemple du football
+js/sports/football/core.js     statut, classement, forme, face-à-face (commun démo / réel)
+js/sports/football/sample.js   données d'exemple (mode démo)
+js/sports/football/live.js     lecture des vraies données (data/football.js)
 js/sports/football/index.js    marchés de paris et analyse du football
 js/views.js                    les pages
-js/app.js                      navigation et démarrage
+js/app.js                      navigation, bandeau, rechargement des données
+scripts/fetch-data.mjs         récupération des matchs et des cotes
+.github/workflows/update.yml   tâche GitHub : données toutes les 15 min + publication
 ```
+
+**Ajouter un championnat** : ajouter une ligne dans `LEAGUES` de `scripts/fetch-data.mjs` avec le
+code football-data.org (ex. `SA` pour la Serie A) et la clé de sport The Odds API
+(ex. `soccer_italy_serie_a`).
 
 **Ajouter un sport** : créer `js/sports/<sport>/` sur le modèle du football, l'enregistrer dans
 `App.sports`, puis retirer `soon: true` dans `App.sportList`.
-
-**Brancher de vraies données** : écrire une source qui expose les mêmes fonctions que
-`js/sports/football/sample.js` (`leagues`, `matchesOn`, `match`, `status`, `score`, `standings`,
-`form`, `h2h`…), alimentée par une API de résultats et de cotes.
 
 ## Jeu responsable
 

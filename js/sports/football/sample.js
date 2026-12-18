@@ -1,10 +1,7 @@
-// Source de données d'EXEMPLE pour le football.
-// Tout est généré : championnats, résultats, matchs du jour, scores en direct et cotes.
-// Une vraie source (API) devra exposer les mêmes fonctions que l'objet retourné ici.
+// Données d'EXEMPLE pour le football, utilisées tant qu'il n'y a pas de vraies données
+// (fichier data/football.js absent). Tout est inventé : résultats, scores en direct, cotes.
 App.footballSample = (() => {
   const U = App.util;
-  const MIN = 60000;
-  const MATCH_SPAN = 110 * MIN; // durée d'un match, mi-temps comprise
 
   const BOOKS = [
     { id: 'a', name: 'Bookmaker A' },
@@ -36,7 +33,6 @@ App.footballSample = (() => {
   const seedBase = U.hash(U.dayKey(today));
   const teams = {};
   const matches = [];
-  const byId = {};
 
   function roundRobin(n) {
     const ids = [...Array(n).keys()], rounds = [];
@@ -100,105 +96,18 @@ App.footballSample = (() => {
         for (let g = 0; g < fa; g++) goals.push({ min: 1 + Math.floor(r() * 90), side: 'away' });
         goals.sort((x, y) => x.min - y.min);
         const m = {
-          id: L.id + '-' + (ri + 1) + '-' + mi, sport: 'football', league: L.id, round: (ri % rounds.length) + 1,
+          id: L.id + '-' + (ri + 1) + '-' + mi, league: L.id, round: (ri % rounds.length) + 1,
           home, away, kickoff: +ko, fh, fa, goals,
         };
         if (ri >= TODAY_ROUND - 1) m.odds = makeOdds(lh, la, r);
         matches.push(m);
-        byId[m.id] = m;
       });
     }
   });
-  matches.sort((a, b) => a.kickoff - b.kickoff);
 
-  // Statut au moment `now` : à venir, en direct, mi-temps ou terminé.
-  function status(m, now = Date.now()) {
-    const e = (now - m.kickoff) / MIN;
-    if (e < 0) return { s: 'upcoming' };
-    if (e < 47) return { s: 'live', min: Math.max(1, Math.ceil(e)) };
-    if (e < 62) return { s: 'ht', min: 45 };
-    if (e < 110) return { s: 'live', min: Math.min(90, Math.ceil(e - 17)) };
-    return { s: 'ft', min: 90 };
-  }
-
-  function score(m, now = Date.now()) {
-    const st = status(m, now);
-    if (st.s === 'upcoming') return null;
-    if (st.s === 'ft') return { h: m.fh, a: m.fa };
-    const seen = m.goals.filter(g => g.min <= st.min);
-    return { h: seen.filter(g => g.side === 'home').length, a: seen.filter(g => g.side === 'away').length };
-  }
-
-  function goalsSoFar(m, now = Date.now()) {
-    const st = status(m, now);
-    if (st.s === 'upcoming') return [];
-    return m.goals.filter(g => g.min <= st.min);
-  }
-
-  const finishedBy = (x, t) => x.kickoff + MATCH_SPAN <= t;
-
-  const fitCache = new Map();
-  function fitFor(m) {
-    const key = m.league + '@' + m.kickoff;
-    if (!fitCache.has(key)) {
-      const hist = matches.filter(x => x.league === m.league && finishedBy(x, m.kickoff));
-      fitCache.set(key, App.model.fit(hist));
-    }
-    return fitCache.get(key);
-  }
-
-  function standings(leagueId, now = Date.now()) {
-    const rows = {};
-    for (const id in teams) {
-      if (teams[id].league === leagueId) rows[id] = { team: teams[id], p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 };
-    }
-    for (const m of matches) {
-      if (m.league !== leagueId || !finishedBy(m, now)) continue;
-      const h = rows[m.home], a = rows[m.away];
-      h.p++; a.p++;
-      h.gf += m.fh; h.ga += m.fa; a.gf += m.fa; a.ga += m.fh;
-      if (m.fh > m.fa) { h.w++; a.l++; h.pts += 3; }
-      else if (m.fh < m.fa) { a.w++; h.l++; a.pts += 3; }
-      else { h.d++; a.d++; h.pts++; a.pts++; }
-    }
-    return Object.values(rows).sort((x, y) =>
-      y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf || x.team.name.localeCompare(y.team.name));
-  }
-
-  // Derniers matchs terminés d'une équipe avant `before`, du plus récent au plus ancien.
-  function form(teamId, n = 5, before = Date.now()) {
-    return matches
-      .filter(m => (m.home === teamId || m.away === teamId) && finishedBy(m, before))
-      .sort((a, b) => b.kickoff - a.kickoff)
-      .slice(0, n)
-      .map(m => {
-        const home = m.home === teamId;
-        const gf = home ? m.fh : m.fa, ga = home ? m.fa : m.fh;
-        return { match: m, home, opp: teams[home ? m.away : m.home], gf, ga, res: gf > ga ? 'V' : gf < ga ? 'D' : 'N' };
-      });
-  }
-
-  function h2h(a, b, before = Date.now()) {
-    return matches
-      .filter(m => ((m.home === a && m.away === b) || (m.home === b && m.away === a)) && finishedBy(m, before))
-      .sort((x, y) => y.kickoff - x.kickoff);
-  }
-
-  function days() {
-    const from = +U.addDays(today, -7), to = +U.addDays(today, 3);
-    const keys = new Set(matches.filter(m => m.kickoff >= from && m.kickoff < to).map(m => U.dayKey(m.kickoff)));
-    return [...keys].sort();
-  }
-
-  return {
+  return App.footballCore({
     demo: true,
-    books: BOOKS,
-    leagues: () => LEAGUES.map(({ id, name, country, flag }) => ({ id, name, country, flag })),
-    league: id => LEAGUES.find(l => l.id === id),
-    team: id => teams[id],
-    match: id => byId[id],
-    matches: () => matches,
-    matchesOn: key => matches.filter(m => U.dayKey(m.kickoff) === key),
-    days, status, score, goalsSoFar, fitFor, standings, form, h2h,
-  };
+    leagues: LEAGUES.map(({ id, name, country, flag }) => ({ id, name, country, flag })),
+    teams, matches, books: BOOKS,
+  });
 })();
