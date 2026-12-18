@@ -34,6 +34,8 @@ export async function loadSite(data) {
 const GEMINI_MODEL = process.env.AI_GEMINI_MODEL || 'gemini-flash-latest';
 const GEMINI_PER_DAY = Number(process.env.AI_GEMINI_PER_DAY || 200); // sous la limite gratuite
 const GEMINI_PER_RUN = 3;
+const AI_TIME_BUDGET = 150e3; // au plus 2 min 30 d'IA par mise à jour, pour que le site reste à jour
+const AI_TIMEOUT = 75e3;      // une analyse qui tarde plus est abandonnée (réessayée au passage suivant)
 
 async function claudeWriter() {
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
@@ -72,15 +74,20 @@ function geminiWriter(key) {
         res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
           method: 'POST',
           headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(AI_TIMEOUT),
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: system }] },
             contents: [{ role: 'user', parts: [{ text: user }] }],
             generationConfig: { maxOutputTokens: 4000 },
           }),
         });
-      } catch (e) { return { stop: `Gemini injoignable (${e.message})`, error: true }; }
+      } catch (e) {
+        if (e.name === 'TimeoutError') return { stop: 'Gemini trop lent, on reprend au prochain passage' };
+        return { stop: `Gemini injoignable (${e.message})`, error: true };
+      }
       const body = await res.text();
       if (res.status === 429) return { stop: 'limite gratuite de Gemini atteinte' };
+      if (res.status === 503 || res.status === 500) return { stop: 'Gemini surchargé, on reprend au prochain passage' };
       if (res.status === 400 && /API_KEY|api key/i.test(body)) return { stop: 'clé GEMINI_API_KEY refusée', error: true };
       if (res.status === 401 || res.status === 403) return { stop: `Gemini refuse l'accès (${res.status})`, error: true };
       let j = null;
@@ -122,7 +129,9 @@ export async function addAi(data, prev, now, log, errors) {
 
   const App = await loadSite({ ...data, ai });
   const P = App.sport().provider;
+  const t0 = Date.now();
   for (const x of todo) {
+    if (Date.now() - t0 > AI_TIME_BUDGET) { log('IA : temps écoulé, la suite au prochain passage'); break; }
     const m = P.match(x.id);
     const name = `${P.team(m.home).name} – ${P.team(m.away).name}`;
     const r = await writer.write(App.ai.INSTRUCTIONS, `Données du match :\n${App.ai.facts(m)}`);
