@@ -344,7 +344,12 @@ async function main() {
     }
   }
   for (const id in scorers) scorers[id].list.sort((a, b) => b.g - a.g || b.a - a.a);
-  const photos = await updatePhotos(scorers, teams, (prev && prev.photos) || {}, now);
+  // Photos déjà trouvées : fichier de départ du dépôt (scripts/photos-seed.json), puis relevés précédents.
+  let seed = {};
+  try { seed = JSON.parse(await readFile(new URL('./photos-seed.json', import.meta.url), 'utf8')); } catch { /* pas de fichier */ }
+  const known = { ...seed };
+  for (const [k, v] of Object.entries((prev && prev.photos) || {})) if (v.url || !known[k]) known[k] = v;
+  const photos = await updatePhotos(scorers, teams, known, now);
   for (const x of Object.values(scorers)) {
     for (const p of x.list) { const ph = photos[p.name + '|' + (p.dob || '')]; if (ph && ph.url) p.photo = ph.url; }
   }
