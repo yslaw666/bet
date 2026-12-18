@@ -4,6 +4,7 @@
 // Sans ANTHROPIC_API_KEY, rien n'est demandé : les analyses déjà écrites sont simplement gardées.
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
 
 const MODEL = process.env.AI_MODEL || 'claude-opus-5-5';
 const HOURS_AHEAD = Number(process.env.AI_HOURS_AHEAD || 36);
@@ -82,9 +83,26 @@ function githubWriter(token, log) {
     try { j = JSON.parse(body); } catch { /* réponse qui n'est pas du JSON */ }
     return { status: res.status, j, body };
   }
+  // Outil officiel « gh models » (extension de la commande gh), installé par le workflow.
+  function viaCli(system, user) {
+    return new Promise(resolve => {
+      const child = execFile('gh', ['models', 'run', GH_MODEL, '--system-prompt', system, '--max-tokens', '1500'],
+        { env: { ...process.env, GH_TOKEN: token }, timeout: 120e3, maxBuffer: 1 << 20 },
+        (err, stdout, stderr) => resolve(err ? { err: (stderr || err.message).replace(/\s+/g, ' ').slice(0, 200) } : { text: stdout.trim() }));
+      child.stdin.end(user);
+    });
+  }
+  let cli = true;
   return {
     by: 'GitHub Models (GPT-4.1)', perRun: GH_PER_RUN, perDay: GH_PER_DAY,
     async write(system, user) {
+      if (cli) {
+        const r = await viaCli(system, user);
+        if (r.text) return { text: r.text };
+        if (/rate ?limit|429|too many/i.test(r.err || '')) return { stop: 'limite gratuite de GitHub Models atteinte' };
+        log(`IA : gh models → ${r.err || 'réponse vide'}`);
+        cli = false;
+      }
       let last = '';
       for (let i = ep; i < GH_ENDPOINTS.length; i++) {
         let r;

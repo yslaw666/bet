@@ -38,6 +38,13 @@ jobs:
       - name: Installer les dépendances du script
         run: npm ci --prefix scripts --no-audit --no-fund
 
+      # Outil officiel de GitHub Models (analyses IA gratuites).
+      - name: Installer gh models
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh extension install https://github.com/github/gh-models
+
       - name: Récupérer les matchs et les cotes
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
