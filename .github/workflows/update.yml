@@ -22,7 +22,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -62,7 +62,7 @@ jobs:
           ODDS_REGIONS: ${{ vars.ODDS_REGIONS || 'eu' }}
         run: |
           export PREVIOUS_RUGBY_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data/rugby.json"
-          node scripts/fetch-rugby.mjs || (curl -fsS "$PREVIOUS_RUGBY_URL" -o data/rugby.json && node -e "const fs=require('fs');fs.writeFileSync('data/rugby.js','window.App=window.App||{};App.rugbyData='+fs.readFileSync('data/rugby.json','utf8')+';\\n')")
+          timeout 540 node scripts/fetch-rugby.mjs || (curl -fsS "$PREVIOUS_RUGBY_URL" -o data/rugby.json && node -e "const fs=require('fs');fs.writeFileSync('data/rugby.js','window.App=window.App||{};App.rugbyData='+fs.readFileSync('data/rugby.json','utf8')+';\\n')")
 
       - name: Retirer les dépendances avant publication
         run: rm -rf scripts/node_modules

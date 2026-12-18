@@ -27,6 +27,10 @@ const OUT_DIR = new URL('../data/', import.meta.url);
 const PHOTOS_PER_RUN = Number(process.env.PHOTOS_PER_RUN ?? 8);
 const PHOTO_RETRY_MS = 7 * 864e5;
 const LINEUP_EVERY_MS = 2 * 3600e3;      // compositions : relevées toutes les 2 h dans les 3 jours avant le match
+// Budget de temps : au-delà, on n'interroge plus TheSportsDB (quota lent) et on garde ce qu'on a déjà.
+// Le site est mis à jour toutes les 5 minutes : ce qui n'est pas fait maintenant le sera au passage suivant.
+const T0 = Date.now(), TSDB_BUDGET_MS = 6 * 60e3;
+const overBudget = () => Date.now() - T0 > TSDB_BUDGET_MS;
 const PROD2_FULL_EVERY_MS = 12 * 3600e3; // Pro D2 : toutes les journées deux fois par jour, sinon celles du moment
 
 // espn = identifiant ESPN ; tsdb = identifiant TheSportsDB ; odds = mots du titre chez The Odds API.
@@ -233,11 +237,12 @@ function tsdbMatch(L, e, teams) {
   if (m.status === 'ft' || m.status === 'live') { m.fh = Number(e.intHomeScore); m.fa = Number(e.intAwayScore); }
   return m;
 }
-async function fetchProD2(L, now, teams, prev) {
+async function fetchProD2(L, now, teams, prev, state) {
   const season = tsdbSeason(now);
   const old = (prev && prev.matches || []).filter(m => m.league === L.id);
   for (const m of old) for (const k of [m.home, m.away]) if (prev.teams[k] && !teams[k]) teams[k] = prev.teams[k];
-  const full = !old.length || !prev.prod2Full || now - prev.prod2Full > PROD2_FULL_EVERY_MS;
+  const full = !old.length || ((!prev.prod2Full || now - prev.prod2Full > PROD2_FULL_EVERY_MS) && !state.fullDone && !overBudget());
+  if (full) state.fullDone = true;
   let rounds;
   if (full) rounds = Array.from({ length: L.rounds }, (_, i) => i + 1);
   else {
@@ -246,6 +251,7 @@ async function fetchProD2(L, now, teams, prev) {
   }
   const byId = new Map(old.map(m => [m.id, m]));
   for (const r of rounds) {
+    if (!full && overBudget()) break;
     const body = await tsdbGet(`eventsround.php?id=${L.tsdb}&r=${r}&s=${season}`);
     for (const e of (body && body.events) || []) { const m = tsdbMatch(L, e, teams); byId.set(m.id, m); }
     await sleep(2100);
@@ -260,8 +266,11 @@ async function fetchProD2(L, now, teams, prev) {
 async function mergeResults(L, ms, teams, now, prev, state) {
   const season = tsdbSeason(now);
   const cache = (prev && prev.tsdbEv && prev.tsdbEv[L.id]) || [];
-  const full = !cache.length || ((!prev.tsdbFull || !prev.tsdbFull[L.id] || now - prev.tsdbFull[L.id] > PROD2_FULL_EVERY_MS) && !state.fullDone);
-  const rounds = full ? Array.from({ length: L.rounds }, (_, i) => i + 1)
+  // Une seule compétition entièrement relue par passage (quota de TheSportsDB : environ 30 requêtes par minute).
+  const stale = !cache.length || !prev || !prev.tsdbFull || !prev.tsdbFull[L.id] || now - prev.tsdbFull[L.id] > PROD2_FULL_EVERY_MS;
+  const full = stale && !state.fullDone && !overBudget();
+  if (!full && !cache.length) { log(`  ${L.name} : TheSportsDB au prochain passage`); state.ev[L.id] = []; return; }
+  const rounds = overBudget() ? [] : full ? Array.from({ length: L.rounds }, (_, i) => i + 1)
     : [...new Set(cache.filter(e => Math.abs(e.t - now) < 4 * 864e5).map(e => e.r).filter(Boolean))];
   const byId = new Map(cache.map(e => [e.id, e]));
   for (const r of rounds) {
@@ -489,7 +498,7 @@ async function main() {
           catch (e) { errors.push(`${L.name} (TheSportsDB) : ${e.message}`); if (prev && prev.tsdbEv && prev.tsdbEv[L.id]) tsdbState.ev[L.id] = prev.tsdbEv[L.id]; }
         }
       }
-      else { const r = await fetchProD2(L, now, teams, prev); ms = r.matches; if (r.full) prod2Full = now; }
+      else { const r = await fetchProD2(L, now, teams, prev, tsdbState); ms = r.matches; if (r.full) prod2Full = now; }
       matches.push(...ms);
       ok.add(L.id);
       log(`${L.name} : ${ms.length} matchs`);
@@ -559,7 +568,7 @@ async function main() {
   // Marqueurs d'essais et photos.
   const scorers = tryScorers(matches);
   // Après le grand relevé de la Pro D2, le quota TheSportsDB est épuisé : les photos attendront le passage suivant.
-  const photos = prod2Full === now ? { ...((prev && prev.photos) || {}) } : await updatePhotos(scorers, teams, (prev && prev.photos) || {}, now);
+  const photos = prod2Full === now || overBudget() ? { ...((prev && prev.photos) || {}) } : await updatePhotos(scorers, teams, (prev && prev.photos) || {}, now);
   for (const x of Object.values(scorers)) for (const p of x.list) p.photo = (photos[p.name] && photos[p.name].url) || espnPhoto(p.pid);
 
   const lastOdds = Math.max(0, ...Object.values(oddsFetched));
