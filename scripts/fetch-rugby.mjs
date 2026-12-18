@@ -568,7 +568,7 @@ async function main() {
   // Marqueurs d'essais et photos.
   const scorers = tryScorers(matches);
   // Après le grand relevé de la Pro D2, le quota TheSportsDB est épuisé : les photos attendront le passage suivant.
-  const photos = prod2Full === now || overBudget() ? { ...((prev && prev.photos) || {}) } : await updatePhotos(scorers, teams, (prev && prev.photos) || {}, now);
+  const photos = prod2Full === now || Date.now() - T0 > 3 * 60e3 ? { ...((prev && prev.photos) || {}) } : await updatePhotos(scorers, teams, (prev && prev.photos) || {}, now);
   for (const x of Object.values(scorers)) for (const p of x.list) p.photo = (photos[p.name] && photos[p.name].url) || espnPhoto(p.pid);
 
   const lastOdds = Math.max(0, ...Object.values(oddsFetched));
