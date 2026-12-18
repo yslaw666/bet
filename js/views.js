@@ -278,6 +278,14 @@ App.views = (() => {
     </section>`;
   }
 
+  // Photo du joueur (TheSportsDB) ; sans photo ou si elle ne charge pas : ses initiales.
+  function avatar(p, T) {
+    const ini = p.name.split(/\s+/).filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+    const fb = `<span class="ava ini" style="--h:${U.hue(T.name)}"${p.photo ? ' hidden' : ''} aria-hidden="true">${esc(ini)}</span>`;
+    if (!p.photo) return fb;
+    return `<img class="ava" src="${esc(p.photo)}" alt="" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false">${fb}`;
+  }
+
   // Buteurs potentiels : dans chaque simulation, chaque but est attribué à un joueur
   // au prorata de ses buts de la saison.
   function scorersBlock(r, H, A) {
@@ -287,14 +295,14 @@ App.views = (() => {
       if (!top.length) return `<div><h4 class="sim-h4">${badge(T)} ${esc(T.name)}</h4><p class="mute small">Pas de données de buteurs.</p></div>`;
       return `<div><h4 class="sim-h4">${badge(T)} ${esc(T.name)}</h4>
         <table class="tbl small scorers"><thead><tr><th>Joueur</th><th class="r">Marque</th><th class="r">Cote juste</th><th class="r">1er buteur</th><th class="r">Doublé</th></tr></thead>
-        <tbody>${top.map(p => `<tr><td><b>${esc(p.name)}</b><div class="mute small">${p.g} but${p.g > 1 ? 's' : ''} en ${p.pm} match${p.pm > 1 ? 's' : ''}${p.pen ? ` · ${p.pen} pen.` : ''}</div></td>
+        <tbody>${top.map(p => `<tr><td><div class="pl">${avatar(p, T)}<div><b>${esc(p.name)}</b><div class="mute small">${p.g} but${p.g > 1 ? 's' : ''} en ${p.pm} match${p.pm > 1 ? 's' : ''}${p.pen ? ` · ${p.pen} pen.` : ''}</div></div></div></td>
           <td class="r"><b>${U.pct(p.any, 0)}</b></td><td class="r">${p.any > 0.005 ? U.fmt(1 / p.any) : '–'}</td>
           <td class="r">${U.pct(p.first, 0)}</td><td class="r">${U.pct(p.two, 0)}</td></tr>`).join('')}</tbody></table></div>`;
     };
     return `<h4 class="sim-h4 big">Buteurs potentiels</h4>
       <div class="sim-grid">${table(H, r.scorers.home)}${table(A, r.scorers.away)}</div>
       <p class="note">Dans chaque simulation, chaque but est donné à un joueur au prorata de ses buts cette saison.
-      Le site ne connaît ni les blessés ni la composition d'équipe : vérifie que le joueur est titulaire avant de parier.</p>`;
+      Le site ne connaît ni les blessés ni la composition d'équipe : vérifie que le joueur est titulaire avant de parier. Photos : TheSportsDB.</p>`;
   }
 
   // Paris dérivés de la simulation : double chance, remboursé si nul, écarts, buts par équipe, mi-temps.

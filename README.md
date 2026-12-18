@@ -68,7 +68,7 @@ Si ça arrive, relance-les depuis l'onglet *Actions*.
 | Page | Contenu |
 | --- | --- |
 | **Matchs** | Matchs par jour et par championnat (5 grands + Ligue des champions), scores en direct, meilleures cotes 1 / X / 2, badge « Value », « Mes équipes » (favorites ★) en haut. |
-| **Fiche match** | Prédiction (match simulé 100 000 fois) : issue et score les plus probables, scores fréquents, nombre de buts, buteurs potentiels (marque, 1er buteur, doublé, à partir des buts de la saison), autres paris avec leur cote juste (double chance, remboursé si nul, écarts, mi-temps…). Puis valeur de chaque pari, mise conseillée, comparatif des cotes, forme, face-à-face, classement. |
+| **Fiche match** | Prédiction (match simulé 100 000 fois) : issue et score les plus probables, scores fréquents, nombre de buts, buteurs potentiels avec photo (marque, 1er buteur, doublé, à partir des buts de la saison ; photos TheSportsDB, quelques joueurs à chaque passage), autres paris avec leur cote juste (double chance, remboursé si nul, écarts, mi-temps…). Puis valeur de chaque pari, mise conseillée, comparatif des cotes, forme, face-à-face, classement. |
 | **Value bets** | Tous les paris à valeur des matchs à venir, chez tes bookmakers. |
 | **Combiné** | Choisis un pari sur plusieurs matchs : vraie chance que tout passe, cote combinée chez ton meilleur bookmaker, valeur, mise conseillée. |
 | **Classements** | Classement de chaque championnat (phase de ligue pour la Ligue des champions), étoile pour suivre une équipe. |

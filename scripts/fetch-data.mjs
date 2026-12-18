@@ -128,8 +128,53 @@ async function fetchLeague(L, teams) {
 async function fetchScorers(L) {
   const { body } = await fdGet(`competitions/${L.fd}/scorers?limit=400`);
   return (body.scorers || []).filter(x => x.player && x.team && x.goals > 0).map(x => ({
-    team: 'fd' + x.team.id, name: x.player.name, g: x.goals, a: x.assists || 0, pen: x.penalties || 0, pm: x.playedMatches || 0,
+    team: 'fd' + x.team.id, name: x.player.name, dob: x.player.dateOfBirth || null, g: x.goals, a: x.assists || 0, pen: x.penalties || 0, pm: x.playedMatches || 0,
   }));
+}
+
+// ---------- Photos des joueurs : TheSportsDB ----------
+// Clé de test gratuite (nombre de recherches par minute limité) : on cherche quelques joueurs à chaque passage
+// et on garde les résultats. Un joueur introuvable est recherché de nouveau au bout de 7 jours.
+const PHOTOS_PER_RUN = Number(process.env.PHOTOS_PER_RUN || 20);
+const PHOTO_RETRY_MS = 7 * 864e5;
+async function findPhoto(p, team) {
+  const url = `https://www.thesportsdb.com/api/v1/json/123/searchplayers.php?p=${encodeURIComponent(p.name)}`;
+  const { body } = await getJson(url);
+  const found = ((body && body.player) || []).filter(x => x.strSport === 'Soccer');
+  const best = found.find(x => p.dob && x.dateBorn === p.dob) ||
+    found.find(x => x.strTeam && teamScore(team, x.strTeam) >= 0.5) ||
+    (found.length === 1 && !p.dob ? found[0] : null);
+  const img = best && (best.strCutout || best.strThumb);
+  return img ? img + '/small' : null;
+}
+async function updatePhotos(scorers, teams, old, now) {
+  const photos = { ...old };
+  const key = p => p.name + '|' + (p.dob || '');
+  // Les joueurs affichés d'abord : les 6 meilleurs buteurs de chaque équipe.
+  const todo = [];
+  for (const [id, x] of Object.entries(scorers)) {
+    x.list.slice(0, 6).forEach((p, i) => {
+      const o = photos[key(p)];
+      if (!o || (!o.url && now - o.t > PHOTO_RETRY_MS)) todo.push({ p, team: teams[id], rank: i });
+    });
+  }
+  todo.sort((a, b) => a.rank - b.rank || b.p.g - a.p.g);
+  let n = 0;
+  let blocked = 0;
+  for (const { p, team } of todo.slice(0, PHOTOS_PER_RUN)) {
+    try {
+      photos[key(p)] = { url: await findPhoto(p, team), t: now };
+      n++;
+    } catch (e) {
+      // Trop de recherches : on attend une minute, puis on reprend (deux blocages : on s'arrête là).
+      if (/^429/.test(e.message) && ++blocked < 3) { log('  pause 65 s (quota TheSportsDB)'); await sleep(65000); continue; }
+      log(`  photo non trouvée (${p.name}) : ${e.message.slice(0, 60)}`);
+      if (/^429/.test(e.message)) break;
+    }
+    await sleep(4000);
+  }
+  log(`Photos : ${n} joueurs cherchés, ${Object.values(photos).filter(x => x.url).length} photos connues, ${Math.max(0, todo.length - n)} restants`);
+  return photos;
 }
 
 // ---------- Cotes : The Odds API ----------
@@ -214,11 +259,15 @@ async function downloadCrests(data) {
   const dir = new URL('crests/', OUT_DIR);
   await mkdir(dir, { recursive: true });
   const items = [...Object.values(data.teams), ...data.leagues.map(l => ({ crest: l.emblem, set: u => { l.emblem = u; } }))];
+  for (const x of Object.values(data.scorers || {})) {
+    for (const p of x.list) if (p.photo) items.push({ crest: p.photo, set: u => { p.photo = u; }, photo: true });
+  }
   let ok = 0;
   for (const it of items) {
     const url = it.crest;
     if (!url || !/^https:\/\//.test(url)) continue;
-    const name = url.split('/').pop().replace(/[^A-Za-z0-9._-]/g, '');
+    // Photo : « …/abc123.png/small » devient « p-abc123.png ».
+    const name = (it.photo ? 'p-' + url.split('/').slice(-2, -1)[0] : url.split('/').pop()).replace(/[^A-Za-z0-9._-]/g, '');
     try {
       const res = await fetch(url);
       if (!res.ok) throw new Error(res.status);
@@ -291,10 +340,14 @@ async function main() {
     for (const x of list) {
       const t = teams[x.team];
       if (!t || (t.league !== lid && t.league !== undefined && scorerLists[t.league])) continue;
-      (scorers[x.team] || (scorers[x.team] = { league: lid, list: [] })).list.push({ name: x.name, g: x.g, a: x.a, pen: x.pen, pm: x.pm });
+      (scorers[x.team] || (scorers[x.team] = { league: lid, list: [] })).list.push({ name: x.name, dob: x.dob, g: x.g, a: x.a, pen: x.pen, pm: x.pm });
     }
   }
   for (const id in scorers) scorers[id].list.sort((a, b) => b.g - a.g || b.a - a.a);
+  const photos = await updatePhotos(scorers, teams, (prev && prev.photos) || {}, now);
+  for (const x of Object.values(scorers)) {
+    for (const p of x.list) { const ph = photos[p.name + '|' + (p.dob || '')]; if (ph && ph.url) p.photo = ph.url; }
+  }
 
   // Cotes : on reprend celles déjà relevées, puis on rafraîchit si c'est le moment.
   const books = { ...(prev && prev.bookNames) };
@@ -344,6 +397,7 @@ async function main() {
     matches,
     scorers,
     scorersFetched,
+    photos,
     bookNames: books,
     books: Object.entries(books).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
   };
