@@ -47,12 +47,23 @@ App.rugbyCore = data => {
   const finishedBy = (x, t) => x.kickoff + MATCH_SPAN <= t && x.status === 'ft' && x.fh != null && x.fa != null;
   const L = id => leagues.find(l => l.id === id);
 
+  // Le détail des points est parfois incomplet (une pénalité ou une transformation oubliée) : le nombre d'essais
+  // reste fiable si le reste du score peut s'écrire avec des transformations (2 pts, au plus une par essai) et des pénalités (3 pts).
+  function fits(score, tries) {
+    const r = score - 5 * tries;
+    if (r < 0) return false;
+    for (let c = 0; c <= tries && 2 * c <= r; c++) if ((r - 2 * c) % 3 === 0) return true;
+    return false;
+  }
+  const triesKnown = m => !!m.tries && (!m.partial || (fits(m.fh, m.tries.h) && fits(m.fa, m.tries.a)));
+
   // Bonus offensif / défensif d'une équipe dans un match terminé (null si on ne connaît pas les essais).
   function bonus(m, side, lg = L(m.league)) {
     const b = (lg && lg.bonus) || { tries: 4, def: 7 };
     const pf = side === 'home' ? m.fh : m.fa, pa = side === 'home' ? m.fa : m.fh;
-    const tf = m.tries && !m.partial ? (side === 'home' ? m.tries.h : m.tries.a) : null;
-    const ta = m.tries && !m.partial ? (side === 'home' ? m.tries.a : m.tries.h) : null;
+    const ok = triesKnown(m);
+    const tf = ok ? (side === 'home' ? m.tries.h : m.tries.a) : null;
+    const ta = ok ? (side === 'home' ? m.tries.a : m.tries.h) : null;
     let bo = null;
     if (tf != null) bo = b.tryDiff ? (pf > pa && tf - ta >= b.tryDiff ? 1 : 0) : (tf >= b.tries ? 1 : 0);
     const bd = pf < pa && pa - pf <= b.def ? 1 : 0;
@@ -79,8 +90,32 @@ App.rugbyCore = data => {
         r.bd += b.bd; r.pts += b.bd;
       }
     }
-    return Object.values(rows).sort((x, y) =>
-      y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf || x.team.name.localeCompare(y.team.name));
+    const list = Object.values(rows);
+    const overall = (x, y) => (y.gf - y.ga) - (x.gf - x.ga) || y.tf - x.tf || y.gf - x.gf || x.team.name.localeCompare(y.team.name);
+    if (!(lg && lg.bonus && lg.bonus.tryDiff)) return list.sort((x, y) => y.pts - x.pts || overall(x, y));
+    // Top 14 / Pro D2 : à égalité de points, on départage d'abord par les matchs entre les équipes à égalité
+    // (points de classement, puis différence de points), puis par la différence générale.
+    const groups = new Map();
+    for (const r of list) (groups.get(r.pts) || groups.set(r.pts, []).get(r.pts)).push(r);
+    const mini = {};
+    for (const g of groups.values()) {
+      if (g.length < 2) continue;
+      const ids = new Set(g.map(r => r.team.id));
+      for (const r of g) mini[r.team.id] = { pts: 0, diff: 0 };
+      for (const m of matches) {
+        if (m.league !== leagueId || !finishedBy(m, now) || !ids.has(m.home) || !ids.has(m.away)) continue;
+        for (const side of ['home', 'away']) {
+          const x = mini[m[side]];
+          const pf = side === 'home' ? m.fh : m.fa, pa = side === 'home' ? m.fa : m.fh;
+          const b = bonus(m, side, lg);
+          x.pts += (pf > pa ? 4 : pf === pa ? 2 : 0) + (b.bo || 0) + b.bd;
+          x.diff += pf - pa;
+        }
+      }
+    }
+    const h2hCmp = (x, y) => (mini[x.team.id] && mini[y.team.id]
+      ? mini[y.team.id].pts - mini[x.team.id].pts || mini[y.team.id].diff - mini[x.team.id].diff : 0);
+    return list.sort((x, y) => y.pts - x.pts || h2hCmp(x, y) || overall(x, y));
   }
 
   function form(teamId, n = 5, before = Date.now()) {

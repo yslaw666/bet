@@ -32,10 +32,10 @@ const PROD2_FULL_EVERY_MS = 12 * 3600e3; // Pro D2 : toutes les journées deux f
 // bonus : écart d'essais pour le bonus offensif (Top 14 / Pro D2 : 3 de plus que l'adversaire ; ailleurs : 4 essais)
 // et écart de points maximal pour le bonus défensif.
 const LEAGUES = [
-  { id: 'top14', espn: 270559, logos: 4430, name: 'Top 14', country: 'France', odds: /top ?14/i, bonus: { tryDiff: 3, def: 5 } },
+  { id: 'top14', espn: 270559, logos: 4430, rounds: 26, name: 'Top 14', country: 'France', odds: /top ?14/i, bonus: { tryDiff: 3, def: 5 } },
   { id: 'prod2', tsdb: 5172, name: 'Pro D2', country: 'France', odds: /pro ?d2/i, bonus: { tryDiff: 3, def: 5 }, rounds: 30 },
-  { id: 'prem', espn: 267979, logos: 4414, name: 'Premiership', country: 'Angleterre', odds: /premiership/i, bonus: { tries: 4, def: 7 } },
-  { id: 'urc', espn: 270557, logos: 4446, name: 'URC', country: 'Irlande, Écosse, Galles, Italie, Afrique du Sud', odds: /united rugby|urc/i, bonus: { tries: 4, def: 7 } },
+  { id: 'prem', espn: 267979, logos: 4414, rounds: 18, name: 'Premiership', country: 'Angleterre', odds: /premiership/i, bonus: { tries: 4, def: 7 } },
+  { id: 'urc', espn: 270557, logos: 4446, rounds: 18, name: 'URC', country: 'Irlande, Écosse, Galles, Italie, Afrique du Sud', odds: /united rugby|urc/i, bonus: { tries: 4, def: 7 } },
   { id: 'ecc', espn: 271937, logos: 4550, name: 'Champions Cup', country: 'Europe', odds: /champions cup/i, bonus: { tries: 4, def: 7 }, cup: true },
   { id: 'chal', espn: 272073, name: 'Challenge Cup', country: 'Europe', odds: /challenge cup/i, bonus: { tries: 4, def: 7 }, cup: true },
   { id: '6n', espn: 180659, name: 'Six Nations', country: 'Europe', odds: /six nations/i, bonus: { tries: 4, def: 7 }, intl: true },
@@ -113,44 +113,79 @@ function espnTeam(c, L, teams) {
   return id;
 }
 
-async function fetchEspnLeague(L, now, teams) {
+async function fetchEspnLeague(L, now, teams, prev) {
   const byId = new Map();
+  const stale = [];
+  const take = e => {
+    const c = e.competitions && e.competitions[0];
+    if (!c) return;
+    const H = c.competitors.find(x => x.homeAway === 'home') || c.competitors[0];
+    const A = c.competitors.find(x => x.homeAway === 'away') || c.competitors[1];
+    if (!H || !A || !H.team || !A.team) return;
+    const status = espnStatus(e.status);
+    // ESPN garde parfois des matchs joués en « à venir », sans score et avec d'autres identifiants d'équipes :
+    // on les met de côté, TheSportsDB donnera leur résultat (voir mergeResults).
+    if (status === 'upcoming' && Date.parse(e.date) < now - 12 * 3600e3) {
+      stale.push({ espn: e.id, kickoff: Date.parse(e.date), h: H.team.displayName, a: A.team.displayName });
+      return;
+    }
+    const home = espnTeam(H, L, teams), away = espnTeam(A, L, teams);
+    const m = { id: 'rg' + e.id, src: 'espn', espn: e.id, league: L.id, home, away, kickoff: Date.parse(e.date), status };
+    if (status === 'live') m.minute = parseInt(e.status.displayClock, 10) || null;
+    if (status !== 'upcoming' && status !== 'off') { m.fh = Number(H.score); m.fa = Number(A.score); }
+    const side = id => (id === H.team.id ? 'home' : id === A.team.id ? 'away' : null);
+    const ev = [];
+    for (const d of c.details || []) {
+      const k = KIND[(d.type && d.type.text || '').toLowerCase()];
+      const s = d.team && side(d.team.id);
+      if (!k || !s) continue;
+      const who = d.athletesInvolved && d.athletesInvolved[0];
+      ev.push({ k, side: s, min: parseInt(d.clock && d.clock.displayValue, 10) || 0, ...(who ? { p: who.displayName, pid: who.id } : {}) });
+    }
+    if (ev.length) {
+      m.ev = ev;
+      m.tries = { h: ev.filter(x => x.side === 'home' && (x.k === 'try' || x.k === 'ptry')).length, a: ev.filter(x => x.side === 'away' && (x.k === 'try' || x.k === 'ptry')).length };
+      // Détail incomplet (points du détail ≠ score) : on ne s'en sert pas pour les bonus.
+      const pts = s => ev.filter(x => x.side === s).reduce((t, x) => t + ({ try: 5, ptry: 7, con: 2, pen: 3, drop: 3 }[x.k] || 0), 0);
+      if (m.fh != null && (pts('home') !== m.fh || pts('away') !== m.fa)) m.partial = true;
+    }
+    byId.set(m.id, m);
+  };
+  let calendar = [];
   for (const ym of seasonMonths(L, now)) {
     const { body } = await getJson(`${ESPN}${L.espn}/scoreboard?dates=${ym}&limit=400`);
-    for (const e of (body && body.events) || []) {
-      const c = e.competitions && e.competitions[0];
-      if (!c) continue;
-      const H = c.competitors.find(x => x.homeAway === 'home') || c.competitors[0];
-      const A = c.competitors.find(x => x.homeAway === 'away') || c.competitors[1];
-      if (!H || !A || !H.team || !A.team) continue;
-      const status = espnStatus(e.status);
-      // ESPN garde de vieux matchs fantômes « à venir » (mauvaises équipes) : on les ignore.
-      if (status === 'upcoming' && Date.parse(e.date) < now - 12 * 3600e3) continue;
-      const home = espnTeam(H, L, teams), away = espnTeam(A, L, teams);
-      const m = { id: 'rg' + e.id, src: 'espn', espn: e.id, league: L.id, home, away, kickoff: Date.parse(e.date), status };
-      if (status === 'live') m.minute = parseInt(e.status.displayClock, 10) || null;
-      if (status !== 'upcoming' && status !== 'off') { m.fh = Number(H.score); m.fa = Number(A.score); }
-      const side = id => (id === H.team.id ? 'home' : id === A.team.id ? 'away' : null);
-      const ev = [];
-      for (const d of c.details || []) {
-        const k = KIND[(d.type && d.type.text || '').toLowerCase()];
-        const s = d.team && side(d.team.id);
-        if (!k || !s) continue;
-        const who = d.athletesInvolved && d.athletesInvolved[0];
-        ev.push({ k, side: s, min: parseInt(d.clock && d.clock.displayValue, 10) || 0, ...(who ? { p: who.displayName, pid: who.id } : {}) });
-      }
-      if (ev.length) {
-        m.ev = ev;
-        m.tries = { h: ev.filter(x => x.side === 'home' && (x.k === 'try' || x.k === 'ptry')).length, a: ev.filter(x => x.side === 'away' && (x.k === 'try' || x.k === 'ptry')).length };
-        // Détail incomplet (points du détail ≠ score) : on ne s'en sert pas pour les bonus.
-        const pts = s => ev.filter(x => x.side === s).reduce((t, x) => t + ({ try: 5, ptry: 7, con: 2, pen: 3, drop: 3 }[x.k] || 0), 0);
-        if (m.fh != null && (pts('home') !== m.fh || pts('away') !== m.fa)) m.partial = true;
-      }
-      byId.set(m.id, m);
-    }
+    if (!calendar.length) calendar = ((body && body.leagues && body.leagues[0] && body.leagues[0].calendar) || []).map(x => String(x).slice(0, 10));
+    for (const e of (body && body.events) || []) take(e);
     await sleep(300);
   }
-  return [...byId.values()];
+  // La recherche par mois d'ESPN oublie certains jours : on reprend jour par jour ceux du calendrier qui manquent.
+  // Un jour déjà complet (matchs terminés depuis 2 jours) est repris des données précédentes sans nouvel appel.
+  const seen = new Set([...byId.values()].map(m => new Date(m.kickoff).toISOString().slice(0, 10)));
+  const first = seasonMonths(L, now)[0];
+  const from = `${first.slice(0, 4)}-${first.slice(4, 6)}-01`, to = new Date(now + 45 * 864e5).toISOString().slice(0, 10);
+  const prevBy = new Map();
+  for (const m of (prev && prev.matches) || []) {
+    if (m.league !== L.id || m.src !== 'espn') continue;
+    const d = new Date(m.kickoff).toISOString().slice(0, 10);
+    (prevBy.get(d) || prevBy.set(d, []).get(d)).push(m);
+  }
+  let days = 0;
+  for (const d of calendar) {
+    if (seen.has(d) || d < from || d > to) continue;
+    const old = prevBy.get(d);
+    if (old && old.length && old.every(m => m.status === 'ft') && Date.parse(d) < now - 2 * 864e5) {
+      for (const m of old) { byId.set(m.id, m); for (const k of [m.home, m.away]) if (!teams[k] && prev.teams[k]) teams[k] = prev.teams[k]; }
+      continue;
+    }
+    const { body } = await getJson(`${ESPN}${L.espn}/scoreboard?dates=${d.replace(/-/g, '')}`);
+    for (const e of (body && body.events) || []) take(e);
+    days++;
+    await sleep(250);
+  }
+  if (days) log(`  ${L.name} : ${days} journées reprises jour par jour chez ESPN`);
+  const out = [...byId.values()];
+  out.stale = stale;
+  return out;
 }
 
 // Compositions annoncées (ESPN) : titulaires (1 à 15) et remplaçants.
@@ -215,6 +250,56 @@ async function fetchProD2(L, now, teams, prev) {
     await sleep(2100);
   }
   return { matches: [...byId.values()], full };
+}
+
+// ---------- Résultats manquants chez ESPN : TheSportsDB ----------
+// TheSportsDB donne chaque journée (scores et numéro de journée). On complète les matchs ESPN : numéro de journée,
+// score des matchs restés « à venir » chez ESPN, et matchs absents d'ESPN. Toutes les journées deux fois par jour
+// (une compétition à la fois), sinon seulement celles du moment.
+async function mergeResults(L, ms, teams, now, prev, state) {
+  const season = tsdbSeason(now);
+  const cache = (prev && prev.tsdbEv && prev.tsdbEv[L.id]) || [];
+  const full = !cache.length || ((!prev.tsdbFull || !prev.tsdbFull[L.id] || now - prev.tsdbFull[L.id] > PROD2_FULL_EVERY_MS) && !state.fullDone);
+  const rounds = full ? Array.from({ length: L.rounds }, (_, i) => i + 1)
+    : [...new Set(cache.filter(e => Math.abs(e.t - now) < 4 * 864e5).map(e => e.r).filter(Boolean))];
+  const byId = new Map(cache.map(e => [e.id, e]));
+  for (const r of rounds) {
+    const body = await tsdbGet(`eventsround.php?id=${L.logos}&r=${r}&s=${season}`);
+    for (const e of (body && body.events) || []) {
+      const done = e.intHomeScore != null && e.intHomeScore !== '' && e.intAwayScore != null && e.intAwayScore !== '';
+      byId.set(e.idEvent, { id: e.idEvent, r: Number(e.intRound) || r, t: Date.parse((e.strTimestamp || `${e.dateEvent}T00:00:00`) + 'Z'),
+        h: e.strHomeTeam, a: e.strAwayTeam, ...(done ? { fh: Number(e.intHomeScore), fa: Number(e.intAwayScore) } : {}) });
+    }
+    await sleep(2100);
+  }
+  if (full) { state.fullDone = true; state.full[L.id] = now; }
+  const evs = [...byId.values()];
+  state.ev[L.id] = evs;
+
+  // Équipes « officielles » de la compétition : celles des matchs ESPN valides.
+  const ids = [...new Set(ms.flatMap(m => [m.home, m.away]))].filter(id => teams[id]);
+  const find = name => {
+    let best = null;
+    for (const id of ids) { const sc = similarity(teams[id].name, name); if (sc >= 0.5 && (!best || sc > best.sc)) best = { id, sc }; }
+    return best && best.id;
+  };
+  let added = 0, scored = 0;
+  for (const e of evs) {
+    const home = find(e.h), away = find(e.a);
+    if (!home || !away) continue;
+    const m = ms.find(x => x.home === home && x.away === away && Math.abs(x.kickoff - e.t) < 3 * 864e5);
+    if (m) {
+      if (e.r) m.round = e.r;
+      if (e.fh != null && m.status === 'upcoming' && m.kickoff < now - 3 * 3600e3) { m.status = 'ft'; m.fh = e.fh; m.fa = e.fa; scored++; }
+      continue;
+    }
+    if (e.fh == null && e.t < now - 12 * 3600e3) continue; // pas encore de score : on attend
+    const st = (ms.stale || []).find(x => Math.abs(x.kickoff - e.t) < 3 * 864e5 && similarity(x.h, e.h) >= 0.5 && similarity(x.a, e.a) >= 0.5);
+    ms.push({ id: st ? 'rg' + st.espn : 'rt' + e.id, src: 'tsdb', league: L.id, round: e.r, home, away, kickoff: st ? st.kickoff : e.t,
+      status: e.fh != null ? 'ft' : 'upcoming', ...(e.fh != null ? { fh: e.fh, fa: e.fa } : {}) });
+    added++;
+  }
+  log(`  ${L.name} : ${evs.length} matchs TheSportsDB, ${added} ajoutés, ${scored} scores complétés${full ? ' (toutes les journées)' : ''}`);
 }
 
 // ---------- Photos : TheSportsDB, sinon photo ESPN ----------
@@ -391,11 +476,18 @@ async function main() {
   const teams = {}, matches = [];
   const ok = new Set();
   let prod2Full = prev && prev.prod2Full || 0;
+  const tsdbState = { ev: {}, full: { ...((prev && prev.tsdbFull) || {}) }, fullDone: false };
 
   for (const L of LEAGUES) {
     try {
       let ms;
-      if (L.espn) ms = await fetchEspnLeague(L, now, teams);
+      if (L.espn) {
+        ms = await fetchEspnLeague(L, now, teams, prev);
+        if (L.rounds) {
+          try { await mergeResults(L, ms, teams, now, prev, tsdbState); }
+          catch (e) { errors.push(`${L.name} (TheSportsDB) : ${e.message}`); if (prev && prev.tsdbEv && prev.tsdbEv[L.id]) tsdbState.ev[L.id] = prev.tsdbEv[L.id]; }
+        }
+      }
       else { const r = await fetchProD2(L, now, teams, prev); ms = r.matches; if (r.full) prod2Full = now; }
       matches.push(...ms);
       ok.add(L.id);
@@ -473,7 +565,7 @@ async function main() {
   const data = {
     demo: false, sport: 'rugby', updated: now,
     oddsUpdated: lastOdds || null, oddsFetched, oddsRemaining: remaining, oddsKeys, oddsKeysAt: prev && oddsKeys === prev.oddsKeys ? prev.oddsKeysAt : oddsKeys ? now : null,
-    prod2Full, logoFix, errors,
+    prod2Full, logoFix, tsdbEv: tsdbState.ev, tsdbFull: tsdbState.full, errors,
     leagues: LEAGUES.map(({ id, name, country, cup, intl, bonus }) => ({ id, name, country, bonus, ...(cup ? { cup } : {}), ...(intl ? { intl } : {}) })),
     teams, matches, scorers, photos,
     bookNames: books,
