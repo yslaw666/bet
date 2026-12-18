@@ -88,7 +88,7 @@ Les réglages et les paris sont enregistrés dans le navigateur (localStorage).
 3. **Estimation finale** : 25 % modèle + 75 % marché. Les bookmakers se trompent rarement de
    beaucoup ; ce mélange évite de voir des « value bets » partout quand le modèle se trompe.
 
-**Valeur** = probabilité × cote − 1. Un pari est signalé au-dessus du seuil choisi (5 % par défaut).
+**Valeur** = probabilité × cote − 1. Un pari est signalé au-dessus du seuil choisi (7 % par défaut).
 
 **Mise conseillée** : critère de Kelly × fraction choisie, plafonné à un pourcentage de la bankroll.
 

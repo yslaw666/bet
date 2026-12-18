@@ -3,7 +3,7 @@ App.store = (() => {
   const KEY = 'yslawbet:v1';
   const DEFAULT_SETTINGS = {
     bankroll: 100,   // capital consacré aux paris, en €
-    threshold: 5,    // valeur minimale (%) pour signaler un value bet
+    threshold: 7,    // valeur minimale (%) pour signaler un value bet
     kelly: 0.25,     // fraction de Kelly appliquée
     maxStake: 5,     // mise maximale en % de la bankroll
     books: null,     // bookmakers cochés (null = bookmakers français par défaut)
@@ -14,12 +14,14 @@ App.store = (() => {
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(KEY));
+      // Version 2 : le seuil par défaut passe de 5 % à 7 % (on garde un seuil choisi à la main).
+      if (s && !s.v && s.settings && s.settings.threshold === 5) s.settings.threshold = 7;
       if (s) return { settings: { ...DEFAULT_SETTINGS, ...s.settings }, bets: s.bets || [], favs: s.favs || [], combo: s.combo || [] };
     } catch (e) { /* stockage indisponible ou illisible */ }
     return { settings: { ...DEFAULT_SETTINGS }, bets: [], favs: [], combo: [] };
   }
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ v: 2, ...state })); } catch (e) { /* ignore */ }
   }
 
   return {

@@ -602,7 +602,7 @@ App.views = (() => {
         <label>Bankroll (€)<input name="bankroll" inputmode="decimal" value="${esc(U.fmt(s.bankroll))}">
           <small>Le capital que tu consacres aux paris. Les mises conseillées en dépendent.</small></label>
         <label>Seuil de value bet (%)<input name="threshold" inputmode="decimal" value="${esc(U.fmt(s.threshold, 1))}">
-          <small>Valeur minimale pour qu'un pari soit signalé. 5 % est un bon point de départ.</small></label>
+          <small>Valeur minimale pour qu'un pari soit signalé. 7 % par défaut : en dessous, l'écart peut n'être que du bruit.</small></label>
         <label>Prudence des mises<select name="kelly">
           ${[[0.1, 'Très prudent (10 % de Kelly)'], [0.25, 'Prudent (25 % de Kelly)'], [0.5, 'Agressif (50 % de Kelly)']]
             .map(([v, t]) => `<option value="${v}"${v === s.kelly ? ' selected' : ''}>${t}</option>`).join('')}</select>
