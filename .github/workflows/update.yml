@@ -38,7 +38,7 @@ jobs:
           FOOTBALL_DATA_KEY: ${{ secrets.FOOTBALL_DATA_KEY }}
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           ODDS_REGIONS: ${{ vars.ODDS_REGIONS || 'eu' }}
-          ODDS_EVERY_HOURS: ${{ vars.ODDS_EVERY_HOURS || '8' }}
+          ODDS_EVERY_HOURS: ${{ vars.ODDS_EVERY_HOURS || '12' }}
         # Adresse des données déjà publiées, pour garder les cotes entre deux passages.
         run: |
           export PREVIOUS_DATA_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data/football.json"
