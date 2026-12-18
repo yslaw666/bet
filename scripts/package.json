@@ -1,0 +1,8 @@
+{
+  "name": "yslaw-bet-scripts",
+  "private": true,
+  "description": "Dépendances du script de mise à jour (analyses IA).",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0"
+  }
+}

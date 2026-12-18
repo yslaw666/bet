@@ -14,6 +14,7 @@
 //   PREVIOUS_DATA_URL   adresse du football.json déjà publié, pour garder les cotes entre deux passages
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { addAi } from './ai.mjs';
 
 const FD_KEY = process.env.FOOTBALL_DATA_KEY;
 const ODDS_KEY = process.env.ODDS_API_KEY;
@@ -406,6 +407,10 @@ async function main() {
     bookNames: books,
     books: Object.entries(books).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
   };
+
+  // Analyses IA des prochains matchs (voir scripts/ai.mjs).
+  try { data.ai = await addAi(data, prev && prev.ai, now, log, errors); }
+  catch (e) { errors.push(`Analyse IA : ${e.message}`); data.ai = (prev && prev.ai) || {}; }
 
   await mkdir(OUT_DIR, { recursive: true });
   if (DOWNLOAD_CRESTS) await downloadCrests(data);

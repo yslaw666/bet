@@ -33,8 +33,14 @@ jobs:
         with:
           node-version: 22
 
+      # Dépendance des analyses IA (SDK Anthropic), installée à part puis retirée avant la publication.
+      - name: Installer les dépendances du script
+        run: npm ci --prefix scripts --no-audit --no-fund
+
       - name: Récupérer les matchs et les cotes
         env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TZ: Europe/Paris
           FOOTBALL_DATA_KEY: ${{ secrets.FOOTBALL_DATA_KEY }}
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           ODDS_REGIONS: ${{ vars.ODDS_REGIONS || 'eu' }}
@@ -43,6 +49,7 @@ jobs:
         run: |
           export PREVIOUS_DATA_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data/football.json"
           node scripts/fetch-data.mjs
+          rm -rf scripts/node_modules
 
       - uses: actions/configure-pages@v5
 

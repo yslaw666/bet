@@ -323,10 +323,44 @@ App.views = (() => {
     ];
   }
 
+  // Analyse IA : texte écrit à l'avance par Claude (site GitHub, voir scripts/ai.mjs),
+  // ou demandé à la volée dans l'artifact (bouton « Demander à l'IA », géré dans app.js).
+  function aiHtml(text) {
+    const lines = String(text).split('\n').map(l => l.trim()).filter(Boolean);
+    let html = '', list = [];
+    const flush = () => { if (list.length) { html += `<ul>${list.join('')}</ul>`; list = []; } };
+    for (const l of lines) {
+      const bullet = l.match(/^[•\-*]\s*(.*)$/);
+      if (bullet) { list.push(`<li>${esc(bullet[1])}</li>`); continue; }
+      flush();
+      const lab = l.match(/^(Verdict|Pari)\s*:\s*(.*)$/i);
+      html += lab ? `<p class="${lab[1].toLowerCase() === 'pari' ? 'ai-bet' : ''}"><b>${esc(lab[1])}</b> ${esc(lab[2])}</p>` : `<p>${esc(l)}</p>`;
+    }
+    flush();
+    return html;
+  }
+
+  function aiCard(m, now) {
+    const live = App.aiAnswers && App.aiAnswers.get(m.id);
+    const saved = P().ai && P().ai(m.id);
+    const can = P().status(m, now).s !== 'ft';
+    if (!live && !saved && !(can && App.aiSample !== undefined)) return '';
+    const text = live ? live.text : saved ? saved.text : '';
+    const when = live ? (live.done ? "Demandée à l'instant" : 'Claude écrit…')
+      : saved ? `Écrite ${App.ago(saved.at)}${P().status(m, now).s !== 'upcoming' ? ', avant le match' : ''}` : '';
+    const btn = can ? `<button class="btn ghost" type="button" data-ai-ask="${esc(m.id)}"${App.aiSample ? '' : ' hidden'}${live && !live.done ? ' disabled' : ''}>${text ? 'Nouvelle analyse' : "Demander à l'IA"}</button>` : '';
+    return `<section class="card pad ai" aria-live="polite">
+      <div class="sim-head"><h3>Analyse IA</h3><span class="mute small">${esc(when)}</span></div>
+      <div class="ai-text">${text ? aiHtml(text) : `<p class="mute">Claude lit les chiffres du match (classement, forme, simulation, cotes) et donne son avis.</p>`}</div>
+      ${live && live.error ? `<p class="note">${esc(live.error)}</p>` : ''}
+      <div class="ai-foot">${btn}<span class="mute small">Avis écrit par Claude à partir des chiffres du site. Il ne connaît ni les blessés ni les compositions.</span></div>
+    </section>`;
+  }
+
   function analyseTab(m, H, A, now) {
     const an = S().analyse(m), p = an.pred;
     const started = P().status(m, now).s !== 'upcoming';
-    let html = simCard(m, H, A, an);
+    let html = aiCard(m, now) + simCard(m, H, A, an);
     if (!m.odds) html += `<p class="note">Pas encore de cotes pour ce match : les probabilités viennent du modèle seul.
       Dès qu'un bookmaker cote un pari au-dessus de sa « cote juste », c'est un value bet.</p>`;
     else if (started) html += `<p class="note">Le match a commencé : les cotes ci-dessous sont celles d'avant-match.</p>`;
@@ -647,6 +681,7 @@ App.views = (() => {
   return {
     matchs, match, value, classements, paris, reglages,
     // Petits composants partagés avec les autres pages (bilan.js, combo.js).
-    h: { link, badge, lgIcon, chips, leagueChips, empty, vclass, doubtTag, favBtn, matchRow, profit },
+    aiCardFor: m => aiCard(m, Date.now()),
+    h: { aiHtml, link, badge, lgIcon, chips, leagueChips, empty, vclass, doubtTag, favBtn, matchRow, profit },
   };
 })();

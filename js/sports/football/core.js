@@ -152,6 +152,8 @@ App.footballCore = data => {
 
   return {
     roundLabel, scorersFor,
+    // Analyse IA écrite à l'avance pour ce match (scripts/ai.mjs), s'il y en a une.
+    ai: id => (data.ai && data.ai[id]) || null,
     demo: !!data.demo,
     updated: data.updated || null,
     oddsUpdated: data.oddsUpdated || null,

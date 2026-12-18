@@ -355,3 +355,13 @@ footer p { max-width: 900px; margin: 0 auto; }
 
 .favs + .feature { margin-top: 0; }
 .side .badge.big { width: clamp(64px, 10vw, 84px); height: clamp(64px, 10vw, 84px); }
+
+/* Analyse IA */
+.ai { border: 1px solid color-mix(in srgb, var(--coral) 35%, transparent); }
+.ai .sim-head h3::before { content: '✦ '; color: var(--coral); }
+.ai-text p { margin: 0 0 8px; line-height: 1.5; }
+.ai-text ul { margin: 0 0 10px; padding-left: 20px; line-height: 1.5; }
+.ai-text li { margin-bottom: 4px; }
+.ai-text b { font-weight: 800; }
+.ai-text .ai-bet { padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--flood) 16%, transparent); }
+.ai-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 6px; }

@@ -74,6 +74,49 @@
     App.toast(`Ajouté à Mes paris : ${row.label} à ${U.fmt(row.best.o)}`);
   });
 
+  // Analyse IA à la volée : seulement dans l'artifact Claude, qui sait demander à Claude.
+  // App.aiSample : undefined = pas possible ici, null = en attente, sinon la fonction qui interroge Claude.
+  App.aiAnswers = new Map();
+  if (window.claude && typeof window.claude.use === 'function') {
+    App.aiSample = null;
+    window.claude.use('sample').then(s => {
+      App.aiSample = s || undefined;
+      if (s) document.querySelectorAll('[data-ai-ask]').forEach(b => { b.hidden = false; });
+      else App.render();
+    }, () => { App.aiSample = undefined; App.render(); });
+  }
+
+  view.addEventListener('click', async e => {
+    const b = e.target.closest('[data-ai-ask]');
+    if (!b || !App.aiSample) return;
+    e.preventDefault();
+    const m = App.sport().provider.match(b.dataset.aiAsk);
+    if (!m) return;
+    const ans = { text: '', done: false };
+    App.aiAnswers.set(m.id, ans);
+    const paint = () => {
+      const card = view.querySelector('.card.ai');
+      if (!card || !location.hash.includes(m.id)) return;
+      card.outerHTML = App.views.aiCardFor(m);
+    };
+    paint();
+    try {
+      const res = await App.aiSample(App.ai.prompt(m), {
+        cache: false,
+        onText: ({ text }) => { ans.text = text; paint(); },
+      });
+      ans.text = res.text;
+    } catch (err) {
+      ans.error = err && err.code === 'rate_limited' ? "Trop de demandes pour le moment : réessaie dans quelques minutes."
+        : err && err.code === 'not_granted' ? "L'accès à Claude n'a pas été autorisé pour cette page."
+        : "L'analyse n'a pas pu être écrite. Réessaie plus tard.";
+      if (err && err.code === 'not_granted') App.aiSample = undefined;
+    }
+    ans.done = true;
+    if (!ans.text && !ans.error) ans.error = "Claude n'a rien répondu. Réessaie.";
+    paint();
+  });
+
   // Étoile : ajoute ou retire une équipe favorite.
   view.addEventListener('click', e => {
     const b = e.target.closest('[data-fav]');
