@@ -7,22 +7,21 @@ App.ai = (() => {
   const P = () => S().provider;
   const pc = p => Math.round(p * 100) + ' %';
 
+  // Version du format : quand elle change, le site GitHub réécrit les analyses (scripts/ai.mjs).
+  const VERSION = 2;
   const INSTRUCTIONS = `Tu es l'analyste foot du site yslaw Bet, qui aide un parieur français.
-Écris en français une courte analyse du match ci-dessous, à partir des seuls chiffres fournis.
+Écris en français l'analyse d'avant-match du match ci-dessous, à partir des seuls chiffres fournis.
 
 Règles :
-- N'invente rien : pas de blessés, de compositions, d'actualité ni de statistiques absentes des données. Si une information manque, n'en parle pas.
+- N'invente rien : pas de blessés, de suspensions, de compositions, d'arbitre, de cartons, de corners ni d'actualité, car ces informations ne sont pas dans les données. Si une information manque, n'en parle pas.
+- Cite des chiffres précis tirés des données (séries, buts marqués et encaissés, classement, pourcentages de la simulation, buts des joueurs).
 - Les probabilités viennent d'un mélange de notre modèle statistique et de l'avis des bookmakers ; la simulation joue le match 100 000 fois.
-- Un pari n'est conseillé que si sa valeur est d'au moins 7 % chez un bookmaker du parieur. Sinon, dis clairement qu'il n'y a pas de pari intéressant, et propose au plus une piste à surveiller.
+- Un pari n'est conseillé que si sa valeur est d'au moins 7 % chez un bookmaker du parieur. Sinon, dis clairement qu'il n'y a pas de pari intéressant et propose au plus une piste à surveiller.
 - Un pari « à vérifier » (gros écart entre modèle et bookmakers) demande de la prudence : dis-le.
-- Ton direct et concret, pas de promesse de gain. 120 à 170 mots au total.
+- Ton journalistique, direct et concret, sans promesse de gain.
 
-Format exact, en texte brut (pas de markdown, pas de titres) :
-Verdict : une phrase.
-• point clé
-• point clé
-• point clé
-Pari : le pari conseillé avec sa cote et le bookmaker, ou « aucun pari intéressant » avec la raison.`;
+Format : 5 ou 6 parties, 300 à 420 mots au total. Chaque partie commence par une ligne « ## » suivie d'un titre court qui résume l'idée (exemple : « ## Lyon favori à domicile »), puis un paragraphe de 2 à 4 phrases. Pas d'autre markdown (ni gras, ni listes).
+Parties, dans cet ordre : le favori et pourquoi ; les scores les plus probables ; les joueurs à suivre (buteurs) ; la forme récente des deux équipes ; le classement ou les confrontations directes ; la dernière s'appelle exactement « ## Notre idée de pari ».`;
 
   // Classement d'une équipe dans un championnat : « 3e sur 18, 31 pts en 15 matchs, diff. +12 ».
   function rank(teamId, leagueId) {
@@ -35,9 +34,14 @@ Pari : le pari conseillé avec sa cote et le bookmaker, ou « aucun pari intére
   }
 
   function formLine(teamId, before) {
-    const f = P().form(teamId, 5, before);
+    const f = P().form(teamId, 10, before);
     if (!f.length) return 'pas de match joué';
-    return f.map(x => `${x.res} ${x.gf}-${x.ga} ${x.home ? 'contre' : 'à'} ${x.opp ? x.opp.name : '?'}`).join(' ; ');
+    const c = k => f.filter(x => x.res === k).length;
+    const gf = f.reduce((t, x) => t + x.gf, 0), ga = f.reduce((t, x) => t + x.ga, 0);
+    const sum = `sur ses ${f.length} derniers matchs : ${c('V')} victoires, ${c('N')} nuls, ${c('D')} défaites, ${gf} buts marqués et ${ga} encaissés, `
+      + `a marqué dans ${f.filter(x => x.gf > 0).length}, sans encaisser dans ${f.filter(x => x.ga === 0).length}, plus de 2,5 buts dans ${f.filter(x => x.gf + x.ga > 2).length}`;
+    const last = f.slice(0, 5).map(x => `${x.res} ${x.gf}-${x.ga} ${x.home ? 'contre' : 'à'} ${x.opp ? x.opp.name : '?'}`).join(' ; ');
+    return `${sum}. Les 5 derniers (du plus récent) : ${last}`;
   }
 
   // Les chiffres du match, en texte. `m` est un match du fournisseur de données.
@@ -61,8 +65,8 @@ Pari : le pari conseillé avec sa cote et le bookmaker, ou « aucun pari intére
       out.push(`Classement ${T.name} : ${ranks.join(' · ') || 'inconnu'}`);
       out.push(`Forme ${T.name} (du plus récent au plus ancien) : ${formLine(T.id, m.kickoff)}`);
     }
-    const h2h = P().h2h(m.home, m.away, m.kickoff).slice(0, 3);
-    if (h2h.length) out.push(`Derniers face-à-face : ${h2h.map(x => `${P().team(x.home).name} ${x.fh}-${x.fa} ${P().team(x.away).name}`).join(' ; ')}`);
+    const h2h = P().h2h(m.home, m.away, m.kickoff).slice(0, 6);
+    if (h2h.length) out.push(`Derniers face-à-face (cette saison et la précédente dans nos données) : ${h2h.map(x => `${U.shortDate(x.kickoff)} ${P().team(x.home).name} ${x.fh}-${x.fa} ${P().team(x.away).name}`).join(' ; ')}`);
 
     const p = an.pred;
     out.push(`Probabilités estimées : victoire ${H.name} ${pc(p['1'])}, nul ${pc(p.X)}, victoire ${A.name} ${pc(p['2'])} ; plus de 2,5 buts ${pc(p.O25)} ; les deux marquent ${pc(p.BTTS_Y)}`);
@@ -90,5 +94,5 @@ Pari : le pari conseillé avec sa cote et le bookmaker, ou « aucun pari intére
   // Le texte complet envoyé à Claude depuis le navigateur (consignes + chiffres).
   const prompt = m => `${INSTRUCTIONS}\n\nDonnées du match :\n${facts(m)}`;
 
-  return { INSTRUCTIONS, facts, prompt };
+  return { VERSION, INSTRUCTIONS, facts, prompt };
 })();

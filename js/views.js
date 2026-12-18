@@ -214,11 +214,12 @@ App.views = (() => {
     </section>`;
 
     html += chips([
-      { id: 'analyse', label: 'Analyse' }, { id: 'cotes', label: 'Cotes' },
+      { id: 'analyse', label: 'Analyse' }, { id: 'ia', label: '✦ IA' }, { id: 'cotes', label: 'Cotes' },
       { id: 'forme', label: 'Forme' }, { id: 'classement', label: 'Classement' },
     ], tab, id => link('/match/' + m.id, { t: id }));
 
-    if (tab === 'cotes') html += oddsTab(m);
+    if (tab === 'ia') html += iaTab(m, H, A, now);
+    else if (tab === 'cotes') html += oddsTab(m);
     else if (tab === 'forme') html += formTab(m, H, A);
     else if (tab === 'classement') html += standingsTable(m.league, [m.home, m.away]);
     else html += analyseTab(m, H, A, now);
@@ -329,14 +330,76 @@ App.views = (() => {
     const lines = String(text).split('\n').map(l => l.trim()).filter(Boolean);
     let html = '', list = [];
     const flush = () => { if (list.length) { html += `<ul>${list.join('')}</ul>`; list = []; } };
-    for (const l of lines) {
+    for (const raw of lines) {
+      const l = raw.replace(/\*\*/g, '');
+      const head = l.match(/^#{1,4}\s*(.*)$/);
+      if (head) { flush(); html += `<h4${/idée de pari/i.test(head[1]) ? ' class="ai-bet-h"' : ''}>${esc(head[1])}</h4>`; continue; }
       const bullet = l.match(/^[•\-*]\s*(.*)$/);
       if (bullet) { list.push(`<li>${esc(bullet[1])}</li>`); continue; }
       flush();
       const lab = l.match(/^(Verdict|Pari)\s*:\s*(.*)$/i);
-      html += lab ? `<p class="${lab[1].toLowerCase() === 'pari' ? 'ai-bet' : ''}"><b>${esc(lab[1])}</b> ${esc(lab[2])}</p>` : `<p>${esc(l)}</p>`;
+      html += lab ? `<p><b>${esc(lab[1])}</b> ${esc(lab[2])}</p>` : `<p>${esc(l)}</p>`;
     }
     flush();
+    return html;
+  }
+
+  // Onglet IA : pronostic chiffré, grille des scores, puis l'analyse rédigée par Claude.
+  function iaTab(m, H, A, now) {
+    const an = S().analyse(m);
+    const r = App.sim.forMatch(m, an.pred);
+    const st = P().status(m, now).s;
+    const sc = st === 'ft' ? P().score(m, now) : null;
+    const res = sc ? (sc.h > sc.a ? '1' : sc.h < sc.a ? '2' : 'X') : null;
+    const fav = [['1', r.p1, H.name], ['X', r.pX, 'Match nul'], ['2', r.p2, A.name]].sort((a, b) => b[1] - a[1])[0];
+    const [tH, tA] = r.top[0].s.split('-').map(Number);
+    const all = r.scorers ? [...r.scorers.home.map(p => ({ ...p, T: H })), ...r.scorers.away.map(p => ({ ...p, T: A }))].sort((a, b) => b.any - a.any) : [];
+    const yes = b => (b ? 'Oui' : 'Non');
+    const mark = ok => (sc ? `<i class="ok ${ok ? 'y' : 'n'}" aria-label="${ok ? 'juste' : 'raté'}">${ok ? '✓' : '✗'}</i>` : '');
+    const rows = [
+      ['Vainqueur', fav[0] === 'X' ? 'Match nul' : fav[2], `${U.pct(fav[1], 0)}`, res && res === fav[0]],
+      ['Score le plus probable', r.top[0].s, U.pct(r.top[0].p, 1), sc && sc.h === tH && sc.a === tA],
+      ['Les deux équipes marquent', yes(r.btts >= 0.5), U.pct(r.btts, 0), sc && (sc.h > 0 && sc.a > 0) === (r.btts >= 0.5)],
+      ['Plus de 2,5 buts', yes(r.o25 >= 0.5), U.pct(r.o25, 0), sc && (sc.h + sc.a > 2) === (r.o25 >= 0.5)],
+      ['Buts attendus', `${U.fmt(r.lh + r.la, 1)}`, `${U.fmt(r.lh, 1)} – ${U.fmt(r.la, 1)}`, null],
+    ];
+    if (all.length) rows.push(['Buteur le plus probable', `${all[0].name}`, U.pct(all[0].any, 0), null]);
+    const verdict = sc ? (res === fav[0]
+      ? `<p class="aicheck y">✓ Pronostic juste ! ${res === 'X' ? 'Match nul' : `Vainqueur : ${esc(res === '1' ? H.name : A.name)}`} (${sc.h}-${sc.a})</p>`
+      : `<p class="aicheck n">✗ Pronostic raté : ${res === 'X' ? 'match nul' : `victoire de ${esc(res === '1' ? H.name : A.name)}`} ${sc.h}-${sc.a}</p>`) : '';
+
+    let html = `<section class="card pad aipro">
+      <div class="sim-head"><h3>Pronostic de l'IA</h3><span class="mute small">${st === 'upcoming' ? 'Calculé avec les dernières cotes' : 'Calculé avant le match'}</span></div>
+      <table class="aipro-t"><tbody>${rows.map(([k, v, p, ok]) => `<tr><td>${esc(k)}</td><td class="r"><b>${esc(v)}</b> <span class="mute small nw">${esc(p)}</span>${ok == null ? '' : mark(ok)}</td></tr>`).join('')}</tbody></table>
+      <div class="ai1x2">
+        <small>Probabilité de victoire sur le temps réglementaire</small>
+        <div class="row">${badge(H)}<b class="${fav[0] === '1' ? 'top' : ''}">${U.pct(r.p1, 0)}</b><i></i><b class="${fav[0] === 'X' ? 'top' : ''}">${U.pct(r.pX, 0)}</b><i></i><b class="${fav[0] === '2' ? 'top' : ''}">${U.pct(r.p2, 0)}</b>${badge(A)}</div>
+        ${verdict}
+      </div>
+    </section>`;
+
+    // Grille : buts de l'équipe à domicile en lignes (5 en haut), buts de l'équipe à l'extérieur en colonnes.
+    const max = Math.max(...r.grid.flat());
+    const cell = (h, a) => {
+      const p = r.grid[h][a];
+      const real = sc && sc.h === h && sc.a === a;
+      const txt = p < 0.001 ? '<0,1' : U.fmt(p * 100, 1);
+      const k = 0.12 + 0.88 * Math.sqrt(p / max);
+      return `<td class="${real ? 'real ' : ''}${k > 0.6 ? 'hi' : ''}" style="--a:${Math.round(k * 100)}%" title="${esc(H.short)} ${h} – ${a} ${esc(A.short)} : ${U.pct(p, 1)}">${txt}</td>`;
+    };
+    html += `<section class="card pad aigrid">
+      <h3>Probabilité de chaque score</h3>
+      <p class="mute small">En % des 100 000 matchs simulés${sc ? ' · encadré : le score final' : ''}.</p>
+      <div class="scroll"><table class="sgrid" aria-label="Probabilité de chaque score">
+        <tbody>${[5, 4, 3, 2, 1, 0].map(h => `<tr><th scope="row">${h}</th>${[0, 1, 2, 3, 4, 5].map(a => cell(h, a)).join('')}</tr>`).join('')}</tbody>
+        <tfoot><tr><th></th>${[0, 1, 2, 3, 4, 5].map(a => `<th>${a}</th>`).join('')}</tr></tfoot>
+      </table></div>
+      <div class="sgrid-leg"><span>↑ Buts ${esc(H.name)}</span><span>→ Buts ${esc(A.name)}</span></div>
+    </section>`;
+
+    html += aiCard(m, now) || `<section class="card pad ai"><div class="sim-head"><h3>Analyse IA</h3></div>
+      <p class="mute">${st === 'upcoming' ? "L'analyse rédigée par Claude arrive environ 36 heures avant le coup d'envoi." : "Pas d'analyse rédigée pour ce match."}</p></section>`;
+    html += `<p class="note">À titre d'information : ce n'est pas une certitude, et aucun pari n'est sûr.</p>`;
     return html;
   }
 
@@ -360,7 +423,7 @@ App.views = (() => {
   function analyseTab(m, H, A, now) {
     const an = S().analyse(m), p = an.pred;
     const started = P().status(m, now).s !== 'upcoming';
-    let html = aiCard(m, now) + simCard(m, H, A, an);
+    let html = simCard(m, H, A, an);
     if (!m.odds) html += `<p class="note">Pas encore de cotes pour ce match : les probabilités viennent du modèle seul.
       Dès qu'un bookmaker cote un pari au-dessus de sa « cote juste », c'est un value bet.</p>`;
     else if (started) html += `<p class="note">Le match a commencé : les cotes ci-dessous sont celles d'avant-match.</p>`;

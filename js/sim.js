@@ -103,7 +103,9 @@ App.sim = (() => {
     return {
       n, ms: Math.round(performance.now() - t0), lh, la,
       p1: w / n, pX: d / n, p2: l / n,
-      top, goals: goals.map(c => c / n), avgGoals: sumGoals / n,
+      top, goals: goals.map(c => c / n),
+      // grid[h][a] : part des simulations finies sur le score h-a (0 à 5 buts de chaque côté).
+      grid: [0, 1, 2, 3, 4, 5].map(h => [0, 1, 2, 3, 4, 5].map(a => (scores.get(h + '-' + a) || 0) / n)), avgGoals: sumGoals / n,
       btts: btts / n, o15: o15 / n, o25: o25 / n, o35: o35 / n,
       csH: csH / n, csA: csA / n,
       firstH: firstH / n, firstA: firstA / n, firstNone: 1 - (firstH + firstA) / n,

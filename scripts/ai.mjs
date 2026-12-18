@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises';
 const MODEL = process.env.AI_MODEL || 'claude-opus-5-5';
 const HOURS_AHEAD = Number(process.env.AI_HOURS_AHEAD || 36);
 const PER_RUN = Number(process.env.AI_PER_RUN ?? 6); // analyses écrites au plus par passage (toutes les 5 min)
+const AI_VERSION = 2; // même valeur que App.ai.VERSION (js/ai.js)
 const SITE_FILES = ['js/util.js', 'js/model.js', 'js/sim.js', 'js/store.js', 'js/sports/football/core.js',
   'js/sports/football/live.js', 'js/sports/football/index.js', 'js/ai.js'];
 
@@ -37,7 +38,7 @@ export async function addAi(data, prevAi, now, log, errors) {
 
   const todo = data.matches
     .filter(m => m.status === 'upcoming' && m.kickoff > now && m.kickoff - now < HOURS_AHEAD * 3600e3)
-    .filter(m => !ai[m.id] || (!ai[m.id].odds && m.odds))
+    .filter(m => !ai[m.id] || ai[m.id].v !== AI_VERSION || (!ai[m.id].odds && m.odds))
     .sort((a, b) => a.kickoff - b.kickoff)
     .slice(0, PER_RUN);
   if (!todo.length) return ai;
@@ -64,7 +65,7 @@ export async function addAi(data, prevAi, now, log, errors) {
       if (res.stop_reason === 'refusal') { log(`IA : ${name} refusé`); continue; }
       const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('').trim();
       if (!text) continue;
-      ai[m.id] = { text, at: now, odds: !!m.odds };
+      ai[m.id] = { text, at: now, odds: !!m.odds, v: AI_VERSION };
       log(`IA : analyse de ${name} (${res.usage.input_tokens} + ${res.usage.output_tokens} jetons)`);
     } catch (e) {
       if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
