@@ -6,6 +6,9 @@ import { loadSite } from './ai.mjs';
 
 const AHEAD = 7 * 864e5;
 const MIN_GAMES = 3; // matchs joués par chaque équipe avant de juger le modèle
+// Version du modèle : quand elle change, les matchs passés « recalculés » (bf) le sont de nouveau.
+// Les pronostics vraiment enregistrés avant le match ne sont jamais touchés.
+const MODEL_V = { football: 1, rugby: 2 };
 const r3 = x => (x == null ? null : Math.round(x * 1000) / 1000);
 const probs = (o, ks) => (o ? Object.fromEntries(ks.filter(k => o[k] != null).map(k => [k, r3(o[k])])) : null);
 
@@ -13,7 +16,8 @@ export async function addPreds(data, prev, now, log, sport = 'football') {
   const old = (prev && prev.preds) || {};
   const ids = new Set(data.matches.map(m => m.id));
   const preds = {};
-  for (const [id, v] of Object.entries(old)) if (ids.has(id)) preds[id] = v;
+  const ver = MODEL_V[sport] || 1;
+  for (const [id, v] of Object.entries(old)) if (ids.has(id) && !(v.bf && (v.v || 1) < ver)) preds[id] = v;
 
   const App = await loadSite(data, sport);
   const S = App.sport(), P = S.provider;
@@ -25,7 +29,7 @@ export async function addPreds(data, prev, now, log, sport = 'football') {
     const an = S.analyse(m);
     return {
       at: now, p: probs(an.pred, KS), mod: probs(an.model, ['1', 'X', '2']), mkt: probs(an.market, ['1', 'X', '2']),
-      ...(m.lines ? { lines: m.lines } : {}), ...(bf ? { bf: 1 } : {}),
+      ...(m.lines ? { lines: m.lines } : {}), ...(bf ? { bf: 1 } : {}), ...(ver > 1 ? { v: ver } : {}),
     };
   }
 

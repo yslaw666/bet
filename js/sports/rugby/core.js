@@ -145,14 +145,21 @@ App.rugbyCore = data => {
 
   // Historique pour le modèle : matchs terminés avant le coup d'envoi, dans les compétitions de clubs
   // (ou internationales pour un match international).
+  // Les clubs partent des forces de la saison dernière (data.prevSeason).
   const fitCache = new Map();
+  let prior;
   function fitFor(m) {
     const lg = L(m.league);
     const intl = !!(lg && lg.intl);
     const key = (intl ? 'i' : 'c') + '@' + m.kickoff;
     if (!fitCache.has(key)) {
       const hist = matches.filter(x => !!(L(x.league) || {}).intl === intl && finishedBy(x, m.kickoff));
-      fitCache.set(key, App.rugbyModel.fit(hist, leagues));
+      const opts = { ...(App.rugbyModelOpts || {}) };
+      if (!intl && !('prior' in opts)) {
+        if (prior === undefined) prior = App.rugbyModel.priorFrom(data.prevSeason && data.prevSeason.list, leagues);
+        opts.prior = prior;
+      }
+      fitCache.set(key, App.rugbyModel.fit(hist, leagues, opts));
     }
     return fitCache.get(key);
   }

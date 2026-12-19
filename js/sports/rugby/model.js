@@ -5,7 +5,34 @@ App.rugbyModel = (() => {
   const TRY_SHARE = 0.62;   // part des points marqués sur essais (transformations comprises), en moyenne
   const CONV = 0.72;        // réussite moyenne des transformations
 
-  function fit(hist, leagues) {
+  const CUP_W = 0.5;        // un match de coupe d'Europe compte moitié (rotations, équipes B)
+  const CAP = 35;           // écart plafonné à 35 points : un 77-17 ne pèse pas plus qu'un 52-17
+  const PRIOR_K = 6;        // la saison dernière vaut 6 matchs au départ
+  const PRIOR_SHRINK = 0.7; // et on la rapproche un peu de la moyenne (effectifs qui changent)
+
+  // Score retenu pour le calcul des forces : écart plafonné.
+  function capped(m, cap) {
+    const d = m.fh - m.fa;
+    if (!cap || Math.abs(d) <= cap) return [m.fh, m.fa];
+    return d > 0 ? [m.fa + cap, m.fa] : [m.fh, m.fh + cap];
+  }
+
+  // Forces de départ tirées de la saison dernière.
+  function priorFrom(prevList, leagues) {
+    if (!prevList || !prevList.length) return null;
+    const f = fit(prevList, leagues, { prior: null });
+    const sh = x => 1 + PRIOR_SHRINK * (x - 1);
+    const att = {}, def = {};
+    for (const t in f.att) { att[t] = sh(f.att[t]); def[t] = sh(f.def[t]); }
+    return { att, def };
+  }
+
+  function fit(hist, leagues, opts = {}) {
+    const legacy = !!opts.legacy;
+    const cupOf = {};
+    for (const l of leagues) cupOf[l.id] = !!l.cup;
+    const cupW = legacy ? 1 : opts.cupW ?? CUP_W, cap = legacy ? 0 : opts.cap ?? CAP;
+    const prior = legacy ? null : opts.prior || null, K = opts.K ?? PRIOR_K;
     const lg = {};
     const L = id => lg[id] || (lg[id] = { h: 0, a: 0, n: 0 });
     for (const m of hist) { const x = L(m.league); x.h += m.fh; x.a += m.fa; x.n++; }
@@ -25,13 +52,19 @@ App.rugbyModel = (() => {
     const avg = (gh + ga) / 2;
     for (let it = 0; it < 25; it++) {
       const sA = {}, eA = {}, sD = {}, eD = {};
-      for (const t of teams) { sA[t] = PRIOR * avg; eA[t] = PRIOR * avg; sD[t] = PRIOR * avg; eD[t] = PRIOR * avg; }
+      for (const t of teams) {
+        const pa = prior && prior.att[t], pd = prior && prior.def[t];
+        if (pa) { sA[t] = K * avg * pa; eA[t] = K * avg; sD[t] = K * avg * pd; eD[t] = K * avg; }
+        else { sA[t] = PRIOR * avg; eA[t] = PRIOR * avg; sD[t] = PRIOR * avg; eD[t] = PRIOR * avg; }
+      }
       for (const m of hist) {
         const b = base[m.league] || { h: gh, a: ga };
-        sA[m.home] += m.fh; eA[m.home] += b.h * def[m.away];
-        sA[m.away] += m.fa; eA[m.away] += b.a * def[m.home];
-        sD[m.home] += m.fa; eD[m.home] += b.a * att[m.away];
-        sD[m.away] += m.fh; eD[m.away] += b.h * att[m.home];
+        const w = cupOf[m.league] ? cupW : 1;
+        const [fh, fa] = capped(m, cap);
+        sA[m.home] += w * fh; eA[m.home] += w * b.h * def[m.away];
+        sA[m.away] += w * fa; eA[m.away] += w * b.a * def[m.home];
+        sD[m.home] += w * fa; eD[m.home] += w * b.a * att[m.away];
+        sD[m.away] += w * fh; eD[m.away] += w * b.h * att[m.home];
       }
       for (const t of teams) { att[t] = sA[t] / eA[t]; def[t] = sD[t] / eD[t]; }
     }
@@ -143,5 +176,5 @@ App.rugbyModel = (() => {
     return { any, two };
   }
 
-  return { fit, expected, styleOf, simulate, marginOver, totalOver, marginBetween, playerTry, TRY_SHARE, CONV };
+  return { fit, priorFrom, expected, styleOf, simulate, marginOver, totalOver, marginBetween, playerTry, TRY_SHARE, CONV };
 })();

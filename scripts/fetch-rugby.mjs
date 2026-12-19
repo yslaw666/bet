@@ -478,6 +478,37 @@ async function fetchOdds(key) {
   return { events: body || [], remaining: Number(headers.get('x-requests-remaining')) };
 }
 
+// ---------- Saison dernière ----------
+// Résultats de la saison passée (clubs, ESPN), pour que le modèle ne parte pas de zéro en début de saison.
+// Ils ne changent plus : on les relève une seule fois par saison.
+async function fetchPrevSeason(now, prev) {
+  const d = new Date(now);
+  const y = (d.getUTCMonth() >= 6 ? d.getUTCFullYear() : d.getUTCFullYear() - 1) - 1;
+  if (prev && prev.prevSeason && prev.prevSeason.y === y && prev.prevSeason.list.length > 200) return prev.prevSeason;
+  const list = [];
+  for (const L of LEAGUES.filter(l => l.espn && !l.intl)) {
+    for (let mo = 7; mo <= 17; mo++) {
+      const t = new Date(Date.UTC(y, mo, 1));
+      const ym = `${t.getUTCFullYear()}${String(t.getUTCMonth() + 1).padStart(2, '0')}`;
+      const { body } = await getJson(`${ESPN}${L.espn}/scoreboard?dates=${ym}&limit=400`);
+      for (const e of (body && body.events) || []) {
+        const c = e.competitions && e.competitions[0];
+        if (!c || espnStatus(e.status) !== 'ft') continue;
+        const H = c.competitors.find(x => x.homeAway === 'home'), A = c.competitors.find(x => x.homeAway === 'away');
+        if (!H || !A || !H.team || !A.team) continue;
+        const fh = Number(H.score), fa = Number(A.score);
+        if (!Number.isFinite(fh) || !Number.isFinite(fa)) continue;
+        list.push({ league: L.id, home: 'rg' + H.team.id, away: 'rg' + A.team.id, fh, fa, kickoff: Date.parse(e.date) });
+      }
+      await sleep(250);
+    }
+  }
+  const seen = new Set();
+  const out = list.filter(m => { const k = `${m.home}-${m.away}-${m.kickoff}`; if (seen.has(k)) return false; seen.add(k); return true; });
+  log(`Saison dernière : ${out.length} résultats relevés`);
+  return { y, list: out };
+}
+
 // ---------- Programme principal ----------
 async function main() {
   const prev = await loadPrevious();
@@ -581,6 +612,9 @@ async function main() {
     bookNames: books,
     books: Object.entries(books).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
   };
+
+  try { data.prevSeason = await fetchPrevSeason(now, prev); }
+  catch (e) { errors.push(`Saison dernière : ${e.message}`); data.prevSeason = (prev && prev.prevSeason) || null; }
 
   try { data.preds = await addPreds(data, prev, now, log, 'rugby'); }
   catch (e) { errors.push(`Bilan : ${e.message}`); data.preds = (prev && prev.preds) || {}; }
