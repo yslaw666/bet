@@ -299,6 +299,13 @@ async function main() {
   for (const L of LEAGUES) {
     try {
       const ms = await fetchLeague(L, teams);
+      // football-data.org remet parfois « à venir » un match commencé ou fini : on garde alors ce qu'on savait.
+      for (const m of ms) {
+        const old = prevMatches.get(m.id);
+        if (m.status === 'upcoming' && m.kickoff < now && old && old.status !== 'upcoming' && old.status !== 'off') {
+          m.status = old.status; m.fh = old.fh; m.fa = old.fa; if (old.minute) m.minute = old.minute;
+        }
+      }
       matches.push(...ms);
       leaguesOk.add(L.id);
       log(`${L.name} : ${ms.length} matchs`);

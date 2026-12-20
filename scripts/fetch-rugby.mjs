@@ -154,6 +154,17 @@ async function fetchEspnLeague(L, now, teams, prev) {
       const pts = s => ev.filter(x => x.side === s).reduce((t, x) => t + ({ try: 5, ptry: 7, con: 2, pen: 3, drop: 3 }[x.k] || 0), 0);
       if (m.fh != null && (pts('home') !== m.fh || pts('away') !== m.fa)) m.partial = true;
     }
+    // ESPN renvoie parfois 0-0 sur un match fini alors que des points ont été marqués :
+    // on garde le score du passage précédent, sinon celui du détail des actions.
+    if (m.fh === 0 && m.fa === 0 && ev.some(x => x.k === 'try' || x.k === 'pen' || x.k === 'ptry' || x.k === 'drop')) {
+      const old = prev && prev.matches && prev.matches.find(x => x.id === m.id);
+      if (old && old.fh != null && old.fh + old.fa > 0) { m.fh = old.fh; m.fa = old.fa; }
+      else {
+        const pts = s => ev.filter(x => x.side === s).reduce((t, x) => t + ({ try: 5, ptry: 7, con: 2, pen: 3, drop: 3 }[x.k] || 0), 0);
+        m.fh = pts('home'); m.fa = pts('away');
+      }
+      if (m.status === 'ft') m.partial = true;
+    }
     byId.set(m.id, m);
   };
   let calendar = [];
