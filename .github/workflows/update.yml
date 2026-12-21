@@ -64,6 +64,20 @@ jobs:
           export PREVIOUS_RUGBY_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data/rugby.json"
           timeout 540 node scripts/fetch-rugby.mjs || (curl -fsS "$PREVIOUS_RUGBY_URL" -o data/rugby.json && node -e "const fs=require('fs');fs.writeFileSync('data/rugby.js','window.App=window.App||{};App.rugbyData='+fs.readFileSync('data/rugby.json','utf8')+';\\n')")
 
+      # Tennis (ESPN) : même principe, en cas d'échec on republie les données d'avant.
+      - name: Récupérer les matchs de tennis
+        continue-on-error: true
+        run: |
+          export PREVIOUS_TENNIS_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data/tennis.json"
+          timeout 480 node scripts/fetch-tennis.mjs || (curl -fsS "$PREVIOUS_TENNIS_URL" -o data/tennis.json && node -e "const fs=require('fs');fs.writeFileSync('data/tennis.js','window.App=window.App||{};App.tennisData='+fs.readFileSync('data/tennis.json','utf8')+';\\n')")
+
+      # Basket (NBA par ESPN, Betclic Élite et Euroligue par TheSportsDB).
+      - name: Récupérer les matchs de basket
+        continue-on-error: true
+        run: |
+          export PREVIOUS_BASKET_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data/basket.json"
+          timeout 480 node scripts/fetch-basket.mjs || (curl -fsS "$PREVIOUS_BASKET_URL" -o data/basket.json && node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync('data/basket.json','utf8'));delete d.prevSeason;delete d.full;fs.writeFileSync('data/basket.js','window.App=window.App||{};App.basketData='+JSON.stringify(d)+';\\n')")
+
       - name: Retirer les dépendances avant publication
         run: rm -rf scripts/node_modules
 

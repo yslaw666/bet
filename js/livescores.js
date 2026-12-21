@@ -79,6 +79,27 @@ App.liveScores = (() => {
         const days = [...new Set(ms.map(m => ymd(m.kickoff)))];
         for (const d of days) {
           let evs;
+          if (S.id === 'basket') {
+            if (lg !== 'nba') continue;
+            const r = await fetch(`${BASE}basketball/nba/scoreboard?dates=${d}`, { cache: 'no-store' });
+            if (!r.ok) throw new Error(r.status);
+            const b = await r.json();
+            for (const m of ms) {
+              const e = (b.events || []).find(x => 'n' + x.id === m.id);
+              const c = e && e.competitions && e.competitions[0];
+              if (!c) continue;
+              const H = c.competitors.find(x => x.homeAway === 'home'), A = c.competitors.find(x => x.homeAway === 'away');
+              const t = (e.status && e.status.type) || {};
+              if (t.state === 'pre') continue;
+              const before = `${m.status}|${m.fh}|${m.fa}|${m.period}|${m.clock}`;
+              m.status = t.state === 'post' ? 'ft' : 'live';
+              m.fh = Number(H.score); m.fa = Number(A.score);
+              m.period = e.status.period; m.clock = e.status.displayClock;
+              m.liveSrc = 'espn';
+              if (before !== `${m.status}|${m.fh}|${m.fa}|${m.period}|${m.clock}`) changed = true;
+            }
+            continue;
+          }
           if (S.id === 'rugby') {
             if (!RUGBY[lg]) continue;
             evs = await events(`${BASE}rugby/${RUGBY[lg]}/scoreboard?dates=${d}`);

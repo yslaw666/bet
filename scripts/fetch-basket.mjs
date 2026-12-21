@@ -1,0 +1,297 @@
+#!/usr/bin/env node
+// Basket : NBA (ESPN, gratuit, sans clé), Betclic Élite et Euroligue (TheSportsDB, clé de test « 123 »).
+// Récupère les matchs et les blessés NBA, calcule les notes des équipes et les pronostics, puis écrit
+// data/basket.json et data/basket.js, lus par le site.
+//
+// Lancé par GitHub Actions (.github/workflows/update.yml). En local :  node scripts/fetch-basket.mjs
+// Variables : PREVIOUS_BASKET_URL (basket.json déjà publié : matchs déjà relevés, saison dernière, pronostics).
+
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { ESPN, parseDay, ymd } from './basket-espn.mjs';
+import * as BM from './basket-model.mjs';
+
+const PREVIOUS_URL = process.env.PREVIOUS_BASKET_URL;
+const OUT_DIR = new URL('../data/', import.meta.url);
+const DAY = 864e5;
+const T0 = Date.now(), BUDGET_MS = 5 * 60e3;
+const overBudget = () => Date.now() - T0 > BUDGET_MS;
+const FULL_EVERY_MS = 12 * 3600e3;   // TheSportsDB : toutes les journées deux fois par jour
+const AHEAD = 7 * DAY;
+const SHOW_PAST = 7 * DAY, SHOW_NEXT = 12 * DAY;
+
+const LEAGUES = [
+  { id: 'nba', name: 'NBA', country: 'États-Unis', espn: true, emblem: 'https://a.espncdn.com/i/teamlogos/leagues/500/nba.png' },
+  { id: 'lnb', name: 'Betclic Élite', country: 'France', tsdb: 4423, rounds: 30 },
+  { id: 'euro', name: 'Euroligue', country: 'Europe', tsdb: 4546, rounds: 38 },
+];
+
+const log = (...a) => console.log(...a);
+const errors = [], alerts = [];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function getJson(url) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(30e3) });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`${res.status} ${text.slice(0, 120)}`);
+  return JSON.parse(text);
+}
+async function loadPrevious() {
+  try {
+    if (PREVIOUS_URL) { const r = await fetch(PREVIOUS_URL + '?v=' + Date.now()); if (r.ok) return await r.json(); }
+  } catch { /* première publication */ }
+  try { return JSON.parse(await readFile(new URL('basket.json', OUT_DIR), 'utf8')); } catch { return null; }
+}
+
+// Saison : d'août à juin. Début de la saison en cours (1er août).
+const seasonStart = now => { const d = new Date(now); const y = d.getUTCMonth() >= 7 ? d.getUTCFullYear() : d.getUTCFullYear() - 1; return Date.UTC(y, 7, 1); };
+const seasonLabel = now => { const y = new Date(seasonStart(now)).getUTCFullYear(); return `${y}-${y + 1}`; };
+
+// ---------- NBA (ESPN, jour par jour) ----------
+async function nbaDays(days, teams) {
+  let out = [], fails = 0;
+  for (let i = 0; i < days.length; i += 8) {
+    const res = await Promise.all(days.slice(i, i + 8).map(async d => {
+      for (let k = 0; k < 3; k++) {
+        try { return await getJson(`${ESPN}/scoreboard?dates=${d}`); } catch { await sleep(1000 * (k + 1)); }
+      }
+      fails++;
+      return null;
+    }));
+    for (const b of res) out = out.concat(parseDay(b, teams));
+  }
+  if (fails) errors.push(`NBA : ${fails} jours non reçus`);
+  return out;
+}
+const nbaKeep = m => m.stype === 2 || m.stype === 3 || m.stype === 5; // saison régulière, playoffs, play-in
+function nbaFix(m) { return { ...m, id: 'n' + m.id, league: 'nba', home: 'n' + m.home, away: 'n' + m.away }; }
+
+async function fetchNba(now, prev, teams) {
+  const start = seasonStart(now);
+  const old = ((prev && prev.matches) || []).filter(m => m.league === 'nba' && m.kickoff >= start);
+  for (const m of old) for (const k of [m.home, m.away]) if (prev.teams[k] && !teams[k]) teams[k] = prev.teams[k];
+  // Jours déjà terminés et relevés : gardés. On relit les 3 derniers jours, les jours avec un match pas terminé, et les 12 prochains.
+  const doneDays = new Set();
+  const byDay = {};
+  for (const m of old) (byDay[ymd(m.kickoff)] || (byDay[ymd(m.kickoff)] = [])).push(m);
+  for (const [d, ms] of Object.entries(byDay)) if (ms.every(m => m.status === 'ft' || m.status === 'off')) doneDays.add(d);
+  const days = [];
+  for (let t = start + 60 * DAY; t < now + SHOW_NEXT; t += DAY) {
+    const d = ymd(t);
+    if (t < now - 3 * DAY && (doneDays.has(d) || (old.length && !byDay[d]))) continue;
+    days.push(d);
+  }
+  const raw = {};
+  const fresh = (await nbaDays(days, raw)).filter(nbaKeep).map(nbaFix);
+  for (const id in raw) teams['n' + id] = { ...raw[id], id: 'n' + id, league: 'nba' };
+  const byId = new Map(old.map(m => [m.id, m]));
+  for (const m of fresh) {
+    const b = byId.get(m.id);
+    if (b && b.status === 'ft' && m.status === 'upcoming') { alerts.push({ at: now, msg: `NBA : ${m.id} revenu « à venir » chez ESPN, résultat gardé` }); continue; }
+    byId.set(m.id, m);
+  }
+  log(`NBA : ${days.length} jours relus, ${byId.size} matchs cette saison`);
+  return [...byId.values()];
+}
+
+async function nbaPrevSeason(now, prev) {
+  const start = seasonStart(now) - 365 * DAY;
+  if (prev && prev.prevSeason && prev.prevSeason.nba && prev.prevSeason.nba.from === start) return prev.prevSeason.nba;
+  const days = [];
+  for (let t = start + 60 * DAY; t < seasonStart(now) - 30 * DAY; t += DAY) days.push(ymd(t));
+  const list = (await nbaDays(days, {})).filter(m => nbaKeep(m) && m.status === 'ft')
+    .map(m => ({ home: 'n' + m.home, away: 'n' + m.away, fh: m.fh, fa: m.fa, kickoff: m.kickoff }));
+  log(`NBA saison dernière : ${list.length} matchs`);
+  return { from: start, list };
+}
+
+const INJ = { Out: 'Absent', 'Day-To-Day': 'Incertain', Questionable: 'Incertain', Doubtful: 'Peu probable', Probable: 'Probable', Suspension: 'Suspendu', 'Out For Season': 'Absent pour la saison' };
+async function nbaInjuries() {
+  const b = await getJson(`${ESPN}/injuries`);
+  const out = {};
+  for (const t of b.injuries || []) {
+    out['n' + t.id] = (t.injuries || []).map(x => ({
+      n: x.athlete && x.athlete.displayName, s: INJ[x.status] || x.status, d: x.date ? Date.parse(x.date) : null,
+      c: x.shortComment ? x.shortComment.slice(0, 220) : undefined,
+    })).filter(x => x.n);
+  }
+  return out;
+}
+
+// ---------- Betclic Élite et Euroligue (TheSportsDB, journée par journée) ----------
+const TSDB = 'https://www.thesportsdb.com/api/v1/json/123/';
+async function tsdbGet(path) {
+  for (let i = 0; ; i++) {
+    try { return await getJson(TSDB + path); } catch (e) {
+      if (!/^429/.test(e.message) || i >= 2) throw e;
+      log('  pause 65 s (quota TheSportsDB)');
+      await sleep(65000);
+    }
+  }
+}
+const shortName = n => n.replace(/\b(Basket(ball|bol)?|Baloncesto|BC|BK|KK|Pallacanestro|Sarthe|Basket-Ball|Dordogne|Club|Metropolitans 92)\b/g, '').replace(/\s+/g, ' ').trim();
+function tsdbMatch(L, e, teams) {
+  const tid = (id, name, badge) => {
+    const k = 'b' + id;
+    if (!teams[k]) teams[k] = { id: k, name, nick: shortName(name) || name, short: (shortName(name) || name).slice(0, 3).toUpperCase(), crest: badge ? badge + '/small' : null, league: L.id };
+    return k;
+  };
+  const home = tid(e.idHomeTeam, e.strHomeTeam, e.strHomeTeamBadge), away = tid(e.idAwayTeam, e.strAwayTeam, e.strAwayTeamBadge);
+  const kickoff = Date.parse((e.strTimestamp || `${e.dateEvent}T${e.strTime || '00:00:00'}`) + 'Z');
+  const has = e.intHomeScore != null && e.intHomeScore !== '';
+  const done = has && /FT|AOT|AET|Finished|Match Finished/i.test(e.strStatus || 'FT');
+  const off = /postpon|cancel/i.test(e.strStatus || '') || e.strPostponed === 'yes';
+  const m = { id: 'b' + e.idEvent, league: L.id, round: Number(e.intRound) || null, home, away, kickoff, status: off ? 'off' : done ? 'ft' : has ? 'live' : 'upcoming' };
+  if (m.status === 'ft' || m.status === 'live') { m.fh = Number(e.intHomeScore); m.fa = Number(e.intAwayScore); }
+  return m;
+}
+async function fetchTsdb(L, now, prev, teams, state) {
+  const season = seasonLabel(now);
+  const old = ((prev && prev.matches) || []).filter(m => m.league === L.id && m.kickoff >= seasonStart(now));
+  for (const m of old) for (const k of [m.home, m.away]) if (prev.teams[k] && !teams[k]) teams[k] = prev.teams[k];
+  const last = prev && prev.full && prev.full[L.id];
+  const full = !old.length || !last || now - last > FULL_EVERY_MS;
+  let rounds;
+  if (full) rounds = Array.from({ length: L.rounds }, (_, i) => i + 1);
+  else rounds = [...new Set(old.filter(m => Math.abs(m.kickoff - now) < 5 * DAY || (m.status !== 'ft' && m.kickoff < now)).map(m => m.round).filter(Boolean))];
+  const byId = new Map(old.map(m => [m.id, m]));
+  let done = 0;
+  for (const r of rounds) {
+    if (overBudget()) break;
+    const b = await tsdbGet(`eventsround.php?id=${L.tsdb}&r=${r}&s=${season}`);
+    for (const e of (b && b.events) || []) {
+      const m = tsdbMatch(L, e, teams);
+      const o = byId.get(m.id);
+      if (o && o.status === 'ft' && m.status !== 'ft') { alerts.push({ at: now, msg: `${L.name} : un match terminé est revenu « à venir » chez TheSportsDB, résultat gardé` }); continue; }
+      byId.set(m.id, m);
+    }
+    done++;
+    await sleep(2100);
+  }
+  if (full && done === rounds.length) state.full[L.id] = now;
+  log(`${L.name} : ${done} journées relues${full ? ' (toutes)' : ''}, ${byId.size} matchs`);
+  return [...byId.values()];
+}
+async function tsdbPrevSeason(L, now, prev) {
+  const y = new Date(seasonStart(now)).getUTCFullYear() - 1;
+  const key = `${y}-${y + 1}`;
+  const c = prev && prev.prevSeason && prev.prevSeason[L.id];
+  if (c && c.season === key && c.list.length) return c;
+  const list = [];
+  for (let r = 1; r <= L.rounds; r++) {
+    if (overBudget()) return c || null; // on finira au prochain passage
+    const b = await tsdbGet(`eventsround.php?id=${L.tsdb}&r=${r}&s=${key}`);
+    for (const e of (b && b.events) || []) {
+      if (e.intHomeScore == null || e.intHomeScore === '') continue;
+      list.push({ home: 'b' + e.idHomeTeam, away: 'b' + e.idAwayTeam, fh: Number(e.intHomeScore), fa: Number(e.intAwayScore), kickoff: Date.parse((e.strTimestamp || e.dateEvent) + (e.strTimestamp ? 'Z' : 'T20:00:00Z')) });
+    }
+    await sleep(2100);
+  }
+  log(`${L.name} saison dernière : ${list.length} matchs`);
+  return { season: key, list };
+}
+
+// ---------- Pronostics ----------
+const r1 = x => Math.round(x * 10) / 10, r3 = x => Math.round(x * 1000) / 1000;
+function restInfo(list, m) {
+  const before = id => list.filter(x => (x.home === id || x.away === id) && x.kickoff < m.kickoff - 3 * 3600e3 && x.status !== 'off')
+    .reduce((t, x) => Math.max(t, x.kickoff), 0);
+  const f = id => { const t = before(id); return t ? Math.round((m.kickoff - t) / DAY * 10) / 10 : null; };
+  return [f(m.home), f(m.away)];
+}
+
+async function main() {
+  const now = Date.now();
+  const prev = await loadPrevious();
+  const teams = {};
+  let matches = [];
+  const state = { full: { ...((prev && prev.full) || {}) } };
+  const prevSeason = { ...((prev && prev.prevSeason) || {}) };
+
+  try { matches = matches.concat(await fetchNba(now, prev, teams)); }
+  catch (e) { errors.push(`NBA : ${e.message}`); matches = matches.concat(((prev && prev.matches) || []).filter(m => m.league === 'nba')); }
+  try { prevSeason.nba = await nbaPrevSeason(now, prev); } catch (e) { errors.push(`NBA saison dernière : ${e.message}`); }
+  let injuries = (prev && prev.injuries) || {};
+  try { injuries = await nbaInjuries(); } catch (e) { errors.push(`Blessés NBA : ${e.message}`); }
+
+  for (const L of LEAGUES.filter(x => x.tsdb)) {
+    try { matches = matches.concat(await fetchTsdb(L, now, prev, teams, state)); }
+    catch (e) {
+      errors.push(`${L.name} : ${e.message}`);
+      const old = ((prev && prev.matches) || []).filter(m => m.league === L.id);
+      for (const m of old) for (const k of [m.home, m.away]) if (prev.teams[k]) teams[k] = prev.teams[k];
+      matches = matches.concat(old);
+    }
+    try { const p = await tsdbPrevSeason(L, now, prev); if (p) prevSeason[L.id] = p; } catch (e) { errors.push(`${L.name} saison dernière : ${e.message}`); }
+  }
+  for (const m of matches) for (const k of [m.home, m.away]) if (teams[k] && !teams[k].league) teams[k].league = m.league;
+  matches.sort((a, b) => a.kickoff - b.kickoff);
+
+  // Pronostics : à venir avec les notes actuelles ; déjà joués (cette saison) avec les seuls matchs d'avant.
+  const oldPreds = (prev && prev.preds) || {};
+  const preds = {};
+  const fitCache = new Map();
+  const priors = {};
+  for (const L of LEAGUES) priors[L.id] = BM.priorFrom(prevSeason[L.id] && prevSeason[L.id].list);
+  const fitAt = (lg, t) => {
+    const day = Math.floor(t / DAY);
+    const k = lg + day;
+    if (!fitCache.has(k)) {
+      const hist = matches.filter(x => x.league === lg && x.status === 'ft' && x.fh != null && x.kickoff < day * DAY);
+      fitCache.set(k, BM.fit(hist, day * DAY, priors[lg]));
+    }
+    return fitCache.get(k);
+  };
+  const played = (id, t) => matches.filter(x => (x.home === id || x.away === id) && x.status === 'ft' && x.kickoff < t).length;
+  let fresh = 0, back = 0;
+  for (const m of matches) {
+    if (m.status === 'off') continue;
+    const upcoming = m.status === 'upcoming' && m.kickoff > now;
+    if (upcoming && m.kickoff - now > SHOW_NEXT) continue;
+    // Il faut un peu d'historique : 3 matchs joués chacun cette saison, ou la saison dernière.
+    const known = id => played(id, m.kickoff) >= 3 || (priors[m.league] && priors[m.league][id]);
+    if (!known(m.home) || !known(m.away)) continue;
+    const f = fitAt(m.league, m.kickoff);
+    const p = BM.predict(f, m);
+    m.pr = { p: r3(p.p1), h: r1(p.ph), a: r1(p.pa), sd: BM.CFG.SD, rest: restInfo(matches, m) };
+    const snap = { at: now, p: { 1: r3(p.p1), 2: r3(1 - p.p1) }, mu: [r1(p.ph), r1(p.pa)] };
+    if (upcoming) { if (m.kickoff - now <= AHEAD) { preds[m.id] = snap; fresh++; } }
+    else if (oldPreds[m.id] && !oldPreds[m.id].bf) preds[m.id] = oldPreds[m.id];
+    else if (m.status === 'ft') { preds[m.id] = { ...snap, at: m.kickoff, bf: 1 }; back++; }
+  }
+  log(`Bilan : ${fresh} pronostics à venir, ${back} matchs passés recalculés`);
+
+  // Notes actuelles de chaque équipe (attaque / défense en points au-dessus de la moyenne), avantage du terrain,
+  // et écart type du total de points mesuré sur les pronostics déjà joués.
+  const model = { sd: BM.CFG.SD, lg: {} };
+  for (const L of LEAGUES) {
+    const f = fitAt(L.id, now);
+    if (!f.n) continue;
+    for (const id in f.T) if (teams[id]) { teams[id].o = r1(f.T[id].o); teams[id].d = r1(f.T[id].d); }
+    const res = matches.filter(m => m.league === L.id && m.status === 'ft' && preds[m.id] && preds[m.id].mu).map(m => m.fh + m.fa - preds[m.id].mu[0] - preds[m.id].mu[1]);
+    const sdt = res.length >= 30 ? Math.sqrt(res.reduce((t, x) => t + x * x, 0) / res.length) : 18;
+    model.lg[L.id] = { mu: r1(f.mu), hfa: r1(f.hfa), sdt: r1(sdt), n: f.n };
+  }
+  // Face-à-face de la saison dernière : [date, domicile, extérieur, score domicile, score extérieur].
+  const h2h = {};
+  for (const lg in prevSeason) for (const m of (prevSeason[lg] && prevSeason[lg].list) || []) {
+    const k = m.home < m.away ? m.home + '|' + m.away : m.away + '|' + m.home;
+    (h2h[k] || (h2h[k] = [])).push([m.kickoff, m.home, m.away, m.fh, m.fa]);
+  }
+
+  // Matchs envoyés au site : la saison en cours (pour le classement et la forme).
+  const data = {
+    demo: false, sport: 'basket', updated: now, alerts: alerts.concat(((prev && prev.alerts) || []).filter(a => now - a.at < DAY)), errors,
+    leagues: LEAGUES.map(({ id, name, country, emblem }) => ({ id, name, country, ...(emblem ? { emblem } : {}) })),
+    teams, matches, preds, injuries, h2h, prevSeason, full: state.full, model,
+  };
+  await mkdir(OUT_DIR, { recursive: true });
+  // La saison dernière ne sert qu'au script : elle reste dans basket.json (relu au passage suivant), pas dans basket.js.
+  const json = JSON.stringify(data);
+  const { prevSeason: _p, full: _f, ...site } = data;
+  await writeFile(new URL('basket.json', OUT_DIR), json);
+  await writeFile(new URL('basket.js', OUT_DIR), `window.App=window.App||{};App.basketData=${JSON.stringify(site)};\n`);
+  log(`Écrit data/basket.json : ${matches.length} matchs, ${Object.keys(teams).length} équipes, site ${(JSON.stringify(site).length / 1024).toFixed(0)} Ko.`);
+  if (errors.length) log('Avertissements :', errors.join(' | '));
+}
+
+main().catch(e => { console.error(e); process.exit(1); });

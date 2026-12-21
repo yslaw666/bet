@@ -32,7 +32,7 @@ App.views = (() => {
   function statusHtml(m, now) {
     const st = P().status(m, now);
     if (st.s === 'upcoming') return `<span class="ko">${U.time(m.kickoff)}</span>`;
-    if (st.s === 'live') return `<span class="live"><i></i>${st.min}'</span>`;
+    if (st.s === 'live') return `<span class="live"><i></i>${st.label || st.min + "'"}</span>`;
     if (st.s === 'ht') return `<span class="live"><i></i>MT</span>`;
     if (st.s === 'off') return `<span class="ft" title="Reporté ou annulé">Rep.</span>`;
     return `<span class="ft">Fin</span>`;
@@ -40,7 +40,7 @@ App.views = (() => {
   function statusLong(m, now) {
     const st = P().status(m, now);
     if (st.s === 'upcoming') return U.dayTime(m.kickoff);
-    if (st.s === 'live') return `<span class="live"><i></i>En direct · ${st.min}'</span>`;
+    if (st.s === 'live') return `<span class="live"><i></i>En direct · ${st.label || st.min + "'"}</span>`;
     if (st.s === 'ht') return `<span class="live"><i></i>Mi-temps</span>`;
     if (st.s === 'off') return 'Reporté ou annulé';
     return 'Terminé';
@@ -159,7 +159,7 @@ App.views = (() => {
   App.confidence = (p, sportId) => {
     if (!p || p['1'] == null || p['2'] == null) return null;
     const top = Math.max(p['1'], p['2']);
-    const [hi, lo] = sportId === 'rugby' ? [0.75, 0.6] : [0.6, 0.45];
+    const [hi, lo] = (App.sports[sportId] && App.sports[sportId].conf) || (sportId === 'rugby' ? [0.75, 0.6] : [0.6, 0.45]);
     return top >= hi ? { k: 'hi', label: 'Confiance forte' } : top >= lo ? { k: 'mid', label: 'Confiance moyenne' } : { k: 'low', label: 'Match serré' };
   };
 
@@ -180,7 +180,7 @@ App.views = (() => {
       const o = odd(k);
       const cls = [favSide === s && st.s === 'upcoming' ? 'is-fav' : '', won === s ? 'win' : '', won && won !== s && won !== 'n' ? 'lose' : ''].join(' ');
       return `<div class="tp ${cls}">
-        <div class="tp-t">${badge(T)}<div class="tp-n"><b>${esc(T.name)}</b><small>${r ? `${ord(r.rank)} · ${r.pts} pts` : esc(P().league(m.league).name)}</small></div>
+        <div class="tp-t">${badge(T)}<div class="tp-n"><b>${esc(T.name)}</b><small>${r ? (S().rankTxt ? S().rankTxt(r.x) : `${ord(r.rank)} · ${r.pts} pts`) : S().cardSub ? S().cardSub(T, m) : esc(P().league(m.league).name)}</small></div>
           ${sc ? `<div class="tp-sc">${s === 'h' ? sc.h : sc.a}</div>` : o ? `<div class="tp-o"><small>Cote</small><b>${o}</b></div>` : ''}</div>
         <div class="tp-b">${dots(T.id, m.kickoff)}${pr != null ? `<span class="tp-p">${U.pct(pr, 0)}</span>` : ''}${favSide === s && st.s === 'upcoming' ? '<span class="tp-f">Favori</span>' : ''}</div>
       </div>`;
@@ -289,7 +289,7 @@ App.views = (() => {
         `<li class="${g.side}"><b>${g.min}'</b> ⚽ But ${esc((g.side === 'home' ? H : A).name)}</li>`).join('')}</ul>` : ''}
     </section>`;
 
-    html += chips([
+    html += chips(S().tabs || [
       { id: 'analyse', label: 'Analyse' }, { id: 'ia', label: '✦ IA' }, { id: 'cotes', label: 'Cotes' },
       { id: 'forme', label: 'Forme' }, { id: 'classement', label: 'Classement' },
     ], tab, id => link('/match/' + m.id, { t: id }));
@@ -297,8 +297,9 @@ App.views = (() => {
     const SV = S().views || {};
     if (tab === 'ia') html += (SV.iaTab || iaTab)(m, H, A, now);
     else if (tab === 'cotes') html += oddsTab(m);
-    else if (tab === 'forme') html += formTab(m, H, A);
+    else if (tab === 'forme') html += (SV.formTab || formTab)(m, H, A);
     else if (tab === 'classement') html += standingsTable(m.league, [m.home, m.away]);
+    else if (SV.extraTabs && SV.extraTabs[tab]) html += SV.extraTabs[tab](m, H, A, now);
     else html += (SV.analyseTab || analyseTab)(m, H, A, now);
     el.innerHTML = html;
   }
@@ -319,7 +320,7 @@ App.views = (() => {
     const card = (T, s, pr) => {
       const r = ctx[T.id], b = rec(T.id);
       return `<div class="tc ${favSide === s ? 'is-fav' : 'oth'}">
-        <div class="tc-t">${badge(T, true)}<div class="tc-n"><b>${teamLink(T)} ${favBtn(T)}</b><small>${r ? `${ord(r.rank)} du classement · ${r.pts} pts` : esc(L.name)}${favSide === s ? ' · <span class="crown">Favori</span>' : ''}</small></div>
+        <div class="tc-t">${badge(T, true)}<div class="tc-n"><b>${teamLink(T)} ${favBtn(T)}</b><small>${r ? (S().rankTxt ? S().rankTxt(r.x) : `${ord(r.rank)} du classement · ${r.pts} pts`) : S().cardSub ? S().cardSub(T, m) : esc(L.name)}${favSide === s ? ' · <span class="crown">Favori</span>' : ''}</small></div>
           ${pr != null ? `<div class="tc-p"><b>${U.pct(pr, 0)}</b><small>probabilité</small></div>` : ''}</div>
         ${b.n ? `<div class="tc-r"><span class="lbl">Bilan cette saison</span><div class="tc-bar"><span class="mono">${b.w}V</span><i><u style="width:${(b.w / b.n) * 100}%"></u></i><span class="mono mute">${b.l}D</span><em>${U.pct(b.w / b.n, 0)}</em></div></div>` : ''}
         <div class="tc-f"><span class="lbl">Forme</span>${P().form(T.id, 5, m.kickoff).reverse().map(x => `<span class="pill ${x.res}" title="${esc(x.opp.name)} ${x.gf}-${x.ga}">${x.res}</span>`).join('')}</div>
@@ -330,7 +331,7 @@ App.views = (() => {
     const unit = S().unit || 'buts';
     const mu = an && (an.mu || null);
     const tiles = [];
-    if (ctx[H.id] && ctx[A.id]) tiles.push(['Classement', `${ord(ctx[H.id].rank)} / ${ord(ctx[A.id].rank)}`, `${H.short} / ${A.short}`]);
+    if (ctx[H.id] && ctx[A.id]) tiles.push(['Classement', `${ord(ctx[H.id].x.crank || ctx[H.id].rank)} / ${ord(ctx[A.id].x.crank || ctx[A.id].rank)}`, `${H.short} / ${A.short}`]);
     if (hh) tiles.push(['Face-à-face', hh.replace(/^H2H /, '').replace(/<\/?b>/g, ''), `victoires ${H.short} – ${A.short}`]);
     if (mu) tiles.push([`${unit[0].toUpperCase()}${unit.slice(1)} attendus`, `${U.fmt(mu.h, 1)} – ${U.fmt(mu.a, 1)}`, 'simulation']);
     else if (p && p.O25 != null) tiles.push(['Plus de 2,5 buts', U.pct(p.O25, 0), 'probabilité']);
@@ -597,11 +598,15 @@ App.views = (() => {
   function matchPts(m, teamId) {
     const side = m.home === teamId ? 'home' : 'away';
     const pf = side === 'home' ? m.fh : m.fa, pa = side === 'home' ? m.fa : m.fh;
+    if (S().id === 'basket') return pf > pa ? 1 : 0;
     if (S().id !== 'rugby') return pf > pa ? 3 : pf === pa ? 1 : 0;
     const b = P().bonus ? P().bonus(m, side) : { bo: 0, bd: 0 };
     return (pf > pa ? 4 : pf === pa ? 2 : 0) + (b.bo || 0) + (b.bd || 0);
   }
 
+  // Basket : on cumule les victoires (pas de points de classement).
+  const cumL = () => (S().id === 'basket' ? 'Victoires cumulées' : 'Points cumulés');
+  const perTxt = (c, n) => (S().id === 'basket' ? `${U.pct(c / Math.max(1, n), 0)} de victoires` : `${U.fmt(c / Math.max(1, n), 2)} pt/match`);
   // Courbe : points cumulés sur les 10 derniers matchs des deux équipes.
   function formChart(H, A, before) {
     const C = App.charts;
@@ -611,12 +616,12 @@ App.views = (() => {
     const cum = list => list.reduce((acc, x) => (acc.push((acc[acc.length - 1] || 0) + matchPts(x.match, x.home ? x.match.home : x.match.away)), acc), [0]);
     const ch = cum(sh), ca = cum(sa);
     const n = Math.max(ch.length, ca.length);
-    const per = (c, l) => U.fmt(c[c.length - 1] / l.length, 2);
-    return `<section class="card pad"><div class="sim-head"><h3>Dynamique</h3><span class="kicker">Points cumulés · ${n - 1} derniers matchs</span></div>
+    const per = (c, l) => perTxt(c[c.length - 1], l.length);
+    return `<section class="card pad"><div class="sim-head"><h3>Dynamique</h3><span class="kicker">${cumL()} · ${n - 1} derniers matchs</span></div>
       ${C.lines([
-        { pts: ch, color: '#8b7ff6', label: `${esc(H.name)} · ${per(ch, sh)} pt/match` },
-        { pts: ca, color: '#5b86ff', label: `${esc(A.name)} · ${per(ca, sa)} pt/match` },
-      ], { h: 190, xlabels: [[0, 'début'], [n - 1, 'dernier']], label: 'Points cumulés des deux équipes' })}
+        { pts: ch, color: '#8b7ff6', label: `${esc(H.name)} · ${per(ch, sh)}` },
+        { pts: ca, color: '#5b86ff', label: `${esc(A.name)} · ${per(ca, sa)}` },
+      ], { h: 190, xlabels: [[0, 'début'], [n - 1, 'dernier']], label: cumL() + ' des deux équipes' })}
       ${diffBars(sh, H)}${diffBars(sa, A)}
     </section>`;
   }
@@ -657,6 +662,7 @@ App.views = (() => {
 
   // ---------- Page équipe ----------
   function equipe(el, r) {
+    if (S().views && S().views.equipe) return S().views.equipe(el, r);
     const id = r.parts[1], T = id && P().team(id);
     if (!T) { el.innerHTML = empty('Équipe introuvable.'); return; }
     const now = Date.now();
@@ -670,7 +676,7 @@ App.views = (() => {
     };
     const tot = split(all), dom = split(all.filter(x => x.home)), ext = split(all.filter(x => !x.home));
     const unit = S().unit || 'buts';
-    const box = (t, x) => `<div class="tile"><small>${t}</small><b>${x.w}V ${S().id === 'rugby' && !x.d ? '' : `${x.d}N `}${x.l}D</b>
+    const box = (t, x) => `<div class="tile"><small>${t}</small><b>${x.w}V ${(S().id === 'rugby' && !x.d) || S().noDraw ? '' : `${x.d}N `}${x.l}D</b>
       <em>${x.n ? `${U.pct(x.w / x.n, 0)} de victoires · ${U.fmt(x.gf, 1)} ${unit} pour, ${U.fmt(x.ga, 1)} contre` : 'aucun match'}</em></div>`;
     const cum = all.reduce((acc, x) => (acc.push((acc[acc.length - 1] || 0) + matchPts(x.match, id)), acc), [0]);
     const next = P().matches().filter(m => (m.home === id || m.away === id) && P().status(m, now).s !== 'ft' && m.status !== 'off').sort((a, b) => a.kickoff - b.kickoff).slice(0, 4);
@@ -678,9 +684,9 @@ App.views = (() => {
       <p class="sub">${lgIcon(L)} ${esc(L.name)}${rk ? ` · <b>${ord(rk.rank)}</b> avec ${rk.pts} pts` : ''} · ${tot.n} matchs joués cette saison (toutes compétitions suivies)</p></div></div>
       <div class="tiles">${box('Saison', tot)}${box('À domicile', dom)}${box('À l’extérieur', ext)}</div>`;
     if (all.length >= 3) {
-      html += `<section class="card pad"><div class="sim-head"><h3>Saison</h3><span class="kicker">Points cumulés · écarts de score</span></div>
-        ${App.charts.lines([{ pts: cum, color: '#4ade80', label: `${esc(T.name)} · ${U.fmt(cum[cum.length - 1] / all.length, 2)} pt/match` }],
-          { h: 180, area: 1, xlabels: [[0, 'début'], [cum.length - 1, 'dernier']], label: 'Points cumulés' })}
+      html += `<section class="card pad"><div class="sim-head"><h3>Saison</h3><span class="kicker">${cumL()} · écarts de score</span></div>
+        ${App.charts.lines([{ pts: cum, color: '#4ade80', label: `${esc(T.name)} · ${perTxt(cum[cum.length - 1], all.length)}` }],
+          { h: 180, area: 1, xlabels: [[0, 'début'], [cum.length - 1, 'dernier']], label: cumL() })}
         ${diffBars(all.slice(-20), T)}</section>`;
     }
     if (next.length) {
@@ -694,6 +700,7 @@ App.views = (() => {
   const teamLink = T => `<a class="tlink" href="${link('/equipe/' + T.id)}">${esc(T.name)}</a>`;
 
   function classements(el, r) {
+    if (S().views && S().views.classements) return S().views.classements(el, r);
     const lg = r.q.l || P().leagues()[0].id;
     const L = P().league(lg);
     el.innerHTML = `<h1>Classements</h1>` +
@@ -714,8 +721,8 @@ App.views = (() => {
       return { pts, color: App.charts.PALETTE[k], label: `${esc(r.team.name)} · ${r.pts}`, width: k === 0 ? 2.5 : 1.8 };
     });
     const n = Math.max(...series.map(s => s.pts.length));
-    return `<section class="card pad"><div class="sim-head"><h3>Course en tête</h3><span class="kicker">Points cumulés · 6 premiers</span></div>
-      ${App.charts.lines(series, { h: 220, xlabels: [[0, '0'], [Math.floor((n - 1) / 2), String(Math.floor((n - 1) / 2))], [n - 1, String(n - 1)]], label: 'Points cumulés des six premiers' })}
+    return `<section class="card pad"><div class="sim-head"><h3>Course en tête</h3><span class="kicker">${cumL()} · 6 premiers</span></div>
+      ${App.charts.lines(series, { h: 220, xlabels: [[0, '0'], [Math.floor((n - 1) / 2), String(Math.floor((n - 1) / 2))], [n - 1, String(n - 1)]], label: cumL() + ' des six premiers' })}
       <p class="note">En abscisse : nombre de matchs joués. ${S().id === 'rugby' ? 'Bonus compris quand les essais sont connus.' : ''}</p></section>`;
   }
 
@@ -908,6 +915,6 @@ App.views = (() => {
     matchs, match, classements, equipe, paris, reglages,
     // Petits composants partagés avec les autres pages (bilan.js, combo.js).
     aiCardFor: m => aiCard(m, Date.now()),
-    h: { matchPts, teamLink, aiHtml, link, badge, lgIcon, chips, leagueChips, empty, vclass, doubtTag, favBtn, matchRow, profit, avatar, aiCard, addBtn, formList },
+    h: { matchCard, matchPts, teamLink, aiHtml, link, badge, lgIcon, chips, leagueChips, empty, vclass, doubtTag, favBtn, matchRow, profit, avatar, aiCard, addBtn, formList },
   };
 })();
