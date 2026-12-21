@@ -21,8 +21,8 @@ const SHOW_PAST = 7 * DAY, SHOW_NEXT = 12 * DAY;
 
 const LEAGUES = [
   { id: 'nba', name: 'NBA', country: 'États-Unis', espn: true, emblem: 'https://a.espncdn.com/i/teamlogos/leagues/500/nba.png' },
-  { id: 'lnb', name: 'Betclic Élite', country: 'France', tsdb: 4423, rounds: 30 },
-  { id: 'euro', name: 'Euroligue', country: 'Europe', tsdb: 4546, rounds: 38 },
+  { id: 'lnb', name: 'Betclic Élite', country: 'France', tsdb: 4423, rounds: 30, emblem: 'https://r2.thesportsdb.com/images/media/league/badge/60detm1757608684.png/small' },
+  { id: 'euro', name: 'Euroligue', country: 'Europe', tsdb: 4546, rounds: 38, emblem: 'https://r2.thesportsdb.com/images/media/league/badge/7xjtuy1554397263.png/small' },
 ];
 
 const log = (...a) => console.log(...a);
