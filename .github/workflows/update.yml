@@ -78,6 +78,15 @@ jobs:
           export PREVIOUS_BASKET_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data/basket.json"
           timeout 480 node scripts/fetch-basket.mjs || (curl -fsS "$PREVIOUS_BASKET_URL" -o data/basket.json && node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync('data/basket.json','utf8'));delete d.prevSeason;delete d.full;fs.writeFileSync('data/basket.js','window.App=window.App||{};App.basketData='+JSON.stringify(d)+';\\n')")
 
+      # Comptes / sauvegarde en ligne : on injecte l'URL et la clé publique Supabase depuis les secrets GitHub.
+      # Vides = fonction désactivée, le site marche avec le seul stockage du navigateur.
+      - name: Configurer Supabase (si secrets présents)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          node -e "const fs=require('fs');const u=process.env.SUPABASE_URL||'';const k=process.env.SUPABASE_ANON_KEY||'';fs.writeFileSync('js/config.js','window.App=window.App||{};App.config={supabaseUrl:'+JSON.stringify(u)+',supabaseKey:'+JSON.stringify(k)+'};\n');console.log(u?'Supabase configuré':'Supabase non configuré (secrets absents)')"
+
       - name: Retirer les dépendances avant publication
         run: rm -rf scripts/node_modules
 

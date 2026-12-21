@@ -10,6 +10,8 @@ App.store = (() => {
   };
 
   let state = load();
+  const changeSubs = new Set();
+  const notify = () => changeSubs.forEach(fn => { try { fn(); } catch (e) { /* ignore */ } });
 
   function load() {
     try {
@@ -21,6 +23,23 @@ App.store = (() => {
     return { settings: { ...DEFAULT_SETTINGS }, bets: [], favs: [], combo: [] };
   }
   function save() {
+    try { localStorage.setItem(KEY, JSON.stringify({ v: 2, ...state })); } catch (e) { /* ignore */ }
+    notify();
+  }
+
+  // Fusion avec des données venues du cloud (à la connexion) : on garde le plus récent sans rien perdre.
+  function mergeRemote(remote) {
+    if (!remote) return;
+    if (remote.settings) state.settings = { ...state.settings, ...remote.settings };
+    // Paris : union par identifiant ; pour un pari présent des deux côtés, on garde celui modifié en dernier.
+    const byId = {};
+    for (const b of (remote.bets || []).concat(state.bets)) {
+      const prev = byId[b.id];
+      if (!prev || (b.updated || b.created || 0) >= (prev.updated || prev.created || 0)) byId[b.id] = b;
+    }
+    state.bets = Object.values(byId).sort((a, b) => (b.created || 0) - (a.created || 0));
+    state.favs = [...new Set((state.favs || []).concat(remote.favs || []))];
+    if (Array.isArray(remote.combo) && remote.combo.length && !state.combo.length) state.combo = remote.combo;
     try { localStorage.setItem(KEY, JSON.stringify({ v: 2, ...state })); } catch (e) { /* ignore */ }
   }
 
@@ -37,7 +56,7 @@ App.store = (() => {
     },
     updateBet(id, patch) {
       const b = state.bets.find(x => x.id === id);
-      if (b) { Object.assign(b, patch); save(); }
+      if (b) { Object.assign(b, patch, { updated: Date.now() }); save(); }
     },
     removeBet(id) { state.bets = state.bets.filter(x => x.id !== id); save(); },
     clearBets() { state.bets = []; save(); },
@@ -52,5 +71,9 @@ App.store = (() => {
     // Combiné en préparation : [{ matchId, k }], une sélection par match.
     combo: () => state.combo,
     setCombo(list) { state.combo = list; save(); },
+    // Synchronisation en ligne (js/cloud.js).
+    dump: () => ({ settings: state.settings, bets: state.bets, favs: state.favs, combo: state.combo }),
+    mergeRemote,
+    onChange(fn) { changeSubs.add(fn); return () => changeSubs.delete(fn); },
   };
 })();

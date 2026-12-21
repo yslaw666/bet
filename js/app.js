@@ -17,7 +17,7 @@
     return { parts: h.split('/').filter(Boolean), q };
   }
 
-  const ROUTES = { matchs: 'matchs', match: 'match', classements: 'classements', bilan: 'bilan', equipe: 'equipe' };
+  const ROUTES = { matchs: 'matchs', match: 'match', classements: 'classements', bilan: 'bilan', equipe: 'equipe', reglages: 'reglages', paris: 'paris' };
   const TAB_OF = { match: 'matchs', equipe: 'classements' };
 
   App.render = () => {
@@ -200,4 +200,6 @@
   App.banner = banner;
   App.render();
   if (App.liveScores) App.liveScores.start();
+  // Comptes / sauvegarde en ligne (si configuré) : chargé après le premier rendu pour ne pas ralentir l'affichage.
+  if (App.cloud && App.cloud.enabled) App.cloud.load();
 })();

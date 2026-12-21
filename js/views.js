@@ -880,9 +880,12 @@ App.views = (() => {
         </fieldset>
         <button class="btn" type="submit">Enregistrer</button>
       </form>
+      <section class="card pad" id="account"></section>
       <section class="card pad"><h3>Données</h3>
-        <p class="mute">Tes réglages et tes paris sont enregistrés dans ce navigateur uniquement.</p>
-        <button class="btn ghost" id="clr" type="button">Effacer tous mes paris</button></section>`;
+        <p class="mute" id="dataNote">Tes réglages et tes paris sont enregistrés dans ce navigateur uniquement.</p>
+        <button class="btn ghost" id="clr" type="button">Effacer tous mes paris</button>
+        <p class="mute small"><a class="tlink" href="#/paris">Voir et gérer mes paris suivis →</a></p></section>`;
+    renderAccount(el);
     el.querySelector('#setf').addEventListener('submit', e => {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -908,6 +911,49 @@ App.views = (() => {
       clr.dataset.sure = '1';
       clr.textContent = 'Clique encore pour confirmer';
       setTimeout(() => { if (clr.dataset.sure) { delete clr.dataset.sure; clr.textContent = 'Effacer tous mes paris'; } }, 4000);
+    });
+  }
+
+  // Carte « Compte » dans les réglages : connexion / inscription pour sauvegarder en ligne (si Supabase est configuré).
+  function renderAccount(el) {
+    const box = el.querySelector('#account');
+    const note = el.querySelector('#dataNote');
+    if (!box) return;
+    const C = App.cloud;
+    if (!C || !C.enabled) {
+      box.innerHTML = `<h3>Compte</h3><p class="mute">La sauvegarde en ligne n'est pas activée. Tes données restent dans ce navigateur.</p>`;
+      return;
+    }
+    const u = C.user && C.user();
+    if (u) {
+      box.innerHTML = `<h3>Compte</h3>
+        <p class="mute">Connecté : <b>${esc(u.email || 'toi')}</b>. Tes paris et favoris sont sauvegardés en ligne et te suivent sur tous tes appareils.</p>
+        <button class="btn ghost" id="signout" type="button">Se déconnecter</button>`;
+      if (note) note.textContent = 'Tes réglages et tes paris sont sauvegardés en ligne (et gardés dans ce navigateur).';
+      box.querySelector('#signout').addEventListener('click', async () => { await C.signOut(); });
+      return;
+    }
+    box.innerHTML = `<h3>Compte</h3>
+      <p class="mute">Crée un compte pour retrouver tes paris et tes favoris sur tous tes appareils.</p>
+      <form class="settings" id="authf" autocomplete="on">
+        <label>Email<input name="email" type="email" required autocomplete="email"></label>
+        <label>Mot de passe<input name="password" type="password" required minlength="6" autocomplete="current-password"><small>6 caractères minimum.</small></label>
+        <div class="row-btns"><button class="btn" type="submit" data-a="in">Se connecter</button>
+          <button class="btn ghost" type="submit" data-a="up">Créer un compte</button></div>
+        <p class="mute small" id="authmsg"></p>
+      </form>`;
+    let act = 'in';
+    box.querySelectorAll('button[data-a]').forEach(b => b.addEventListener('click', () => { act = b.dataset.a; }));
+    box.querySelector('#authf').addEventListener('submit', async e => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const email = fd.get('email'), password = fd.get('password');
+      const msg = box.querySelector('#authmsg');
+      msg.textContent = act === 'up' ? 'Création…' : 'Connexion…';
+      const r = act === 'up' ? await C.signUp(email, password) : await C.signIn(email, password);
+      if (r.error) { msg.textContent = 'Erreur : ' + r.error; return; }
+      if (r.needConfirm) { msg.textContent = 'Compte créé. Vérifie ta boîte mail pour confirmer, puis connecte-toi.'; return; }
+      msg.textContent = 'Connecté.';
     });
   }
 
