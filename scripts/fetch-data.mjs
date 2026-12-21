@@ -37,6 +37,10 @@ const LEAGUES = [
   { id: 'es1', fd: 'PD', odds: 'soccer_spain_la_liga', name: 'Liga', country: 'Espagne' },
   { id: 'it1', fd: 'SA', odds: 'soccer_italy_serie_a', name: 'Serie A', country: 'Italie' },
   { id: 'de1', fd: 'BL1', odds: 'soccer_germany_bundesliga', name: 'Bundesliga', country: 'Allemagne' },
+  // Sans cotes (crédits The Odds API trop justes) : pronostics du modèle seul.
+  { id: 'en2', fd: 'ELC', name: 'Championship', country: 'Angleterre' },
+  { id: 'nl1', fd: 'DED', name: 'Eredivisie', country: 'Pays-Bas' },
+  { id: 'pt1', fd: 'PPL', name: 'Liga Portugal', country: 'Portugal' },
   // En dernier : un club déjà vu dans son championnat y reste rattaché.
   { id: 'cl', fd: 'CL', odds: 'soccer_uefa_champs_league', name: 'Ligue des champions', country: 'Europe', cup: true },
 ];
@@ -130,7 +134,8 @@ async function fetchLeague(L, teams) {
 async function fetchPrevSeason(now, prev) {
   const d = new Date(now);
   const y = (d.getUTCMonth() >= 6 ? d.getUTCFullYear() : d.getUTCFullYear() - 1) - 1;
-  if (prev && prev.prevSeason && prev.prevSeason.y === y && prev.prevSeason.list.length > 1000) return prev.prevSeason;
+  const want = LEAGUES.filter(l => !l.cup).map(l => l.id);
+  if (prev && prev.prevSeason && prev.prevSeason.y === y && want.every(id => prev.prevSeason.list.some(m => m.league === id))) return prev.prevSeason;
   const list = [];
   for (const L of LEAGUES.filter(l => !l.cup)) {
     const { body } = await fdGet(`competitions/${L.fd}/matches?season=${y}`);
@@ -315,6 +320,8 @@ async function main() {
 
   const teams = {}, matches = [];
   const leaguesOk = new Set();
+  // Anomalies des sources (corrigées) : gardées 24 h pour le bandeau du site.
+  const alerts = ((prev && prev.alerts) || []).filter(a => now - a.at < 864e5);
   for (const L of LEAGUES) {
     try {
       const ms = await fetchLeague(L, teams);
@@ -323,8 +330,11 @@ async function main() {
         const old = prevMatches.get(m.id);
         if (m.status === 'upcoming' && m.kickoff < now && old && old.status !== 'upcoming' && old.status !== 'off') {
           m.status = old.status; m.fh = old.fh; m.fa = old.fa; if (old.minute) m.minute = old.minute;
+          alerts.push({ at: now, msg: `${L.name} : match ${m.id} remis « à venir » par football-data.org, dernier score gardé` });
         }
       }
+      const before = prev ? prev.matches.filter(x => x.league === L.id).length : 0;
+      if (before > 20 && ms.length < 0.8 * before) alerts.push({ at: now, msg: `${L.name} : ${ms.length} matchs reçus au lieu de ${before}` });
       matches.push(...ms);
       leaguesOk.add(L.id);
       log(`${L.name} : ${ms.length} matchs`);
@@ -392,7 +402,7 @@ async function main() {
   let remaining = prev ? prev.oddsRemaining ?? null : null; // crédits The Odds API restants
   if (ODDS_KEY) {
     for (const L of LEAGUES) {
-      if (!leaguesOk.has(L.id)) continue;
+      if (!leaguesOk.has(L.id) || !L.odds) continue;
       const soon = matches.some(m => m.league === L.id && m.status === 'upcoming' && m.kickoff > now && m.kickoff < now + 3 * 864e5);
       const every = remaining != null && remaining < ODDS_LOW ? 2 * ODDS_EVERY_MS : ODDS_EVERY_MS;
       const due = !oddsFetched[L.id] || now - oddsFetched[L.id] >= every;
@@ -421,6 +431,7 @@ async function main() {
   const data = {
     demo: false,
     updated: now,
+    alerts,
     oddsUpdated: lastOdds || null,
     oddsFetched,
     oddsRemaining: remaining,

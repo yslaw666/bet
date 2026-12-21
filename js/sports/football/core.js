@@ -165,6 +165,8 @@ App.footballCore = data => {
     ai: id => (data.ai && data.ai[id]) || null,
     // Pronostic enregistré avant le match (scripts/preds.mjs), pour la page Bilan.
     pred: id => (data.preds && data.preds[id]) || null,
+    // Anomalies des sources corrigées pendant les dernières 24 h (affichées dans le bandeau).
+    alerts: () => (data.alerts || []).filter(a => Date.now() - a.at < 864e5).map(a => a.msg),
     hasPreds: () => !!(data.preds && Object.keys(data.preds).length),
     demo: !!data.demo,
     updated: data.updated || null,

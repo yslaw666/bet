@@ -38,6 +38,9 @@
     const cmp = { n: 0, model: blank(), market: blank(), mix: blank() };
     const tot = { n: 0, hit: 0 };
     const conf = { hi: { n: 0, hit: 0, p: 0 }, mid: { n: 0, hit: 0, p: 0 }, low: { n: 0, hit: 0, p: 0 } };
+    // Par type de pari : prédit oui si proba > 50 %. base = réussite en disant toujours la réponse la plus fréquente.
+    const bets = {};
+    const bet = (k, prob, yes) => { const x = bets[k] || (bets[k] = { n: 0, hit: 0, yes: 0 }); x.n++; if ((prob > 0.5) === yes) x.hit++; if (yes) x.yes++; };
     const run = [];   // réussite cumulée, match après match
     const res3 = [];
 
@@ -65,6 +68,23 @@
         : (pr.p.O25 != null ? [pr.p.O25, m.fh + m.fa > 2.5] : null);
       if (ov && !(S().id === 'rugby' && m.fh + m.fa === pr.lines.t)) { tot.n++; if ((ov[0] > 0.5) === ov[1]) tot.hit++; }
 
+      bet('win', 1, ok);
+      if (S().id === 'football') {
+        if (pr.p.O25 != null) bet('o25', pr.p.O25, m.fh + m.fa > 2.5);
+        if (pr.p.BTTS_Y != null) bet('btts', pr.p.BTTS_Y, m.fh > 0 && m.fa > 0);
+      } else {
+        if (pr.lines && pr.lines.t != null && pr.p.TO != null && m.fh + m.fa !== pr.lines.t) bet('tot', pr.p.TO, m.fh + m.fa > pr.lines.t);
+        const lgB = (P().league(m.league) || {}).bonus;
+        if (pr.bo && lgB) {
+          const mg = m.fh - m.fa, t = m.tries;
+          if (t && !m.partial) {
+            const off = s => (lgB.tryDiff ? (s === 'h' ? mg > 0 && t.h - t.a >= lgB.tryDiff : mg < 0 && t.a - t.h >= lgB.tryDiff) : (s === 'h' ? t.h : t.a) >= lgB.tries);
+            bet('bo', pr.bo[0], off('h')); bet('bo', pr.bo[1], off('a'));
+          }
+          bet('bd', pr.bo[2], mg < 0 && -mg <= lgB.def); bet('bd', pr.bo[3], mg > 0 && mg <= lgB.def);
+        }
+      }
+
       if (pr.mod && pr.mkt && pr.mkt['1'] != null && pr.mkt['2'] != null) {
         cmp.n++;
         for (const [name, q] of [['model', norm(pr.mod)], ['market', norm(pr.mkt)], ['mix', p]]) {
@@ -75,7 +95,7 @@
     const avg = {};
     for (const k of KS) avg[k] = all.n ? freq[k] / all.n : 1 / 3;
     const base = res3.reduce((s, r) => s + brier(avg, r), 0);
-    cache = { key, all, base, avg, bins, leagues, cmp, tot, run, list, conf };
+    cache = { key, all, base, avg, bins, leagues, cmp, tot, run, list, conf, bets };
     return cache;
   }
 
@@ -105,6 +125,24 @@
       </div>
       ${miss.length ? `<p class="lbl" style="margin:14px 0 6px">Plus grosses surprises</p><ul class="abs">${miss.map(line).join('')}</ul>` : '<p class="mute">Aucun favori battu : sans faute.</p>'}
     </section>`;
+  }
+
+  // Réussite par type de pari.
+  function betsCard(c) {
+    const names = S().id === 'football'
+      ? [['win', 'Vainqueur (favori du site)'], ['o25', 'Plus / moins de 2,5 buts'], ['btts', 'Les deux équipes marquent']]
+      : [['win', 'Vainqueur (favori du site)'], ['tot', 'Plus / moins de points (ligne des bookmakers)'], ['bo', 'Bonus offensif (par équipe)'], ['bd', 'Bonus défensif (par équipe)']];
+    const rows = names.filter(([k]) => c.bets[k] && c.bets[k].n >= 5);
+    if (!rows.length) return '';
+    return `<section class="card pad"><div class="sim-head"><h3>Par type de pari</h3><span class="kicker">Réussite</span></div>
+      <div class="scroll"><table class="tbl small"><thead><tr><th>Pari</th><th class="r">Jugés</th><th class="r">Site</th><th class="r">Réponse la plus fréquente</th></tr></thead><tbody>
+      ${rows.map(([k, t]) => { const x = c.bets[k]; const base = k === 'win' ? null : Math.max(x.yes, x.n - x.yes) / x.n;
+        return `<tr><td>${t}</td><td class="r">${x.n}</td><td class="r"><b class="${base != null && x.hit / x.n > base ? 'good' : ''}">${U.pct(x.hit / x.n, 0)}</b></td>
+          <td class="r mute">${base == null ? '–' : `${U.pct(base, 0)} <span class="small">(${x.yes * 2 >= x.n ? 'toujours oui' : 'toujours non'})</span>`}</td></tr>`; }).join('')}
+      </tbody></table></div>
+      <p class="note">Le site parie « oui » quand il donne plus de 50 %. La dernière colonne montre ce qu'on aurait en répondant toujours pareil :
+      ${S().id === 'rugby' ? 'les bonus étant rares, dire toujours « non » marche souvent, le site doit faire mieux pour être utile.' : 'le site doit faire mieux pour être utile.'}
+      ${S().id === 'rugby' ? ' Bonus offensif jugé seulement quand le détail des essais est connu.' : ''}</p></section>`;
   }
 
   // Réussite selon le niveau de confiance affiché sur les matchs.
@@ -148,7 +186,7 @@
       ${c.tot.n ? tile(S().id === 'rugby' ? 'Plus / moins de points' : 'Plus / moins de 2,5 buts', U.pct(c.tot.hit / c.tot.n, 0), c.tot.hit / c.tot.n > 0.5 ? 'good' : '', `${c.tot.n} matchs`) : ''}
     </div>`;
 
-    html += lastDay(c) + confCard(c);
+    html += lastDay(c) + confCard(c) + betsCard(c);
 
     // Réussite au fil des matchs + répartition des résultats.
     html += `<div class="bgrid">

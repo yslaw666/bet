@@ -8,7 +8,7 @@ const AHEAD = 7 * 864e5;
 const MIN_GAMES = 3; // matchs joués par chaque équipe avant de juger le modèle
 // Version du modèle : quand elle change, les matchs passés « recalculés » (bf) le sont de nouveau.
 // Les pronostics vraiment enregistrés avant le match ne sont jamais touchés.
-const MODEL_V = { football: 2, rugby: 3 };
+const MODEL_V = { football: 2, rugby: 4 };
 const r3 = x => (x == null ? null : Math.round(x * 1000) / 1000);
 const probs = (o, ks) => (o ? Object.fromEntries(ks.filter(k => o[k] != null).map(k => [k, r3(o[k])])) : null);
 
@@ -30,6 +30,8 @@ export async function addPreds(data, prev, now, log, sport = 'football') {
     return {
       at: now, p: probs(an.pred, KS), mod: probs(an.model, ['1', 'X', '2']), mkt: probs(an.market, ['1', 'X', '2']),
       ...(m.lines ? { lines: m.lines } : {}), ...(bf ? { bf: 1 } : {}), ...(ver > 1 ? { v: ver } : {}),
+      // Rugby : bonus offensif et défensif de chaque équipe (domicile, extérieur).
+      ...(an.sim && an.sim.boH != null ? { bo: [an.sim.boH, an.sim.boA, an.sim.bdH, an.sim.bdA].map(r3) } : {}),
     };
   }
 

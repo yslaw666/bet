@@ -48,6 +48,8 @@ const LEAGUES = [
 
 const log = (...a) => console.log(...a);
 const errors = [];
+// Anomalies des sources (corrigées) : gardées 24 h pour le bandeau du site.
+const alerts = [];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function getJson(url, headers = {}) {
@@ -158,6 +160,7 @@ async function fetchEspnLeague(L, now, teams, prev) {
     // on garde le score du passage précédent, sinon celui du détail des actions.
     if (m.fh === 0 && m.fa === 0 && ev.some(x => x.k === 'try' || x.k === 'pen' || x.k === 'ptry' || x.k === 'drop')) {
       const old = prev && prev.matches && prev.matches.find(x => x.id === m.id);
+      alerts.push({ at: now, msg: `${L.name} : score 0-0 reçu d'ESPN pour ${m.id} malgré des points marqués, corrigé` });
       if (old && old.fh != null && old.fh + old.fa > 0) { m.fh = old.fh; m.fa = old.fa; }
       else {
         const pts = s => ev.filter(x => x.side === s).reduce((t, x) => t + ({ try: 5, ptry: 7, con: 2, pen: 3, drop: 3 }[x.k] || 0), 0);
@@ -525,6 +528,7 @@ async function main() {
   const prev = await loadPrevious();
   const prevMatches = new Map((prev && prev.matches || []).map(m => [m.id, m]));
   const now = Date.now();
+  alerts.push(...((prev && prev.alerts) || []).filter(a => now - a.at < 864e5));
   const teams = {}, matches = [];
   const ok = new Set();
   let prod2Full = prev && prev.prod2Full || 0;
@@ -634,7 +638,7 @@ async function main() {
 
   const lastOdds = Math.max(0, ...Object.values(oddsFetched));
   const data = {
-    demo: false, sport: 'rugby', updated: now,
+    demo: false, sport: 'rugby', updated: now, alerts,
     oddsUpdated: lastOdds || null, oddsFetched, oddsRemaining: remaining, oddsKeys, oddsKeysAt: prev && oddsKeys === prev.oddsKeys ? prev.oddsKeysAt : oddsKeys ? now : null,
     prod2Full, logoFix, tsdbEv: tsdbState.ev, tsdbFull: tsdbState.full, errors,
     leagues: LEAGUES.map(({ id, name, country, cup, intl, bonus }) => ({ id, name, country, bonus, ...(cup ? { cup } : {}), ...(intl ? { intl } : {}) })),

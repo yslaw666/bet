@@ -17,8 +17,8 @@
     return { parts: h.split('/').filter(Boolean), q };
   }
 
-  const ROUTES = { matchs: 'matchs', match: 'match', classements: 'classements', bilan: 'bilan' };
-  const TAB_OF = { match: 'matchs' };
+  const ROUTES = { matchs: 'matchs', match: 'match', classements: 'classements', bilan: 'bilan', equipe: 'equipe' };
+  const TAB_OF = { match: 'matchs', equipe: 'classements' };
 
   App.render = () => {
     const r = parse();
@@ -51,7 +51,16 @@
       el.innerHTML = '<b>Mode démo</b> : matchs, scores et cotes inventés, générés automatiquement. Ne parie pas sur ces données.';
     } else {
       el.className = 'updated';
-      el.textContent = `Données mises à jour ${App.ago(P.updated)} · ${App.sport().credits || 'résultats football-data.org · cotes The Odds API'}`;
+      const lv = App.liveScores && App.liveScores.state;
+      const alerts = (P.alerts && P.alerts()) || [];
+      el.textContent = `Données mises à jour ${App.ago(P.updated)}${lv && lv.at && Date.now() - lv.at < 5 * 60e3 ? ` · direct ESPN ${App.ago(lv.at)}` : ''} · ${App.sport().credits || 'résultats football-data.org · cotes The Odds API'}`;
+      if (alerts.length) {
+        const a = document.createElement('span');
+        a.className = 'alert-dot';
+        a.textContent = ` · ⚠ ${alerts.length} correction${alerts.length > 1 ? 's' : ''} automatique${alerts.length > 1 ? 's' : ''}`;
+        a.title = 'Données bizarres reçues des sources, corrigées par le site :\n' + alerts.join('\n');
+        el.appendChild(a);
+      }
     }
   }
 
@@ -179,6 +188,7 @@
       if (live && live.updated !== App.sports[id].provider.updated) {
         App.sports[id].provider = live;
         if (App.sportId === id) App.render();
+        if (App.liveScores) App.liveScores.tick();
       }
       s.remove();
     };
@@ -187,5 +197,7 @@
   }
   setInterval(reloadData, 120000);
 
+  App.banner = banner;
   App.render();
+  if (App.liveScores) App.liveScores.start();
 })();

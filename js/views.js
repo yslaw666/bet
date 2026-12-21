@@ -94,6 +94,7 @@ App.views = (() => {
     </div>`;
     html += leagueChips(lg, id => link('/', { ...q, l: id }));
     html += favSection(now, lg);
+    if (f !== 'live') html += dayRecap(list, now);
 
     let body = '';
     for (const L of P().leagues()) {
@@ -106,6 +107,29 @@ App.views = (() => {
     html += body || empty(f === 'live' ? 'Aucun match en direct pour le moment.' : 'Aucun match ce jour-là.');
     el.innerHTML = html;
   }
+
+  // « À retenir » : les favoris les plus nets, les matchs serrés et (foot) les nuls possibles du jour.
+  function dayRecap(list, now) {
+    const up = list.filter(m => P().status(m, now).s === 'upcoming').map(m => ({ m, p: (safeAnalyse(m) || {}).pred })).filter(x => x.p && x.p['1'] != null);
+    if (up.length < 3) return '';
+    const top = x => Math.max(x.p['1'], x.p['2']);
+    const name = id => esc(P().team(id).name);
+    const fav = x => (x.p['1'] >= x.p['2'] ? x.m.home : x.m.away);
+    const item = (x, txt) => `<li><a href="${link('/match/' + x.m.id)}"><b>${name(x.m.home)} – ${name(x.m.away)}</b></a> <span class="mute small">${U.time(x.m.kickoff)} · ${txt}</span></li>`;
+    const strong = up.filter(x => App.confidence(x.p, S().id).k === 'hi').sort((a, b) => top(b) - top(a)).slice(0, 4);
+    const close = up.filter(x => App.confidence(x.p, S().id).k === 'low').sort((a, b) => top(a) - top(b)).slice(0, 3);
+    const draws = S().id === 'football' ? up.filter(x => x.p.X >= DRAW_HINT).sort((a, b) => b.p.X - a.p.X).slice(0, 3) : [];
+    const col = (t, cl, xs, f) => xs.length ? `<div><p class="lbl"><span class="cf ${cl}">${t}</span></p><ul class="abs">${xs.map(f).join('')}</ul></div>` : '';
+    const cols = [
+      col('Favoris nets', 'cf-hi', strong, x => item(x, `${name(fav(x))} à ${U.pct(top(x), 0)}`)),
+      col('Matchs serrés', 'cf-low', close, x => item(x, `${U.pct(x.p['1'], 0)} / ${U.pct(x.p['2'], 0)}`)),
+      col('Nul possible', 'cf-mid', draws, x => item(x, `nul à ${U.pct(x.p.X, 0)}`)),
+    ].filter(Boolean);
+    if (!cols.length) return '';
+    return `<section class="card pad recap"><div class="sim-head"><h3>À retenir</h3><span class="kicker">${up.length} matchs à venir ce jour</span></div>
+      <div class="recap-g">${cols.join('')}</div></section>`;
+  }
+  const DRAW_HINT = 0.29; // au-delà, le nul est presque aussi probable que la victoire d'une des deux équipes
 
   // Classement d'une compétition, pour afficher « 3e · 32 pts » sous chaque équipe.
   function rankCtx(leagueId) {
@@ -166,7 +190,7 @@ App.views = (() => {
     const draw = odd('X');
     const conf = App.confidence(p, S().id);
     return `<a class="mc${live ? ' is-live' : ''}" href="${link('/match/' + m.id)}">
-      <div class="mc-h">${rl ? `<span class="tag">${esc(rl)}</span>` : ''}${conf && st.s === 'upcoming' ? `<span class="cf cf-${conf.k}">${conf.label}</span>` : ''}<span class="mc-w">${statusLong(m, now)}</span></div>
+      <div class="mc-h">${rl ? `<span class="tag">${esc(rl)}</span>` : ''}${conf && st.s === 'upcoming' ? `<span class="cf cf-${conf.k}">${conf.label}</span>` : ''}${p && p.X >= DRAW_HINT && S().id === 'football' && st.s === 'upcoming' ? '<span class="cf cf-draw" title="Nul presque aussi probable qu’une victoire">Nul possible</span>' : ''}<span class="mc-w">${statusLong(m, now)}</span></div>
       <div class="mc-b">${side(H, 'h', p1, '1')}<div class="vs">VS${draw ? `<small>N ${draw}</small>` : ''}</div>${side(A, 'a', p2, '2')}</div>
       <div class="mc-f"><span>${h2hLine(m)}</span><span class="go">Voir l'analyse →</span></div>
     </a>`;
@@ -295,7 +319,7 @@ App.views = (() => {
     const card = (T, s, pr) => {
       const r = ctx[T.id], b = rec(T.id);
       return `<div class="tc ${favSide === s ? 'is-fav' : 'oth'}">
-        <div class="tc-t">${badge(T, true)}<div class="tc-n"><b>${esc(T.name)} ${favBtn(T)}</b><small>${r ? `${ord(r.rank)} du classement · ${r.pts} pts` : esc(L.name)}${favSide === s ? ' · <span class="crown">Favori</span>' : ''}</small></div>
+        <div class="tc-t">${badge(T, true)}<div class="tc-n"><b>${teamLink(T)} ${favBtn(T)}</b><small>${r ? `${ord(r.rank)} du classement · ${r.pts} pts` : esc(L.name)}${favSide === s ? ' · <span class="crown">Favori</span>' : ''}</small></div>
           ${pr != null ? `<div class="tc-p"><b>${U.pct(pr, 0)}</b><small>probabilité</small></div>` : ''}</div>
         ${b.n ? `<div class="tc-r"><span class="lbl">Bilan cette saison</span><div class="tc-bar"><span class="mono">${b.w}V</span><i><u style="width:${(b.w / b.n) * 100}%"></u></i><span class="mono mute">${b.l}D</span><em>${U.pct(b.w / b.n, 0)}</em></div></div>` : ''}
         <div class="tc-f"><span class="lbl">Forme</span>${P().form(T.id, 5, m.kickoff).reverse().map(x => `<span class="pill ${x.res}" title="${esc(x.opp.name)} ${x.gf}-${x.ga}">${x.res}</span>`).join('')}</div>
@@ -623,13 +647,51 @@ App.views = (() => {
     return `<section class="card"><div class="scroll"><table class="tbl stand">
       <thead><tr><th class="r">#</th><th>Équipe</th><th class="r">J</th><th class="r">V</th><th class="r">N</th><th class="r">D</th><th class="r">BP</th><th class="r">BC</th><th class="r">Diff</th><th class="r">Pts</th><th>Forme</th></tr></thead>
       <tbody>${rows.map((x, i) => `<tr class="${highlight.includes(x.team.id) ? 'hl' : ''}">
-        <td class="r mute">${i + 1}</td><td><span class="tcell">${badge(x.team)} ${esc(x.team.name)} ${favBtn(x.team)}</span></td>
+        <td class="r mute">${i + 1}</td><td><span class="tcell">${badge(x.team)} ${teamLink(x.team)} ${favBtn(x.team)}</span></td>
         <td class="r">${x.p}</td><td class="r">${x.w}</td><td class="r">${x.d}</td><td class="r">${x.l}</td>
         <td class="r">${x.gf}</td><td class="r">${x.ga}</td><td class="r">${x.gf - x.ga > 0 ? '+' : ''}${x.gf - x.ga}</td>
         <td class="r"><b>${x.pts}</b></td>
         <td><span class="pills sm">${P().form(x.team.id, 5).reverse().map(f => `<span class="pill ${f.res}">${f.res}</span>`).join('')}</span></td></tr>`).join('')}
       </tbody></table></div></section>`;
   }
+
+  // ---------- Page équipe ----------
+  function equipe(el, r) {
+    const id = r.parts[1], T = id && P().team(id);
+    if (!T) { el.innerHTML = empty('Équipe introuvable.'); return; }
+    const now = Date.now();
+    const all = P().form(id, 200, now).reverse(); // du plus ancien au plus récent
+    const L = P().league(T.league) || P().leagues()[0];
+    const ctx = rankCtx(L.id), rk = ctx[id];
+    const split = list => {
+      const w = list.filter(x => x.res === 'V').length, d = list.filter(x => x.res === 'N').length, l = list.filter(x => x.res === 'D').length, n = list.length;
+      const gf = n ? list.reduce((s, x) => s + x.gf, 0) / n : 0, ga = n ? list.reduce((s, x) => s + x.ga, 0) / n : 0;
+      return { w, d, l, n, gf, ga };
+    };
+    const tot = split(all), dom = split(all.filter(x => x.home)), ext = split(all.filter(x => !x.home));
+    const unit = S().unit || 'buts';
+    const box = (t, x) => `<div class="tile"><small>${t}</small><b>${x.w}V ${S().id === 'rugby' && !x.d ? '' : `${x.d}N `}${x.l}D</b>
+      <em>${x.n ? `${U.pct(x.w / x.n, 0)} de victoires · ${U.fmt(x.gf, 1)} ${unit} pour, ${U.fmt(x.ga, 1)} contre` : 'aucun match'}</em></div>`;
+    const cum = all.reduce((acc, x) => (acc.push((acc[acc.length - 1] || 0) + matchPts(x.match, id)), acc), [0]);
+    const next = P().matches().filter(m => (m.home === id || m.away === id) && P().status(m, now).s !== 'ft' && m.status !== 'off').sort((a, b) => a.kickoff - b.kickoff).slice(0, 4);
+    let html = `<div class="team-h">${badge(T, true)}<div><h1>${esc(T.name)} ${favBtn(T)}</h1>
+      <p class="sub">${lgIcon(L)} ${esc(L.name)}${rk ? ` · <b>${ord(rk.rank)}</b> avec ${rk.pts} pts` : ''} · ${tot.n} matchs joués cette saison (toutes compétitions suivies)</p></div></div>
+      <div class="tiles">${box('Saison', tot)}${box('À domicile', dom)}${box('À l’extérieur', ext)}</div>`;
+    if (all.length >= 3) {
+      html += `<section class="card pad"><div class="sim-head"><h3>Saison</h3><span class="kicker">Points cumulés · écarts de score</span></div>
+        ${App.charts.lines([{ pts: cum, color: '#4ade80', label: `${esc(T.name)} · ${U.fmt(cum[cum.length - 1] / all.length, 2)} pt/match` }],
+          { h: 180, area: 1, xlabels: [[0, 'début'], [cum.length - 1, 'dernier']], label: 'Points cumulés' })}
+        ${diffBars(all.slice(-20), T)}</section>`;
+    }
+    if (next.length) {
+      html += `<h2 class="h2">Prochains matchs</h2><section class="lgroup">${next.map(m => matchCard(m, now, rankCtx(m.league))).join('')}</section>`;
+    }
+    html += `<div class="two"><section class="card pad"><h3>Derniers résultats</h3>${formList(T, now)}</section>
+      <section class="card pad"><h3>À domicile / à l’extérieur</h3><ul class="flist">${all.slice(-12).reverse().map(x => `<li><span class="mute">${U.shortDate(x.match.kickoff)}</span>
+        <span>${x.home ? 'Domicile' : 'Extérieur'} · ${esc(x.opp.name)}</span><b>${x.gf}-${x.ga}</b><span class="pill ${x.res}">${x.res}</span></li>`).join('')}</ul></section></div>`;
+    el.innerHTML = html;
+  }
+  const teamLink = T => `<a class="tlink" href="${link('/equipe/' + T.id)}">${esc(T.name)}</a>`;
 
   function classements(el, r) {
     const lg = r.q.l || P().leagues()[0].id;
@@ -843,9 +905,9 @@ App.views = (() => {
   }
 
   return {
-    matchs, match, classements, paris, reglages,
+    matchs, match, classements, equipe, paris, reglages,
     // Petits composants partagés avec les autres pages (bilan.js, combo.js).
     aiCardFor: m => aiCard(m, Date.now()),
-    h: { matchPts, aiHtml, link, badge, lgIcon, chips, leagueChips, empty, vclass, doubtTag, favBtn, matchRow, profit, avatar, aiCard, addBtn, formList },
+    h: { matchPts, teamLink, aiHtml, link, badge, lgIcon, chips, leagueChips, empty, vclass, doubtTag, favBtn, matchRow, profit, avatar, aiCard, addBtn, formList },
   };
 })();

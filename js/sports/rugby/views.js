@@ -221,7 +221,7 @@
     return `<section class="card"><div class="scroll"><table class="tbl stand">
       <thead><tr><th class="r">#</th><th>Équipe</th><th class="r">J</th><th class="r">V</th><th class="r">N</th><th class="r">D</th><th class="r hm">PP</th><th class="r hm">PC</th><th class="r">Diff</th><th class="r" title="Essais marqués">Ess.</th><th class="r" title="Bonus offensif">BO</th><th class="r" title="Bonus défensif">BD</th><th class="r">Pts</th><th>Forme</th></tr></thead>
       <tbody>${rows.map((x, i) => `<tr class="${highlight.includes(x.team.id) ? 'hl' : ''}">
-        <td class="r mute">${i + 1}</td><td><span class="tcell">${badge(x.team)} ${esc(x.team.name)} ${favBtn(x.team)}</span></td>
+        <td class="r mute">${i + 1}</td><td><span class="tcell">${badge(x.team)} ${h().teamLink(x.team)} ${favBtn(x.team)}</span></td>
         <td class="r">${x.p}</td><td class="r">${x.w}</td><td class="r">${x.d}</td><td class="r">${x.l}</td>
         <td class="r hm">${x.gf}</td><td class="r hm">${x.ga}</td><td class="r">${x.gf - x.ga > 0 ? '+' : ''}${x.gf - x.ga}</td>
         <td class="r">${x.noTries === x.p ? '–' : x.tf}</td><td class="r">${x.noTries === x.p ? '–' : x.bo}</td><td class="r">${x.bd}</td>
