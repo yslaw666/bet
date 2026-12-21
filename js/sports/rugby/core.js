@@ -179,13 +179,29 @@ App.rugbyCore = data => {
     return { list, teamTries: x.tries, played: x.played, lineup: !!inLu };
   }
 
+  // XV habituel d'un club avant un match : les 15 joueurs les plus souvent titulaires sur les compositions connues.
+  // Renvoie ceux qui ne sont pas titulaires pour ce match (absents ou sur le banc), ou null si on manque de données.
+  function regulars(m, teamId) {
+    const side = x => (x.home === teamId ? 'home' : x.away === teamId ? 'away' : null);
+    const s0 = side(m);
+    if (!m.lineup || !s0 || !m.lineup[s0]) return null;
+    const prev = matches.filter(x => x.lineup && x.kickoff < m.kickoff && side(x) && x.lineup[side(x)]);
+    if (prev.length < 4) return null;
+    const c = {};
+    for (const x of prev) for (const p of x.lineup[side(x)]) if (p.j <= 15) c[p.n] = (c[p.n] || 0) + 1;
+    const top = Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 15);
+    const now = new Map(m.lineup[s0].map(p => [p.n, p.j]));
+    const out = top.filter(([n]) => !(now.get(n) <= 15)).map(([n, k]) => ({ n, starts: k, bench: now.has(n) }));
+    return { games: prev.length, out };
+  }
+
   function roundLabel(m) {
     if (m.round) return `Journée ${m.round}`;
     return '';
   }
 
   return {
-    sport: 'rugby', roundLabel, scorersFor, bonus, events,
+    sport: 'rugby', roundLabel, scorersFor, regulars, bonus, events,
     ai: id => (data.ai && data.ai[id]) || null,
     // Pronostic enregistré avant le match (scripts/preds.mjs), pour la page Bilan.
     pred: id => (data.preds && data.preds[id]) || null,

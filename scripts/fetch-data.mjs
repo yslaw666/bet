@@ -125,6 +125,25 @@ async function fetchLeague(L, teams) {
   return matches;
 }
 
+// ---------- Saison dernière ----------
+// Résultats de la saison passée des 5 championnats : point de départ du modèle. Relevés une fois par saison.
+async function fetchPrevSeason(now, prev) {
+  const d = new Date(now);
+  const y = (d.getUTCMonth() >= 6 ? d.getUTCFullYear() : d.getUTCFullYear() - 1) - 1;
+  if (prev && prev.prevSeason && prev.prevSeason.y === y && prev.prevSeason.list.length > 1000) return prev.prevSeason;
+  const list = [];
+  for (const L of LEAGUES.filter(l => !l.cup)) {
+    const { body } = await fdGet(`competitions/${L.fd}/matches?season=${y}`);
+    for (const m of body.matches || []) {
+      const ft = m.score && m.score.fullTime;
+      if (m.status !== 'FINISHED' || !ft || ft.home == null || !m.homeTeam.id || !m.awayTeam.id) continue;
+      list.push({ league: L.id, home: 'fd' + m.homeTeam.id, away: 'fd' + m.awayTeam.id, fh: ft.home, fa: ft.away, kickoff: Date.parse(m.utcDate) });
+    }
+  }
+  log(`Saison dernière : ${list.length} résultats relevés`);
+  return { y, list };
+}
+
 // ---------- Buteurs : football-data.org ----------
 // Tous les buteurs de la saison d'une compétition : buts, passes décisives, penalties, matchs joués.
 async function fetchScorers(L) {
@@ -417,6 +436,9 @@ async function main() {
   };
 
   // Pronostics enregistrés avant chaque match, pour la page Bilan (voir scripts/preds.mjs).
+  try { data.prevSeason = await fetchPrevSeason(now, prev); }
+  catch (e) { errors.push(`Saison dernière : ${e.message}`); data.prevSeason = (prev && prev.prevSeason) || null; }
+
   try { data.preds = await addPreds(data, prev, now, log); }
   catch (e) { errors.push(`Bilan : ${e.message}`); data.preds = (prev && prev.preds) || {}; }
 

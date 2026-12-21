@@ -54,6 +54,23 @@
       : `<p class="note">Compositions pas encore annoncées (elles sortent en général 2 jours avant le match) : vérifie que le joueur joue avant de parier.</p>`;
   }
 
+  // Titulaires habituels qui ne commencent pas le match : à regarder avant de parier (non compté dans les probabilités).
+  function regularsCard(m, H, A) {
+    if (!m.lineup || !P().regulars) return '';
+    const col = T => {
+      const x = P().regulars(m, T.id);
+      if (!x) return `<div><h4 class="sim-h4">${h().badge(T)} ${esc(T.name)}</h4><p class="mute small">Pas assez de compositions connues pour ce club.</p></div>`;
+      const n = x.out.length;
+      return `<div><h4 class="sim-h4">${h().badge(T)} ${esc(T.name)} <span class="tag${n >= 6 ? ' bad' : ''}">${15 - n}/15 titulaires habituels</span></h4>
+        ${n ? `<ul class="abs">${x.out.map(p => `<li><b>${esc(p.n)}</b> <span class="mute small">${p.bench ? 'sur le banc' : 'absent'} · ${p.starts} titularisation${p.starts > 1 ? 's' : ''} sur ${x.games}</span></li>`).join('')}</ul>`
+          : '<p class="mute small">XV habituel au complet.</p>'}</div>`;
+    };
+    return `<section class="card regs"><h4 class="sim-h4 big">Compositions : qui manque ?</h4>
+      <div class="sim-grid">${col(H)}${col(A)}</div>
+      <p class="note">Les 15 joueurs les plus souvent titulaires de chaque club, absents de ce XV de départ. Vérifié sur les matchs de la saison :
+      une équipe très remaniée fait en moyenne un peu moins bien que prévu, mais l'effet est trop irrégulier pour l'ajouter aux probabilités. À toi d'en juger.</p></section>`;
+  }
+
   function scorersBlock(r, H, A, m) {
     if (!r.scorers) return `<p class="note">Pas de données de marqueurs d'essais pour ce match (le détail des essais n'est pas disponible pour cette compétition).</p>`;
     const tag = p => (p.sel === 'tit' ? `<span class="tag">n°${p.j}</span>` : p.sel === 'remp' ? `<span class="tag">remp. n°${p.j}</span>` : p.sel === 'abs' ? `<span class="tag bad">non retenu</span>` : '');
@@ -128,7 +145,7 @@
   function analyseTab(m, H, A, now) {
     const an = R.analyse(m);
     const started = P().status(m, now).s !== 'upcoming';
-    let html = simCard(m, H, A, an);
+    let html = regularsCard(m, H, A) + simCard(m, H, A, an);
     if (!m.odds) html += `<p class="note">Pas encore de cotes pour ce match : les probabilités viennent du modèle seul.</p>`;
     else if (started) html += `<p class="note">Le match a commencé : les cotes ci-dessous sont celles d'avant-match.</p>`;
     html += `<section class="card"><div class="scroll"><table class="tbl an">

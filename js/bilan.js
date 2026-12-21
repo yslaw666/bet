@@ -37,6 +37,7 @@
     const leagues = {};
     const cmp = { n: 0, model: blank(), market: blank(), mix: blank() };
     const tot = { n: 0, hit: 0 };
+    const conf = { hi: { n: 0, hit: 0, p: 0 }, mid: { n: 0, hit: 0, p: 0 }, low: { n: 0, hit: 0, p: 0 } };
     const run = [];   // réussite cumulée, match après match
     const res3 = [];
 
@@ -54,6 +55,8 @@
         const i = BINS.findIndex((b, j) => p[k] >= b && p[k] < BINS[j + 1]);
         bins[i].n++; bins[i].p += p[k]; bins[i].y += k === res ? 1 : 0;
       }
+      const cf = App.confidence && App.confidence(p, S().id);
+      if (cf) { const x = conf[cf.k]; x.n++; if (ok) x.hit++; x.p += Math.max(p['1'], p['2']); }
       const L = leagues[m.league] || (leagues[m.league] = { n: 0, hit: 0 });
       L.n++; if (ok) L.hit++;
 
@@ -72,12 +75,51 @@
     const avg = {};
     for (const k of KS) avg[k] = all.n ? freq[k] / all.n : 1 / 3;
     const base = res3.reduce((s, r) => s + brier(avg, r), 0);
-    cache = { key, all, base, avg, bins, leagues, cmp, tot, run, list };
+    cache = { key, all, base, avg, bins, leagues, cmp, tot, run, list, conf };
     return cache;
   }
 
   const cls = v => (v > 0 ? 'good' : v < 0 ? 'bad' : '');
   const tile = (label, val, c = '', sub = '') => `<div class="tile"><small>${label}</small><b class="${c}">${val}</b>${sub ? `<em>${sub}</em>` : ''}</div>`;
+
+  // Dernière journée jouée : réussite et plus grosses surprises.
+  function lastDay(c) {
+    if (!c.list.length) return '';
+    const day = U.dayKey(c.list[c.list.length - 1].m.kickoff);
+    const xs = c.list.filter(x => U.dayKey(x.m.kickoff) === day).map(x => {
+      const p = norm(x.pr.p), res = resultOf(x.m), fav = favOf(p);
+      return { ...x, p, res, fav, ok: fav === res, pf: p[fav] };
+    });
+    const hit = xs.filter(x => x.ok).length;
+    const miss = xs.filter(x => !x.ok).sort((a, b) => b.pf - a.pf).slice(0, 3);
+    const name = id => esc(P().team(id).name);
+    const line = x => `<li><a href="${h().link('/match/' + x.m.id)}"><b>${name(x.m.home)} ${x.m.fh}-${x.m.fa} ${name(x.m.away)}</b></a>
+      <span class="mute small">le site donnait ${x.fav === 'X' ? 'le nul' : name(x.fav === '1' ? x.m.home : x.m.away)} à ${U.pct(x.pf, 0)}</span></li>`;
+    const d = new Date(c.list[c.list.length - 1].m.kickoff).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+    const ou = S().id === 'football' ? xs.filter(x => x.pr.p.O25 != null) : [];
+    const ouHit = ou.filter(x => (x.pr.p.O25 > 0.5) === (x.m.fh + x.m.fa > 2.5)).length;
+    return `<section class="card pad last"><div class="sim-head"><h3>Dernière journée : ${esc(d)}</h3><span class="kicker">${xs.length} matchs</span></div>
+      <div class="tiles in">
+        ${tile('Favori gagnant', `${hit}/${xs.length}`, hit / xs.length >= 0.5 ? 'good' : 'bad')}
+        ${ou.length ? tile('Plus / moins de 2,5 buts', `${ouHit}/${ou.length}`, ouHit / ou.length >= 0.5 ? 'good' : 'bad') : ''}
+      </div>
+      ${miss.length ? `<p class="lbl" style="margin:14px 0 6px">Plus grosses surprises</p><ul class="abs">${miss.map(line).join('')}</ul>` : '<p class="mute">Aucun favori battu : sans faute.</p>'}
+    </section>`;
+  }
+
+  // Réussite selon le niveau de confiance affiché sur les matchs.
+  function confCard(c) {
+    const rows = [['hi', 'Confiance forte', 'cf-hi'], ['mid', 'Confiance moyenne', 'cf-mid'], ['low', 'Match serré', 'cf-low']].filter(([k]) => c.conf[k].n);
+    if (!rows.length) return '';
+    const th = S().id === 'rugby' ? ['75 % ou plus', '60 à 75 %', 'moins de 60 %'] : ['60 % ou plus', '45 à 60 %', 'moins de 45 %'];
+    const ix = { hi: 0, mid: 1, low: 2 };
+    return `<section class="card pad"><div class="sim-head"><h3>Selon le niveau de confiance</h3><span class="kicker">Favori gagnant</span></div>
+      <div class="scroll"><table class="tbl small"><thead><tr><th>Badge</th><th>Favori donné à</th><th class="r">Matchs</th><th class="r">Annoncé</th><th class="r">Réel</th></tr></thead><tbody>
+      ${rows.map(([k, t, cl]) => { const x = c.conf[k]; return `<tr><td><span class="cf ${cl}">${t}</span></td><td class="mute">${th[ix[k]]}</td><td class="r">${x.n}</td>
+        <td class="r">${U.pct(x.p / x.n, 0)}</td><td class="r"><b>${U.pct(x.hit / x.n, 0)}</b></td></tr>`; }).join('')}
+      </tbody></table></div>
+      <p class="note">« Annoncé » : probabilité moyenne donnée au favori. « Réel » : part des matchs qu'il a vraiment gagnés. Si les deux sont proches, tu peux te fier au badge.</p></section>`;
+  }
 
   App.views.bilan = (el, r = { q: {} }) => {
     const onlyLive = r.q.v === 'live';
@@ -105,6 +147,8 @@
       ${tile('Erreur en moins', gain > 0 ? U.pct(gain, 0) : '0 %', gain > 0 ? 'good' : 'bad', 'contre deviner avec les moyennes')}
       ${c.tot.n ? tile(S().id === 'rugby' ? 'Plus / moins de points' : 'Plus / moins de 2,5 buts', U.pct(c.tot.hit / c.tot.n, 0), c.tot.hit / c.tot.n > 0.5 ? 'good' : '', `${c.tot.n} matchs`) : ''}
     </div>`;
+
+    html += lastDay(c) + confCard(c);
 
     // Réussite au fil des matchs + répartition des résultats.
     html += `<div class="bgrid">
@@ -156,7 +200,17 @@
         ${lg.map(L => { const x = c.leagues[L.id]; return `<tr><td><span class="tcell">${h().lgIcon(L)} ${esc(L.name)}</span></td><td class="r">${x.n}</td><td class="r">${U.pct(x.hit / x.n, 0)}</td></tr>`; }).join('')}
         </tbody></table></div></section>`;
     }
-    html += `<p class="note">Sur un ${unit}, même un très bon modèle se trompe souvent : ce qui compte pour gagner de l'argent,
+    html += `<section class="card pad tips"><div class="sim-head"><h3>Bien utiliser les pronostics</h3><span class="kicker">Conseils</span></div>
+      <ul>
+        <li><b>Un favori n'est pas un pari sûr.</b> À 80 %, il perd une fois sur cinq : c'est normal, pas une erreur.</li>
+        <li><b>Évite les matchs serrés</b> (badge orange) : parier sur le vainqueur y revient presque à pile ou face.</li>
+        <li><b>Ajoute ce que le site ne voit pas</b> : absences, rotation avant une coupe d'Europe, enjeu du match, météo.
+          ${S().id === 'rugby' ? 'La carte « Compositions : qui manque ? » sur chaque match t’aide pour les absences.' : ''}</li>
+        <li><b>Une cote faible ne rapporte presque rien</b> : gagner sur la durée, c'est trouver une cote meilleure que la vraie probabilité, pas trouver le favori.</li>
+        <li><b>Mise toujours le même petit montant</b>, fixé à l'avance, et ne cherche jamais à te refaire après une perte.</li>
+        <li><b>Juge sur la durée</b> : un week-end ne prouve rien, regarde ce bilan sur plus de 100 matchs.</li>
+      </ul></section>
+      <p class="note">Sur un ${unit}, même un très bon modèle se trompe souvent : ce qui compte pour gagner de l'argent,
       c'est que les probabilités soient justes.</p>`;
     el.innerHTML = html;
   };

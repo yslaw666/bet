@@ -130,6 +130,18 @@ App.views = (() => {
   }
 
   // Carte d'un match : les deux équipes côte à côte, cote, probabilité, forme ; le favori est surligné.
+  // Niveau de confiance d'un pronostic, d'après la probabilité du favori (seuils propres à chaque sport :
+  // au rugby le nul est rare et les favoris gagnent plus souvent).
+  App.confidence = (p, sportId) => {
+    if (!p || p['1'] == null || p['2'] == null) return null;
+    const top = Math.max(p['1'], p['2']);
+    const [hi, lo] = sportId === 'rugby' ? [0.75, 0.6] : [0.6, 0.45];
+    return top >= hi ? { k: 'hi', label: 'Confiance forte' } : top >= lo ? { k: 'mid', label: 'Confiance moyenne' } : { k: 'low', label: 'Match serré' };
+  };
+
+  const confTip = c => (c.k === 'low' ? 'Les deux équipes sont proches : un pari sur le vainqueur revient presque à pile ou face.'
+    : c.k === 'hi' ? 'Favori net. Voir sur la page Bilan à quelle fréquence ces favoris gagnent vraiment.' : 'Favori, sans plus.');
+
   function matchCard(m, now, ctx = {}) {
     const H = P().team(m.home), A = P().team(m.away);
     const st = P().status(m, now), sc = P().score(m, now);
@@ -152,8 +164,9 @@ App.views = (() => {
     const rl = P().roundLabel ? P().roundLabel(m) : '';
     const live = ['live', 'ht'].includes(st.s);
     const draw = odd('X');
+    const conf = App.confidence(p, S().id);
     return `<a class="mc${live ? ' is-live' : ''}" href="${link('/match/' + m.id)}">
-      <div class="mc-h">${rl ? `<span class="tag">${esc(rl)}</span>` : ''}<span class="mc-w">${statusLong(m, now)}</span></div>
+      <div class="mc-h">${rl ? `<span class="tag">${esc(rl)}</span>` : ''}${conf && st.s === 'upcoming' ? `<span class="cf cf-${conf.k}">${conf.label}</span>` : ''}<span class="mc-w">${statusLong(m, now)}</span></div>
       <div class="mc-b">${side(H, 'h', p1, '1')}<div class="vs">VS${draw ? `<small>N ${draw}</small>` : ''}</div>${side(A, 'a', p2, '2')}</div>
       <div class="mc-f"><span>${h2hLine(m)}</span><span class="go">Voir l'analyse →</span></div>
     </a>`;
@@ -273,6 +286,7 @@ App.views = (() => {
     const st = P().status(m, now);
     const p1 = p ? p['1'] : null, p2 = p ? p['2'] : null, pX = p && p.X != null ? p.X : 0;
     const favSide = p1 != null ? (p1 >= p2 ? 'h' : 'a') : null;
+    const conf = App.confidence(p, S().id);
     const rec = id => {
       const f = P().form(id, 50, m.kickoff);
       const w = f.filter(x => x.res === 'V').length, d = f.filter(x => x.res === 'N').length, l = f.filter(x => x.res === 'D').length;
@@ -297,7 +311,7 @@ App.views = (() => {
     if (mu) tiles.push([`${unit[0].toUpperCase()}${unit.slice(1)} attendus`, `${U.fmt(mu.h, 1)} – ${U.fmt(mu.a, 1)}`, 'simulation']);
     else if (p && p.O25 != null) tiles.push(['Plus de 2,5 buts', U.pct(p.O25, 0), 'probabilité']);
     if (p && pX > 0.01) tiles.push(['Match nul', U.pct(pX, 0), 'probabilité']);
-    return `<div class="mh-tags"><span class="tag">${lgIcon(L)} ${esc(L.name)}</span>${rl ? `<span class="tag">${esc(rl)}</span>` : ''}<span class="tag">${statusLong(m, now)}</span></div>
+    return `<div class="mh-tags"><span class="tag">${lgIcon(L)} ${esc(L.name)}</span>${rl ? `<span class="tag">${esc(rl)}</span>` : ''}<span class="tag">${statusLong(m, now)}</span>${conf && st.s === 'upcoming' ? `<span class="cf cf-${conf.k}" title="${esc(confTip(conf))}">${conf.label}</span>` : ''}</div>
       <div class="duo">${card(H, 'h', p1)}<div class="mh-mid">${sc ? `<div class="big">${sc.h}<i>-</i>${sc.a}</div>` : `<div class="mh-ko">${U.time(m.kickoff)}</div>`}<small>${st.s === 'upcoming' ? 'VS' : ''}</small></div>${card(A, 'a', p2)}</div>
       ${p1 != null ? `<div class="pb2"><div class="pb2-h"><b class="${favSide === 'h' ? 'g' : 'b'}">${esc(H.name)}</b><span class="lbl">Probabilité de victoire</span><b class="${favSide === 'a' ? 'g' : 'b'}">${esc(A.name)}</b></div>
         <div class="pb2-t"><i class="${favSide === 'h' ? 'g' : 'b'}" style="flex:${p1}"></i>${pX > 0.01 ? `<i class="n" style="flex:${pX}"></i>` : ''}<i class="${favSide === 'a' ? 'g' : 'b'}" style="flex:${p2}"></i></div></div>` : ''}

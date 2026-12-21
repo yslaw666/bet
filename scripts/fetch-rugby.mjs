@@ -576,6 +576,25 @@ async function main() {
   }
   if (lineupTodo.length) log(`Compositions : ${lineups} annoncées sur ${lineupTodo.length} matchs regardés`);
 
+  // Compositions des matchs déjà joués (pour connaître le XV habituel de chaque club) : 40 par passage au plus.
+  const pastTodo = matches.filter(m => m.src === 'espn' && m.status === 'ft' && !m.lineup && !m.lineupAt).slice(0, 40);
+  let past = 0;
+  for (const m of pastTodo) {
+    if (Date.now() - T0 > 4 * 60e3) break;
+    try {
+      const lu = await fetchLineup(LEAGUES.find(l => l.id === m.league), m);
+      m.lineupAt = now;
+      if (lu) { m.lineup = lu; past++; }
+    } catch (e) { log(`  composition passée non lue (${m.id}) : ${e.message.slice(0, 60)}`); }
+    await sleep(150);
+  }
+  if (pastTodo.length) log(`Compositions des matchs joués : ${past} relevées sur ${pastTodo.length}`);
+  // Matchs joués : on ne garde que le nom et le numéro de chaque joueur, pour un fichier plus léger.
+  for (const m of matches) {
+    if (m.status !== 'ft' || !m.lineup) continue;
+    for (const s of ['home', 'away']) if (m.lineup[s]) m.lineup[s] = m.lineup[s].map(p => ({ n: p.n, j: p.j }));
+  }
+
   // Cotes : The Odds API, une fois par jour et par compétition qui a un match dans les 3 jours.
   const books = { ...(prev && prev.bookNames) };
   const oddsFetched = { ...(prev && prev.oddsFetched) };

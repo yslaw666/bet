@@ -63,15 +63,24 @@ App.footballCore = data => {
   // Terminé avant l'instant t (et donc connu à ce moment-là).
   const finishedBy = (x, t) => x.kickoff + MATCH_SPAN <= t && status(x).s === 'ft' && x.fh != null && x.fa != null;
 
+  // Modèle : matchs du championnat terminés avant le coup d'envoi, en partant de la saison dernière (data.prevSeason).
   const fitCache = new Map();
+  let prior;
   function fitFor(m) {
     const key = m.league + '@' + m.kickoff;
     if (!fitCache.has(key)) {
       const hist = matches.filter(x => x.league === m.league && finishedBy(x, m.kickoff));
-      fitCache.set(key, App.model.fit(hist));
+      const lg = leagues.find(l => l.id === m.league);
+      const opts = { at: m.kickoff, ...(App.footballModelOpts || {}) };
+      if (!('prior' in opts)) {
+        if (prior === undefined) prior = App.model.priorFrom && App.model.priorFrom(data.prevSeason && data.prevSeason.list);
+        opts.prior = lg && lg.cup ? null : prior;
+      }
+      fitCache.set(key, App.model.fit(hist, opts));
     }
     return fitCache.get(key);
   }
+
 
   function standings(leagueId, now = Date.now()) {
     const rows = {};
