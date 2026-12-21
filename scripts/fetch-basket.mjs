@@ -13,7 +13,7 @@ import * as BM from './basket-model.mjs';
 const PREVIOUS_URL = process.env.PREVIOUS_BASKET_URL;
 const OUT_DIR = new URL('../data/', import.meta.url);
 const DAY = 864e5;
-const T0 = Date.now(), BUDGET_MS = 5 * 60e3;
+const T0 = Date.now(), BUDGET_MS = 7 * 60e3;
 const overBudget = () => Date.now() - T0 > BUDGET_MS;
 const FULL_EVERY_MS = 12 * 3600e3;   // TheSportsDB : toutes les journées deux fois par jour
 const AHEAD = 7 * DAY;
@@ -165,7 +165,7 @@ async function fetchTsdb(L, now, prev, teams, state) {
       byId.set(m.id, m);
     }
     done++;
-    await sleep(2100);
+    await sleep(1600);
   }
   if (full && done === rounds.length) state.full[L.id] = now;
   log(`${L.name} : ${done} journées relues${full ? ' (toutes)' : ''}, ${byId.size} matchs`);
@@ -184,7 +184,7 @@ async function tsdbPrevSeason(L, now, prev) {
       if (e.intHomeScore == null || e.intHomeScore === '') continue;
       list.push({ home: 'b' + e.idHomeTeam, away: 'b' + e.idAwayTeam, fh: Number(e.intHomeScore), fa: Number(e.intAwayScore), kickoff: Date.parse((e.strTimestamp || e.dateEvent) + (e.strTimestamp ? 'Z' : 'T20:00:00Z')) });
     }
-    await sleep(2100);
+    await sleep(1600);
   }
   log(`${L.name} saison dernière : ${list.length} matchs`);
   return { season: key, list };
@@ -213,7 +213,10 @@ async function main() {
   let injuries = (prev && prev.injuries) || {};
   try { injuries = await nbaInjuries(); } catch (e) { errors.push(`Blessés NBA : ${e.message}`); }
 
-  for (const L of LEAGUES.filter(x => x.tsdb)) {
+  // D'abord la saison en cours des deux championnats (ce que le site affiche), puis les saisons précédentes
+  // (seulement utiles au modèle) : ainsi l'Euroligue a ses matchs même si la limite d'appels tombe ensuite.
+  const tsdbLeagues = LEAGUES.filter(x => x.tsdb);
+  for (const L of tsdbLeagues) {
     try { matches = matches.concat(await fetchTsdb(L, now, prev, teams, state)); }
     catch (e) {
       errors.push(`${L.name} : ${e.message}`);
@@ -221,6 +224,8 @@ async function main() {
       for (const m of old) for (const k of [m.home, m.away]) if (prev.teams[k]) teams[k] = prev.teams[k];
       matches = matches.concat(old);
     }
+  }
+  for (const L of tsdbLeagues) {
     try { const p = await tsdbPrevSeason(L, now, prev); if (p) prevSeason[L.id] = p; } catch (e) { errors.push(`${L.name} saison dernière : ${e.message}`); }
   }
   for (const m of matches) for (const k of [m.home, m.away]) if (teams[k] && !teams[k].league) teams[k].league = m.league;
