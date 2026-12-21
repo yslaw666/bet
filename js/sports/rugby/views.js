@@ -5,9 +5,6 @@
   const P = () => R.provider;
   const RM = App.rugbyModel;
   const h = () => App.views.h;
-  const settings = () => App.store.settings();
-  const th = () => settings().threshold / 100;
-  const nw = t => `<span class="nw">${t}</span>`;
 
   const KIND = { try: ['🏉', 'Essai'], ptry: ['🏉', 'Essai de pénalité'], pen: ['🎯', 'Pénalité'], drop: ['🎯', 'Drop'], yc: ['🟨', 'Carton jaune'], rc: ['🟥', 'Carton rouge'] };
   function headEvents(m, H, A, now) {
@@ -25,18 +22,25 @@
       [`${A.name} de 1 à 12 pts`, b(-12, -1)], [`${A.name} de 13 pts ou plus`, b(-999, -13)],
     ];
   }
-  function marginBars(r, H, A) {
+  // Écart final en colonnes : victoires de l'équipe à l'extérieur à gauche (orange), nul au centre, domicile à droite (bleu).
+  function marginCols(r, H, A, h = 130) {
     const bins = [[-999, -21], [-20, -14], [-13, -8], [-7, -1], [0, 0], [1, 7], [8, 13], [14, 20], [21, 999]];
-    const lab = ([lo, hi]) => (lo === 0 ? 'Nul' : lo > 0 ? `${esc(H.short)} ${hi > 900 ? lo + '+' : lo + '-' + hi}` : `${esc(A.short)} ${lo < -900 ? -hi + '+' : -hi + '-' + -lo}`);
-    const ps = bins.map(([lo, hi]) => RM.marginBetween(r, lo, hi));
-    const max = Math.max(...ps);
-    return bins.map((bn, i) => `<div class="hrow w${ps[i] === max ? ' best' : ''}"><span>${lab(bn)}</span><i style="width:${(ps[i] / max) * 100}%"></i><b>${U.pct(ps[i], 0)}</b></div>`).join('');
+    const lab = ([lo, hi]) => (lo === 0 ? '=' : lo > 0 ? (hi > 900 ? `${lo}+` : `${lo}–${hi}`) : (lo < -900 ? `${-hi}+` : `${-hi}–${-lo}`));
+    const items = bins.map(([lo, hi]) => {
+      const p = RM.marginBetween(r, lo, hi);
+      const rng = lo > 0 ? (hi > 900 ? `${lo} pts ou plus` : `${lo} à ${hi} pts`) : (lo < -900 ? `${-hi} pts ou plus` : `${-hi} à ${-lo} pts`);
+      const who = lo === 0 ? 'Match nul' : `${lo > 0 ? H.short : A.short} gagne de ${rng}`;
+      return { label: lab([lo, hi]), v: p, txt: U.pct(p, 0), tip: who, cls: lo === 0 ? 'x' : lo > 0 ? 'h' : 'a' };
+    });
+    return `${App.charts.cols(items, { h, label: 'Écart final' })}
+      <div class="split-k"><span><i class="s-a"></i>${esc(A.short)} gagne</span><span><i class="s-h"></i>${esc(H.short)} gagne</span></div>`;
   }
-  function totalBars(r) {
+  function totalCols(r, h = 130) {
     const bins = [[0, 29], [30, 39], [40, 49], [50, 59], [60, 69], [70, 160]];
-    const ps = bins.map(([lo, hi]) => r.total.slice(lo, hi + 1).reduce((s, x) => s + x, 0));
-    const max = Math.max(...ps);
-    return bins.map(([lo, hi], i) => `<div class="hrow w${ps[i] === max ? ' best' : ''}"><span>${hi > 150 ? lo + '+' : lo + '-' + hi} pts</span><i style="width:${(ps[i] / max) * 100}%"></i><b>${U.pct(ps[i], 0)}</b></div>`).join('');
+    return App.charts.cols(bins.map(([lo, hi]) => {
+      const p = r.total.slice(lo, hi + 1).reduce((s, x) => s + x, 0);
+      return { label: lo === 0 ? '<30' : hi > 150 ? `${lo}+` : `${lo}–${hi}`, v: p, txt: U.pct(p, 0), tip: `${lo === 0 ? 'moins de 30' : hi > 150 ? `${lo} ou plus` : `${lo} à ${hi}`} points dans le match` };
+    }), { h, label: 'Points dans le match' });
   }
   // Écart le plus probable, par tranche de 7 points.
   function likelyMargin(r, H, A) {
@@ -49,42 +53,38 @@
     return best;
   }
 
-  function lineupNote(m) {
-    return m.lineup ? `<p class="note">Compositions officielles prises en compte : les joueurs non retenus sont exclus, les remplaçants comptent pour moitié.</p>`
-      : `<p class="note">Compositions pas encore annoncées (elles sortent en général 2 jours avant le match) : vérifie que le joueur joue avant de parier.</p>`;
-  }
-
   // Titulaires habituels qui ne commencent pas le match : à regarder avant de parier (non compté dans les probabilités).
   function regularsCard(m, H, A) {
     if (!m.lineup || !P().regulars) return '';
-    const col = T => {
+    const C = App.charts;
+    const col = (T, s) => {
       const x = P().regulars(m, T.id);
-      if (!x) return `<div><h4 class="sim-h4">${h().badge(T)} ${esc(T.name)}</h4><p class="mute small">Pas assez de compositions connues pour ce club.</p></div>`;
+      if (!x) return `<section class="card pad c6"><div class="scl-h">${h().badge(T)}<span>${esc(T.name)}</span></div><p class="mute small">Pas assez de compositions connues.</p></section>`;
       const n = x.out.length;
-      return `<div><h4 class="sim-h4">${h().badge(T)} ${esc(T.name)} <span class="tag${n >= 6 ? ' bad' : ''}">${15 - n}/15 titulaires habituels</span></h4>
-        ${n ? `<ul class="abs">${x.out.map(p => `<li><b>${esc(p.n)}</b> <span class="mute small">${p.bench ? 'sur le banc' : 'absent'} · ${p.starts} titularisation${p.starts > 1 ? 's' : ''} sur ${x.games}</span></li>`).join('')}</ul>`
-          : '<p class="mute small">XV habituel au complet.</p>'}</div>`;
+      return `<section class="card pad c6"><div class="scl-h">${h().badge(T)}<span>${esc(T.name)}</span><i class="${s === 'h' ? 's-h' : 's-a'}"></i></div>
+        <div class="xg"><b class="${s}">${15 - n}<small>/15</small></b><small>titulaires habituels</small></div>
+        ${C.meter((15 - n) / 15, { cls: s, big: true, label: `${15 - n} titulaires habituels sur 15` })}
+        ${n ? `<ul class="abs">${x.out.map(p => `<li><b>${esc(p.n)}</b> <span class="mute small">${p.bench ? 'banc' : 'absent'} · ${p.starts}/${x.games} tit.</span></li>`).join('')}</ul>` : ''}
+      </section>`;
     };
-    return `<section class="card regs"><h4 class="sim-h4 big">Compositions : qui manque ?</h4>
-      <div class="sim-grid">${col(H)}${col(A)}</div>
-      <p class="note">Les 15 joueurs les plus souvent titulaires de chaque club, absents de ce XV de départ. Vérifié sur les matchs de la saison :
-      une équipe très remaniée fait en moyenne un peu moins bien que prévu, mais l'effet est trop irrégulier pour l'ajouter aux probabilités. À toi d'en juger.</p></section>`;
+    return `<div class="sec-h"><h2>Compositions</h2><span>les 15 joueurs les plus souvent titulaires</span></div>
+      <div class="bento">${col(H, 'h')}${col(A, 'a')}</div>`;
   }
 
   function scorersBlock(r, H, A, m) {
-    if (!r.scorers) return `<p class="note">Pas de données de marqueurs d'essais pour ce match (le détail des essais n'est pas disponible pour cette compétition).</p>`;
-    const tag = p => (p.sel === 'tit' ? `<span class="tag">n°${p.j}</span>` : p.sel === 'remp' ? `<span class="tag">remp. n°${p.j}</span>` : p.sel === 'abs' ? `<span class="tag bad">non retenu</span>` : '');
-    const table = (T, list) => {
-      const top = list.filter(p => p.sel !== 'abs').sort((a, b) => b.any - a.any).slice(0, 7);
-      if (!top.length) return `<div><h4 class="sim-h4">${h().badge(T)} ${esc(T.name)}</h4><p class="mute small">Pas de données.</p></div>`;
-      return `<div><h4 class="sim-h4">${h().badge(T)} ${esc(T.name)}</h4>
-        <table class="tbl small scorers"><thead><tr><th>Joueur</th><th class="r">Marque</th><th class="r">Cote juste</th><th class="r">Doublé</th></tr></thead>
-        <tbody>${top.map(p => `<tr><td><div class="pl">${h().avatar(p, T)}<div><b>${esc(p.name)}</b> ${tag(p)}<div class="mute small">${p.t} essai${p.t > 1 ? 's' : ''} cette saison</div></div></div></td>
-          <td class="r"><b>${U.pct(p.any, 0)}</b></td><td class="r">${p.any > 0.005 ? U.fmt(1 / p.any) : '–'}</td><td class="r">${U.pct(p.two, 0)}</td></tr>`).join('')}</tbody></table></div>`;
+    if (!r.scorers) return '';
+    const C = App.charts;
+    const tag = p => (p.sel === 'tit' ? `<span class="tag">n°${p.j}</span>` : p.sel === 'remp' ? `<span class="tag">remp.</span>` : '');
+    const list = (T, s, arr) => {
+      const top = arr.filter(p => p.sel !== 'abs').sort((a, b) => b.any - a.any).slice(0, 6);
+      return `<section class="card pad c6"><div class="scl-h">${h().badge(T)}<span>${esc(T.name)}</span><i class="${s === 'h' ? 's-h' : 's-a'}"></i></div>
+        ${top.length ? `<div class="scl">${top.map(p => `<div data-tip="${esc(U.pct(p.any, 0))}|${esc(`${p.name} marque un essai · doublé ${U.pct(p.two, 0)}`)}">${h().avatar(p, T)}
+          <span class="scn"><b>${esc(p.name)} ${tag(p)}</b><small>${p.t} essai${p.t > 1 ? 's' : ''} cette saison</small>${C.meter(p.any, { cls: s, label: `${p.name} ${U.pct(p.any, 0)}` })}</span>
+          <b>${U.pct(p.any, 0)}</b></div>`).join('')}</div>` : '<p class="mute small">Pas de données.</p>'}
+      </section>`;
     };
-    return `<h4 class="sim-h4 big">Marqueurs d'essai potentiels</h4>
-      <div class="sim-grid">${table(H, r.scorers.home)}${table(A, r.scorers.away)}</div>
-      ${lineupNote(m)}`;
+    return `<div class="sec-h"><h2>Marqueurs d'essai</h2><span>${m.lineup ? 'compositions officielles prises en compte' : 'compositions pas encore annoncées : vérifie avant de parier'}</span></div>
+      <div class="bento">${list(H, 'h', r.scorers.home)}${list(A, 'a', r.scorers.away)}</div>`;
   }
 
   function extraBets(r, H, A, lg) {
@@ -104,112 +104,124 @@
     ];
   }
 
+  // Simulation en tuiles : issue, écart, points attendus, colonnes d'écart et de total, bonus, premier essai.
   function simCard(m, H, A, an) {
     const r = an.sim;
+    const C = App.charts, badge = h().badge;
     const lg = P().league(m.league);
-    const out = [[r.p1, `Victoire ${H.name}`], [r.pX, 'Match nul'], [r.p2, `Victoire ${A.name}`]].sort((a, b) => b[0] - a[0]);
-    const fav = out[0];
-    const conf = fav[0] >= 0.75 ? 'forte' : fav[0] >= 0.58 ? 'moyenne' : 'faible';
+    const out = [['1', r.p1, H], ['X', r.pX, null], ['2', r.p2, A]].sort((a, b) => b[1] - a[1]);
+    const fav = out[0], favT = fav[2];
     const lm = likelyMargin(r, H, A);
+    const lmT = lm.lo > 0 ? H : A;
+    const lo = Math.min(Math.abs(lm.lo), Math.abs(lm.hi)), hi = Math.max(Math.abs(lm.lo), Math.abs(lm.hi));
     const bon = (lg && lg.bonus) || { tries: 4, def: 7 };
-    return `<section class="card pad sim">
-      <div class="sim-head"><h3>Prédiction</h3><span class="mute small">${r.n.toLocaleString('fr-FR')} matchs simulés en ${r.ms} ms</span></div>
-      <div class="verdict">
-        <div><small>Issue la plus probable</small><b>${esc(fav[1])}</b><span>${U.pct(fav[0], 0)} des simulations · confiance ${conf}</span></div>
-        <div><small>Écart le plus probable</small><b>${esc(lm.t)}</b><span>${U.pct(lm.p, 0)} des simulations</span></div>
-      </div>
-      <div class="sim-grid">
-        <div><h4>Écart final</h4>${marginBars(r, H, A)}</div>
-        <div><h4>Points dans le match</h4>${totalBars(r)}</div>
-      </div>
-      <div class="facts">
-        <div><small>Points attendus</small><b>${U.fmt(r.lh, 1)} – ${U.fmt(r.la, 1)}</b></div>
-        <div><small>Essais attendus</small><b>${U.fmt(r.triesH, 1)} – ${U.fmt(r.triesA, 1)}</b></div>
-        <div><small>Bonus offensif ${bon.tryDiff ? `(${bon.tryDiff} essais de plus et victoire)` : `(${bon.tries} essais)`}</small><b>${nw(esc(H.short) + ' ' + U.pct(r.boH, 0))} · ${nw(esc(A.short) + ' ' + U.pct(r.boA, 0))}</b></div>
-        <div><small>Bonus défensif (défaite de ${bon.def} pts ou moins)</small><b>${nw(esc(H.short) + ' ' + U.pct(r.bdH, 0))} · ${nw(esc(A.short) + ' ' + U.pct(r.bdA, 0))}</b></div>
-        <div><small>Marque le 1er essai</small><b>${nw(esc(H.short) + ' ' + U.pct(r.firstH, 0))} · ${nw(esc(A.short) + ' ' + U.pct(r.firstA, 0))}</b></div>
-        <div><small>Plus de 40,5 / 50,5 points</small><b>${nw(U.pct(RM.totalOver(r, 40.5), 0))} · ${nw(U.pct(RM.totalOver(r, 50.5), 0))}</b></div>
-      </div>
-      ${scorersBlock(r, H, A, m)}
-      <h4 class="sim-h4">Autres paris (calculés par la simulation)</h4>
+    const noTry = Math.max(0, 1 - r.firstH - r.firstA);
+    return `<div class="bento sim">
+      <section class="card pad c5 b-verdict">
+        <span class="kicker">Issue la plus probable</span>
+        <div class="hero-t">${favT ? badge(favT) : ''}${favT ? esc(favT.name) : 'Match nul'}</div>
+        <div class="hero-n">${h().favPct(fav[0], r.p1, r.pX, r.p2)}</div>
+        ${C.meter(fav[1], { big: true, cls: fav[0] === '1' ? 'h' : fav[0] === '2' ? 'a' : 'x' })}
+        <span class="hero-s"><b>${r.n.toLocaleString('fr-FR')}</b> matchs simulés</span>
+      </section>
+      <section class="card pad c3 b-score">
+        <span class="kicker">Écart le plus probable</span>
+        <div class="hero-t">${badge(lmT)}${esc(lmT.short)}</div>
+        <div class="hero-n">${hi > 900 ? `${lo}+` : `${lo}–${hi}`}<small class="u"> pts</small></div>
+        <span class="hero-s"><b>${U.pct(lm.p, 0)}</b> des simulations</span>
+      </section>
+      <section class="card pad c4 b-xg">
+        <span class="kicker">Points attendus</span>
+        <div class="xg"><b class="h">${Math.round(r.lh)}</b><i>–</i><b class="a">${Math.round(r.la)}</b></div>
+        ${C.split([{ v: r.lh, cls: 's-h', label: `${H.short} : points attendus`, txt: String(Math.round(r.lh)) }, { v: r.la, cls: 's-a', label: `${A.short} : points attendus`, txt: String(Math.round(r.la)) }], { thin: true })}
+        <div class="split-k"><span><i class="s-h"></i>${U.fmt(r.triesH, 1)} essais</span><span>${U.fmt(r.triesA, 1)} essais<i class="s-a"></i></span></div>
+      </section>
+      <section class="card pad c7"><h3>Écart final</h3>${marginCols(r, H, A, 140)}</section>
+      <section class="card pad c5"><h3>Points dans le match</h3>${totalCols(r, 120)}
+        <div class="sp16"></div>
+        ${C.meters([{ label: 'Plus de 40,5', v: RM.totalOver(r, 40.5), txt: U.pct(RM.totalOver(r, 40.5), 0) }, { label: 'Plus de 50,5', v: RM.totalOver(r, 50.5), txt: U.pct(RM.totalOver(r, 50.5), 0) }])}
+      </section>
+      <section class="card pad c6"><div class="sim-head"><h3>Bonus</h3><span class="tag">${bon.tryDiff ? `+${bon.tryDiff} essais` : `${bon.tries} essais`} · défaite ≤ ${bon.def} pts</span></div>
+        ${C.meters([
+          { label: `Offensif ${esc(H.short)}`, v: r.boH, txt: U.pct(r.boH, 0), cls: 'h' },
+          { label: `Offensif ${esc(A.short)}`, v: r.boA, txt: U.pct(r.boA, 0), cls: 'a' },
+          { label: `Défensif ${esc(H.short)}`, v: r.bdH, txt: U.pct(r.bdH, 0), cls: 'h' },
+          { label: `Défensif ${esc(A.short)}`, v: r.bdA, txt: U.pct(r.bdA, 0), cls: 'a' }])}
+      </section>
+      <section class="card pad c6"><h3>Premier essai</h3>
+        ${C.split([
+          { v: r.firstH, cls: 's-h', label: H.short, txt: U.pct(r.firstH, 0) },
+          { v: noTry, cls: 's-x', label: 'Aucun essai', txt: U.pct(noTry, 0) },
+          { v: r.firstA, cls: 's-a', label: A.short, txt: U.pct(r.firstA, 0) }], { big: true, focus: true })}
+        ${C.splitKey([{ cls: 's-h', label: H.short }, ...(noTry > 0.005 ? [{ cls: 's-x', label: 'Aucun' }] : []), { cls: 's-a', label: A.short }])}
+        <div class="sp16"></div>
+        ${C.meters([{ label: '3 essais ou plus chacun', v: r.both3, txt: U.pct(r.both3, 0) }])}
+      </section>
+    </div>
+    ${scorersBlock(r, H, A, m)}
+    <details class="card pad more"><summary><b>Autres paris</b><span>écarts, totaux, bonus…</span></summary>
       <div class="scroll"><table class="tbl extra">
         <thead><tr><th>Pari</th><th class="r">Proba</th><th class="r">Cote juste</th></tr></thead>
         <tbody>${extraBets(r, H, A, lg).map(([t, p]) => `<tr><td>${esc(t)}</td><td class="r">${U.pct(p, 0)}</td><td class="r"><b>${p > 0.005 ? U.fmt(1 / p) : '–'}</b></td></tr>`).join('')}</tbody>
       </table></div>
-      <p class="note">Cote juste = cote à partir de laquelle le pari devient rentable. Ces paris n'ont pas de cotes dans nos données : compare toi-même.</p>
-      <p class="note">Chaque simulation tire la forme du jour des deux équipes, puis le nombre d'essais, de transformations réussies et de pénalités de chacune,
-      selon son style de jeu cette saison (part des points marqués sur essais, réussite au pied). Même l'issue la plus probable ne se produit que dans ${U.pct(fav[0], 0)} des cas.</p>
-    </section>`;
+      <p class="note">Cote juste = à partir de cette cote, le pari devient rentable.</p>
+    </details>`;
   }
 
   function analyseTab(m, H, A, now) {
     const an = R.analyse(m);
-    const started = P().status(m, now).s !== 'upcoming';
-    let html = regularsCard(m, H, A) + simCard(m, H, A, an);
-    if (!m.odds) html += `<p class="note">Pas encore de cotes pour ce match : les probabilités viennent du modèle seul.</p>`;
-    else if (started) html += `<p class="note">Le match a commencé : les cotes ci-dessous sont celles d'avant-match.</p>`;
-    html += `<section class="card"><div class="scroll"><table class="tbl an">
-      <thead><tr><th>Pari</th><th class="r">Proba</th><th class="r hm">Cote juste</th><th class="r" title="Meilleure cote disponible">Cote max</th></tr></thead><tbody>
-      ${an.rows.map(x => `<tr>
-        <td>${esc(x.label)}</td>
-        <td class="r">${U.pct(x.p)}</td>
-        <td class="r hm">${U.fmt(x.fair)}</td>
-        <td class="r">${x.best ? `<b>${U.fmt(x.best.o)}</b><div class="mute small hm">${esc(x.best.book.name)}</div>` : '–'}</td></tr>`).join('')}
-      </tbody></table></div></section>
-      <p class="note">Proba = simulation à partir des points attendus : un quart vient de notre modèle (attaque et défense de chaque équipe sur les matchs joués,
-      avantage du terrain), trois quarts de l'avis des bookmakers (handicap et total de points).</p>`;
-    return html;
+    return simCard(m, H, A, an) + regularsCard(m, H, A) + h().probList(an);
   }
 
   function iaTab(m, H, A, now) {
     const an = R.analyse(m);
     const r = an.sim;
-    const lg = P().league(m.league);
+    const C = App.charts, badge = h().badge;
     const st = P().status(m, now).s;
     const sc = st === 'ft' ? P().score(m, now) : null;
     const res = sc ? (sc.h > sc.a ? '1' : sc.h < sc.a ? '2' : 'X') : null;
-    const fav = [['1', r.p1, H.name], ['X', r.pX, 'Match nul'], ['2', r.p2, A.name]].sort((a, b) => b[1] - a[1])[0];
+    const fav = [['1', r.p1], ['X', r.pX], ['2', r.p2]].sort((a, b) => b[1] - a[1])[0];
+    const favT = fav[0] === '1' ? H : fav[0] === '2' ? A : null;
     const lm = likelyMargin(r, H, A);
-    const all = r.scorers ? [...r.scorers.home.map(p => ({ ...p, T: H })), ...r.scorers.away.map(p => ({ ...p, T: A }))].sort((a, b) => b.any - a.any) : [];
-    const mark = ok => (sc ? `<i class="ok ${ok ? 'y' : 'n'}" aria-label="${ok ? 'juste' : 'raté'}">${ok ? '✓' : '✗'}</i>` : '');
+    const lmT = lm.lo > 0 ? H : A;
+    const lo = Math.min(Math.abs(lm.lo), Math.abs(lm.hi)), hi = Math.max(Math.abs(lm.lo), Math.abs(lm.hi));
+    const all = r.scorers ? [...r.scorers.home.map(p => ({ ...p, T: H })), ...r.scorers.away.map(p => ({ ...p, T: A }))].filter(p => p.sel !== 'abs').sort((a, b) => b.any - a.any) : [];
     const mg = sc ? sc.h - sc.a : null;
-    const tot = r.lh + r.la;
-    const bonusFav = r.boH >= r.boA ? [H, r.boH] : [A, r.boA];
-    const rows = [
-      ['Vainqueur', fav[0] === 'X' ? 'Match nul' : fav[2], U.pct(fav[1], 0), res && res === fav[0]],
-      ['Écart le plus probable', lm.t, U.pct(lm.p, 0), sc && mg >= lm.lo && mg <= lm.hi],
-      ['Points attendus', `${Math.round(r.lh)} – ${Math.round(r.la)}`, `total ${U.fmt(tot, 0)}`, null],
-      ['Essais attendus', `${U.fmt(r.triesH, 1)} – ${U.fmt(r.triesA, 1)}`, '', null],
-      ['Plus de 45,5 points', RM.totalOver(r, 45.5) >= 0.5 ? 'Oui' : 'Non', U.pct(RM.totalOver(r, 45.5), 0), sc && (sc.h + sc.a > 45.5) === (RM.totalOver(r, 45.5) >= 0.5)],
-      ['Bonus offensif le plus probable', bonusFav[0].name, U.pct(bonusFav[1], 0), null],
+    const o45 = RM.totalOver(r, 45.5);
+    const bonusFav = r.boH >= r.boA ? [H, r.boH, 'h'] : [A, r.boA, 'a'];
+    const pick = (k, v, p, ok, o = {}) => `<div class="pk${o.cls ? ' ' + o.cls : ''}">
+        <span class="lbl">${esc(k)}${sc && ok != null ? `<i class="mc-ok ${ok ? 'y' : 'n'}" aria-label="${ok ? 'juste' : 'raté'}">${ok ? '✓' : '✗'}</i>` : ''}</span>
+        <b>${o.pre || ''}${esc(v)}</b>
+        ${p != null ? `${C.meter(p, { cls: o.m || '', label: `${k} ${U.pct(p, 0)}` })}<small>${o.sub || U.pct(p, 0)}</small>` : `<small>${o.sub || ''}</small>`}
+      </div>`;
+    const picks = [
+      pick('Vainqueur', favT ? favT.name : 'Match nul', fav[1], res ? res === fav[0] : null, { pre: favT ? badge(favT) : '', cls: 'wide', m: fav[0] === '1' ? 'h' : fav[0] === '2' ? 'a' : 'x', sub: h().favPct(fav[0], r.p1, r.pX, r.p2) }),
+      pick('Écart', `${lmT.short} ${hi > 900 ? `${lo}+` : `${lo}–${hi}`} pts`, lm.p, sc ? mg >= lm.lo && mg <= lm.hi : null, { m: lmT === H ? 'h' : 'a' }),
+      pick('Plus de 45,5 pts', o45 >= 0.5 ? 'Oui' : 'Non', Math.max(o45, 1 - o45), sc ? (sc.h + sc.a > 45.5) === (o45 >= 0.5) : null),
+      pick('Points attendus', `${Math.round(r.lh)} – ${Math.round(r.la)}`, null, null, { sub: `${U.fmt(r.triesH, 1)} – ${U.fmt(r.triesA, 1)} essais` }),
+      pick('Bonus offensif', bonusFav[0].short, bonusFav[1], null, { m: bonusFav[2] }),
     ];
-    if (all.length) rows.push(["Marqueur d'essai le plus probable", all[0].name, U.pct(all[0].any, 0), null]);
-    const verdict = sc ? (res === fav[0]
-      ? `<p class="aicheck y">✓ Pronostic juste ! ${res === 'X' ? 'Match nul' : `Vainqueur : ${esc(res === '1' ? H.name : A.name)}`} (${sc.h}-${sc.a})</p>`
-      : `<p class="aicheck n">✗ Pronostic raté : ${res === 'X' ? 'match nul' : `victoire de ${esc(res === '1' ? H.name : A.name)}`} ${sc.h}-${sc.a}</p>`) : '';
-    const badge = h().badge;
+    if (all.length) picks.push(pick('Essai', all[0].name, all[0].any, null, { pre: h().avatar(all[0], all[0].T), cls: 'wide', m: all[0].T === H ? 'h' : 'a' }));
+    const verdict = sc ? `<div class="aicheck ${res === fav[0] ? 'y' : 'n'}"><i class="mc-ok ${res === fav[0] ? 'y' : 'n'}">${res === fav[0] ? '✓' : '✗'}</i>
+        <b>${res === fav[0] ? 'Pronostic juste' : 'Pronostic raté'}</b><span>${esc(H.short)} ${sc.h}–${sc.a} ${esc(A.short)}</span></div>` : '';
     let html = `<section class="card pad aipro">
-      <div class="sim-head"><h3>Pronostic de l'IA</h3><span class="mute small">${st === 'upcoming' ? 'Calculé avec les dernières cotes' : 'Calculé avant le match'}</span></div>
-      <table class="aipro-t"><tbody>${rows.map(([k, v, p, ok]) => `<tr><td>${esc(k)}</td><td class="r"><b>${esc(v)}</b> <span class="mute small nw">${esc(p)}</span>${ok == null ? '' : mark(ok)}</td></tr>`).join('')}</tbody></table>
-      <div class="ai1x2">
-        <small>Probabilité de victoire</small>
-        <div class="row">${badge(H)}<b class="${fav[0] === '1' ? 'top' : ''}">${U.pct(r.p1, 0)}</b><i></i><b class="${fav[0] === 'X' ? 'top' : ''}">${U.pct(r.pX, 0)}</b><i></i><b class="${fav[0] === '2' ? 'top' : ''}">${U.pct(r.p2, 0)}</b>${badge(A)}</div>
-        ${verdict}
-      </div>
+      <div class="sim-head"><h3>Pronostic</h3><span class="tag">${st === 'upcoming' ? 'dernières cotes' : 'avant le match'}</span></div>
+      ${verdict}
+      <div class="pkg">${picks.join('')}</div>
     </section>`;
-    // Tableau des écarts : tranches par équipe, avec l'écart réel encadré après le match.
+    // Tranches d'écart comme chez les bookmakers (carte de chaleur), l'écart réel encadré après le match.
     const bk = buckets(r, H, A);
     const real = sc ? (mg >= 13 ? 0 : mg >= 1 ? 1 : mg === 0 ? 2 : mg >= -12 ? 3 : 4) : -1;
     const max = Math.max(...bk.map(x => x[1]));
-    html += `<section class="card pad aigrid">
-      <h3>Probabilité de chaque écart</h3>
-      <p class="mute small">En % des 100 000 matchs simulés${sc ? ' · encadré : le résultat final' : ''}.</p>
-      <div class="mgrid">${bk.map(([t, p], i) => `<div class="${i === real ? 'real ' : ''}${Math.sqrt(p / max) > 0.6 ? 'hi' : ''}" style="--a:${Math.round((0.12 + 0.88 * Math.sqrt(p / max)) * 100)}%"><b>${U.fmt(p * 100, 0)} %</b><small>${esc(t)}</small></div>`).join('')}</div>
-      <div class="sim-grid"><div><h4>Écart final (détail)</h4>${marginBars(r, H, A)}</div><div><h4>Points dans le match</h4>${totalBars(r)}</div></div>
+    html += `<section class="card pad aigrid"><h3>Chaque écart</h3>
+      <div class="mgrid">${bk.map(([t, p], i) => `<div class="${C.heat(p / max).cls}${i === real ? ' real' : ''}" tabindex="0" data-tip="${esc(U.pct(p, 1))}|${esc(t)}"><b>${U.fmt(p * 100, 0)} %</b><small>${esc(t)}</small></div>`).join('')}</div>
+      <div class="bento in">
+        <div class="c6"><h4 class="lbl">Écart (détail)</h4>${marginCols(r, H, A, 110)}</div>
+        <div class="c6"><h4 class="lbl">Points dans le match</h4>${totalCols(r, 110)}</div>
+      </div>
     </section>`;
     html += h().aiCard(m, now) || `<section class="card pad ai"><div class="sim-head"><h3>Analyse IA</h3></div>
-      <p class="mute">${st === 'upcoming' ? "L'analyse rédigée par l'IA arrive dans les 36 heures avant le coup d'envoi." : "Pas d'analyse rédigée pour ce match."}</p></section>`;
-    html += `<p class="note">À titre d'information : ce n'est pas une certitude, et aucun pari n'est sûr.</p>`;
+      <p class="mute">${st === 'upcoming' ? "Arrive dans les 36 h avant le coup d'envoi." : "Pas d'analyse rédigée pour ce match."}</p></section>`;
     return html;
   }
 
@@ -218,17 +230,18 @@
     const { badge, favBtn } = h();
     const lg = P().league(leagueId);
     const noTries = rows.some(x => x.noTries);
+    const top = Math.max(1, ...rows.map(x => x.pts));
     return `<section class="card"><div class="scroll"><table class="tbl stand">
-      <thead><tr><th class="r">#</th><th>Équipe</th><th class="r">J</th><th class="r">V</th><th class="r">N</th><th class="r">D</th><th class="r hm">PP</th><th class="r hm">PC</th><th class="r">Diff</th><th class="r" title="Essais marqués">Ess.</th><th class="r" title="Bonus offensif">BO</th><th class="r" title="Bonus défensif">BD</th><th class="r">Pts</th><th>Forme</th></tr></thead>
+      <thead><tr><th class="r">#</th><th>Équipe</th><th class="r">Pts</th><th class="r">J</th><th class="r">V</th><th class="r">N</th><th class="r">D</th><th class="r">Diff</th><th class="r" title="Essais marqués">Ess.</th><th class="r" title="Bonus offensif">BO</th><th class="r" title="Bonus défensif">BD</th><th>Forme</th></tr></thead>
       <tbody>${rows.map((x, i) => `<tr class="${highlight.includes(x.team.id) ? 'hl' : ''}">
         <td class="r mute">${i + 1}</td><td><span class="tcell">${badge(x.team)} ${h().teamLink(x.team)} ${favBtn(x.team)}</span></td>
+        <td class="r"><span class="ptsb"><i><u style="width:${((Math.max(0, x.pts) / top) * 100).toFixed(1)}%"></u></i><b>${x.pts}</b></span></td>
         <td class="r">${x.p}</td><td class="r">${x.w}</td><td class="r">${x.d}</td><td class="r">${x.l}</td>
-        <td class="r hm">${x.gf}</td><td class="r hm">${x.ga}</td><td class="r">${x.gf - x.ga > 0 ? '+' : ''}${x.gf - x.ga}</td>
+        <td class="r" title="${x.gf} points pour, ${x.ga} contre">${x.gf - x.ga > 0 ? '+' : ''}${x.gf - x.ga}</td>
         <td class="r">${x.noTries === x.p ? '–' : x.tf}</td><td class="r">${x.noTries === x.p ? '–' : x.bo}</td><td class="r">${x.bd}</td>
-        <td class="r"><b>${x.pts}</b></td>
         <td><span class="pills sm">${P().form(x.team.id, 5).reverse().map(f => `<span class="pill ${f.res}">${f.res}</span>`).join('')}</span></td></tr>`).join('')}
       </tbody></table></div></section>
-      ${noTries ? `<p class="note">${lg && lg.id === 'prod2' ? 'Pro D2 : le nombre d\'essais de chaque match n\'est pas dans nos données, donc les bonus offensifs ne sont pas comptés : le classement officiel peut avoir quelques points de plus.' : 'Pour quelques matchs, le détail des essais manque : leur bonus offensif n\'est pas compté.'}</p>` : ''}`;
+      ${noTries ? `<p class="note">${lg && lg.id === 'prod2' ? 'Pro D2 : sans le nombre d\'essais, les bonus offensifs ne sont pas comptés.' : 'Détail des essais manquant pour quelques matchs : bonus offensif non compté.'}</p>` : ''}`;
   }
 
   R.views = { headEvents, analyseTab, iaTab, standingsTable };

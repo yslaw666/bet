@@ -4,6 +4,7 @@ App.views = (() => {
   const esc = U.esc;
   const S = () => App.sport();
   const P = () => S().provider;
+  const C = () => App.charts;
   const settings = () => App.store.settings();
   const th = () => settings().threshold / 100;
 
@@ -97,37 +98,74 @@ App.views = (() => {
     if (f !== 'live') html += dayRecap(list, now);
 
     let body = '';
-    for (const L of P().leagues()) {
-      const ms = list.filter(m => m.league === L.id).sort((a, b) => a.kickoff - b.kickoff);
-      if (!ms.length) continue;
-      const ctx = rankCtx(L.id);
-      body += `<section class="lgroup"><div class="lg-h">${lgIcon(L)}<b>${esc(L.name)}</b><small>${esc(L.country || '')}</small><span class="lg-n">${ms.length} match${ms.length > 1 ? 's' : ''}</span></div>
-        ${ms.map(m => matchCard(m, now, ctx)).join('')}</section>`;
+    const leagues = new Set(list.map(m => m.league));
+    if (list.length <= 12 && leagues.size > 1) {
+      // Peu de matchs : une seule grille par heure de début, le championnat écrit sur chaque carte.
+      const ctx = {};
+      for (const id of leagues) Object.assign(ctx, rankCtx(id));
+      body = `<section class="lgroup"><div class="mc-grid">${list.slice().sort((a, b) => a.kickoff - b.kickoff).map(m => matchCard(m, now, ctx, { league: true })).join('')}</div></section>`;
+    } else {
+      for (const L of P().leagues()) {
+        const ms = list.filter(m => m.league === L.id).sort((a, b) => a.kickoff - b.kickoff);
+        if (!ms.length) continue;
+        const ctx = rankCtx(L.id);
+        body += `<section class="lgroup"><div class="lg-h">${lgIcon(L)}<b>${esc(L.name)}</b><small>${esc(L.country || '')}</small><span class="lg-n">${ms.length} match${ms.length > 1 ? 's' : ''}</span></div>
+          <div class="mc-grid">${ms.map(m => matchCard(m, now, ctx)).join('')}</div></section>`;
+      }
     }
     html += body || empty(f === 'live' ? 'Aucun match en direct pour le moment.' : 'Aucun match ce jour-là.');
     el.innerHTML = html;
   }
 
-  // « À retenir » : les favoris les plus nets, les matchs serrés et (foot) les nuls possibles du jour.
+  // « À retenir » : petites tuiles en tête de page (favoris nets, matchs serrés, nuls possibles au foot).
+  // Tuile « le jour en un coup d'œil » : confiance des pronostics à venir (barre), favoris gagnants des matchs finis (carrés).
+  function dayPulse(list, now) {
+    const withP = list.map(m => ({ m, st: P().status(m, now).s, p: (safeAnalyse(m) || {}).pred })).filter(x => x.p && x.p['1'] != null && x.p['2'] != null);
+    if (!withP.length) return '';
+    const up = withP.filter(x => x.st === 'upcoming');
+    const cnt = { hi: 0, mid: 0, low: 0 };
+    for (const x of up) cnt[App.confidence(x.p, S().id).k]++;
+    const done = withP.filter(x => x.st === 'ft').map(x => {
+      const sc = P().score(x.m, now);
+      if (!sc) return null;
+      const pX = x.p.X != null && !S().noDraw ? x.p.X : 0;
+      const fk = pX > Math.max(x.p['1'], x.p['2']) ? 'X' : x.p['1'] >= x.p['2'] ? '1' : '2';
+      const res = sc.h > sc.a ? '1' : sc.h < sc.a ? '2' : 'X';
+      return { m: x.m, ok: fk === res, sc };
+    }).filter(Boolean);
+    const ok = done.filter(x => x.ok).length;
+    const parts = [
+      { v: cnt.hi, cls: 's-v', label: 'Favori net', txt: String(cnt.hi) },
+      { v: cnt.mid, cls: 's-vm', label: 'Favori', txt: String(cnt.mid) },
+      { v: cnt.low, cls: 's-n', label: 'Serré', txt: String(cnt.low) },
+    ];
+    return `<div class="story k-day">
+        ${up.length ? `<span class="st-n"><b>${up.length}</b><small>match${up.length > 1 ? 's' : ''} à venir</small></span>${C().split(parts, { min: 0.1, focus: true })}<div class="split-k">${parts.filter(x => x.v).map(x => `<span><i class="${x.cls}"></i>${x.label}</span>`).join('')}</div>` : ''}
+        ${done.length ? `<span class="st-n"><b>${ok}/${done.length}</b><small>favoris gagnants</small></span>
+          <span class="hits sm">${done.map(x => `<a class="${x.ok ? 'y' : 'n'}" href="${link('/match/' + x.m.id)}" data-tip="${x.sc.h}-${x.sc.a}|${esc(`${P().team(x.m.home).short || P().team(x.m.home).name} – ${P().team(x.m.away).short || P().team(x.m.away).name} · ${x.ok ? 'favori gagnant' : 'raté'}`)}" aria-label="${x.ok ? 'Pronostic juste' : 'Pronostic raté'}">${x.ok ? '✓' : '✗'}</a>`).join('')}</span>` : ''}
+      </div>`;
+  }
+
   function dayRecap(list, now) {
+    const pulse = dayPulse(list, now);
     const up = list.filter(m => P().status(m, now).s === 'upcoming').map(m => ({ m, p: (safeAnalyse(m) || {}).pred })).filter(x => x.p && x.p['1'] != null);
-    if (up.length < 3) return '';
+    if (up.length < 3) return pulse ? `<div class="stories" aria-label="À retenir">${pulse}</div>` : '';
     const top = x => Math.max(x.p['1'], x.p['2']);
-    const name = id => esc(P().team(id).name);
     const fav = x => (x.p['1'] >= x.p['2'] ? x.m.home : x.m.away);
-    const item = (x, txt) => `<li><a href="${link('/match/' + x.m.id)}"><b>${name(x.m.home)} – ${name(x.m.away)}</b></a> <span class="mute small">${U.time(x.m.kickoff)} · ${txt}</span></li>`;
     const strong = up.filter(x => App.confidence(x.p, S().id).k === 'hi').sort((a, b) => top(b) - top(a)).slice(0, 4);
-    const close = up.filter(x => App.confidence(x.p, S().id).k === 'low').sort((a, b) => top(a) - top(b)).slice(0, 3);
-    const draws = S().id === 'football' ? up.filter(x => x.p.X >= DRAW_HINT).sort((a, b) => b.p.X - a.p.X).slice(0, 3) : [];
-    const col = (t, cl, xs, f) => xs.length ? `<div><p class="lbl"><span class="cf ${cl}">${t}</span></p><ul class="abs">${xs.map(f).join('')}</ul></div>` : '';
-    const cols = [
-      col('Favoris nets', 'cf-hi', strong, x => item(x, `${name(fav(x))} à ${U.pct(top(x), 0)}`)),
-      col('Matchs serrés', 'cf-low', close, x => item(x, `${U.pct(x.p['1'], 0)} / ${U.pct(x.p['2'], 0)}`)),
-      col('Nul possible', 'cf-mid', draws, x => item(x, `nul à ${U.pct(x.p.X, 0)}`)),
-    ].filter(Boolean);
-    if (!cols.length) return '';
-    return `<section class="card pad recap"><div class="sim-head"><h3>À retenir</h3><span class="kicker">${up.length} matchs à venir ce jour</span></div>
-      <div class="recap-g">${cols.join('')}</div></section>`;
+    const close = up.filter(x => App.confidence(x.p, S().id).k === 'low').sort((a, b) => top(a) - top(b)).slice(0, 2);
+    const draws = S().id === 'football' ? up.filter(x => x.p.X >= DRAW_HINT).sort((a, b) => b.p.X - a.p.X).slice(0, 2) : [];
+    const both = x => badge(P().team(x.m.home)) + badge(P().team(x.m.away));
+    const story = (x, k, tag, big, crests) => `<a class="story k-${k}" href="${link('/match/' + x.m.id)}">
+        <span><span class="cf cf-${k}">${tag}</span></span>
+        <span class="st-n">${crests}<b>${big}</b></span>
+        <span class="st-m">${esc(P().team(x.m.home).name)} – ${esc(P().team(x.m.away).name)}<small>${U.time(x.m.kickoff)}</small></span></a>`;
+    const items = [
+      ...strong.map(x => story(x, 'hi', 'Favori net', U.pct(top(x), 0), badge(P().team(fav(x))))),
+      ...close.map(x => story(x, 'low', 'Match serré', `${Math.round(x.p['1'] * 100)}–${Math.round(x.p['2'] * 100)}`, both(x))),
+      ...draws.map(x => story(x, 'draw', 'Nul possible', U.pct(x.p.X, 0), both(x))),
+    ];
+    return items.length || pulse ? `<div class="stories" aria-label="À retenir">${pulse}${items.join('')}</div>` : '';
   }
   const DRAW_HINT = 0.29; // au-delà, le nul est presque aussi probable que la victoire d'une des deux équipes
 
@@ -141,19 +179,23 @@ App.views = (() => {
     try { return S().analyse(m); } catch (e) { return null; }
   }
   const ord = n => (n === 1 ? '1er' : `${n}e`);
-  function dots(teamId, before) {
-    const f = P().form(teamId, 5, before).reverse();
-    return f.length ? `<span class="dots">${f.map(x => `<i class="${x.res}" title="${esc(x.opp.name)} ${x.gf}-${x.ga}"></i>`).join('')}</span>` : '';
+  // Forme en carrés avec la lettre (V / N / D), du plus ancien au plus récent.
+  function formPills(teamId, before, n = 5) {
+    const f = P().form(teamId, n, before).reverse();
+    return f.length ? `<span class="pills sm" aria-label="Forme : ${f.map(x => x.res).join(' ')}">${f.map(x => `<span class="pill ${x.res}" title="${esc(x.opp.name)} ${x.gf}-${x.ga}">${x.res}</span>`).join('')}</span>` : '';
   }
-  function h2hLine(m) {
-    const hh = P().h2h(m.home, m.away, m.kickoff);
-    if (!hh.length) return '';
-    let w = 0, l = 0;
-    for (const x of hh) { const gh = x.home === m.home ? x.fh : x.fa, ga = x.home === m.home ? x.fa : x.fh; if (gh > ga) w++; else if (gh < ga) l++; }
-    return `H2H <b>${w}-${l}</b>`;
+  // Barre 1 / N / 2 d'un match (bleu domicile, gris nul, orange extérieur).
+  // 1 / N / 2 en texte, arrondis pour faire 100 % au total (nul ignoré sous 0,5 %).
+  const pct3 = (p1, pX, p2) => U.pcts([p1, pX > 0.005 ? pX : 0, p2]);
+  const favPct = (k, p1, pX, p2) => pct3(p1, pX, p2)[{ 1: 0, X: 1, 2: 2 }[k]];
+  function probSplit(H, A, p1, pX, p2, o = {}) {
+    const [t1, tX, t2] = pct3(p1, pX, p2);
+    return C().split([
+      { v: p1, cls: 's-h', label: H.name, txt: t1 },
+      ...(pX > 0.005 ? [{ v: pX, cls: 's-x', label: 'Match nul', txt: tX }] : []),
+      { v: p2, cls: 's-a', label: A.name, txt: t2 },
+    ], { aria: `Probabilités : ${H.name} ${t1}${pX > 0.005 ? `, nul ${tX}` : ''}, ${A.name} ${t2}`, ...o });
   }
-
-  // Carte d'un match : les deux équipes côte à côte, cote, probabilité, forme ; le favori est surligné.
   // Niveau de confiance d'un pronostic, d'après la probabilité du favori (seuils propres à chaque sport :
   // au rugby le nul est rare et les favoris gagnent plus souvent).
   App.confidence = (p, sportId) => {
@@ -166,33 +208,41 @@ App.views = (() => {
   const confTip = c => (c.k === 'low' ? 'Les deux équipes sont proches : un pari sur le vainqueur revient presque à pile ou face.'
     : c.k === 'hi' ? 'Favori net. Voir sur la page Bilan à quelle fréquence ces favoris gagnent vraiment.' : 'Favori, sans plus.');
 
-  function matchCard(m, now, ctx = {}) {
+  // Carte d'un match : logos, heure ou score au centre, forme en carrés, barre 1 / N / 2 et cotes.
+  // o.date : écrire la date sous l'heure (listes sur plusieurs jours).
+  function matchCard(m, now, ctx = {}, o = {}) {
     const H = P().team(m.home), A = P().team(m.away);
     const st = P().status(m, now), sc = P().score(m, now);
     const an = safeAnalyse(m), p = an && an.pred;
-    const p1 = p ? p['1'] : null, p2 = p ? p['2'] : null;
-    const favSide = p1 != null && p2 != null ? (p1 >= p2 ? 'h' : 'a') : null;
-    const won = st.s === 'ft' && sc ? (sc.h > sc.a ? 'h' : sc.h < sc.a ? 'a' : 'n') : null;
+    const p1 = p ? p['1'] : null, p2 = p ? p['2'] : null, pX = p && p.X != null && !S().noDraw ? p.X : 0;
+    const up = st.s === 'upcoming', live = ['live', 'ht'].includes(st.s);
+    const res = st.s === 'ft' && sc ? (sc.h > sc.a ? '1' : sc.h < sc.a ? '2' : 'X') : null;
+    const favK = p1 != null && p2 != null ? (pX > Math.max(p1, p2) ? 'X' : p1 >= p2 ? '1' : '2') : null;
     const row = k => an && an.rows.find(x => x.mk.k === k);
     const odd = k => { const x = row(k); return x && x.best ? U.fmt(x.best.o) : null; };
-    const side = (T, s, pr, k) => {
+    const sub = T => {
       const r = ctx[T.id];
-      const o = odd(k);
-      const cls = [favSide === s && st.s === 'upcoming' ? 'is-fav' : '', won === s ? 'win' : '', won && won !== s && won !== 'n' ? 'lose' : ''].join(' ');
-      return `<div class="tp ${cls}">
-        <div class="tp-t">${badge(T)}<div class="tp-n"><b>${esc(T.name)}</b><small>${r ? (S().rankTxt ? S().rankTxt(r.x) : `${ord(r.rank)} · ${r.pts} pts`) : S().cardSub ? S().cardSub(T, m) : esc(P().league(m.league).name)}</small></div>
-          ${sc ? `<div class="tp-sc">${s === 'h' ? sc.h : sc.a}</div>` : o ? `<div class="tp-o"><small>Cote</small><b>${o}</b></div>` : ''}</div>
-        <div class="tp-b">${dots(T.id, m.kickoff)}${pr != null ? `<span class="tp-p">${U.pct(pr, 0)}</span>` : ''}${favSide === s && st.s === 'upcoming' ? '<span class="tp-f">Favori</span>' : ''}</div>
-      </div>`;
+      return r ? (S().rankTxt ? S().rankTxt(r.x) : `${ord(r.rank)} · ${r.pts} pts`) : S().cardSub ? S().cardSub(T, m) : esc(P().league(m.league).name);
     };
+    const team = (T, s) => `<div class="mc-t ${s}${res && res !== 'X' ? (res === (s === 'h' ? '1' : '2') ? ' win' : ' lose') : ''}">${badge(T)}<b>${esc(T.name)}</b><small>${sub(T)}</small>${formPills(T.id, m.kickoff)}</div>`;
+    const center = sc
+      ? `<b class="sc">${sc.h}<i>-</i>${sc.a}</b><small>${live ? statusHtml(m, now) : st.s === 'off' ? 'Reporté' : 'Terminé'}</small>`
+      : `<b>${st.s === 'off' ? '–' : U.time(m.kickoff)}</b><small>${st.s === 'off' ? 'Reporté' : o.date ? esc(U.shortDate(m.kickoff)) : 'VS'}</small>`;
     const rl = P().roundLabel ? P().roundLabel(m) : '';
-    const live = ['live', 'ht'].includes(st.s);
-    const draw = odd('X');
+    const L = o.league ? P().league(m.league) : null;
     const conf = App.confidence(p, S().id);
+    const tags = [
+      up && conf ? `<span class="cf cf-${conf.k}">${conf.k === 'hi' ? 'Favori net' : conf.k === 'low' ? 'Serré' : 'Favori'}</span>` : '',
+      up && p && p.X >= DRAW_HINT && S().id === 'football' ? '<span class="cf cf-draw" title="Nul presque aussi probable qu’une victoire">Nul possible</span>' : '',
+      res && favK ? `<span class="mc-ok ${res === favK ? 'y' : 'n'}" title="${res === favK ? 'Le favori du site a gagné' : 'Le favori du site n’a pas gagné'}" aria-label="${res === favK ? 'Pronostic juste' : 'Pronostic raté'}">${res === favK ? '✓' : '✗'}</span>` : '',
+    ].join('');
+    const o1 = odd('1'), oX = S().noDraw ? null : odd('X'), o2 = odd('2');
+    const odds = up && (o1 || o2) ? `<div class="mc-odds"><span class="${favK === '1' ? 'top' : ''}"><i>1</i>${o1 || '–'}</span>${oX ? `<span class="${favK === 'X' ? 'top' : ''}"><i>N</i>${oX}</span>` : ''}<span class="${favK === '2' ? 'top' : ''}"><i>2</i>${o2 || '–'}</span></div>` : '';
     return `<a class="mc${live ? ' is-live' : ''}" href="${link('/match/' + m.id)}">
-      <div class="mc-h">${rl ? `<span class="tag">${esc(rl)}</span>` : ''}${conf && st.s === 'upcoming' ? `<span class="cf cf-${conf.k}">${conf.label}</span>` : ''}${p && p.X >= DRAW_HINT && S().id === 'football' && st.s === 'upcoming' ? '<span class="cf cf-draw" title="Nul presque aussi probable qu’une victoire">Nul possible</span>' : ''}<span class="mc-w">${statusLong(m, now)}</span></div>
-      <div class="mc-b">${side(H, 'h', p1, '1')}<div class="vs">VS${draw ? `<small>N ${draw}</small>` : ''}</div>${side(A, 'a', p2, '2')}</div>
-      <div class="mc-f"><span>${h2hLine(m)}</span><span class="go">Voir l'analyse →</span></div>
+      <div class="mc-top">${L ? `<span class="tag lg"${rl ? ` title="${esc(rl)}"` : ''}>${lgIcon(L)}${esc(L.name)}</span>` : rl ? `<span class="tag">${esc(rl)}</span>` : ''}<span class="sp"></span>${tags}</div>
+      <div class="mc-mid">${team(H, 'h')}<div class="mc-c">${center}</div>${team(A, 'a')}</div>
+      ${p1 != null && p2 != null ? probSplit(H, A, p1, pX, p2) : ''}
+      ${odds}
     </a>`;
   }
 
@@ -210,42 +260,7 @@ App.views = (() => {
     if (!list.length) return '';
     list.sort((a, b) => a.kickoff - b.kickoff);
     return `<section class="lgroup"><div class="lg-h"><span class="star" aria-hidden="true">★</span><b>Mes équipes</b><small>prochain match</small></div>
-      ${list.map(m => matchCard(m, now, rankCtx(m.league))).join('')}</section>`;
-  }
-
-  // Match à la une : un match en direct, sinon le match le plus serré à venir, sinon le dernier résultat.
-  function featured(list, an, now) {
-    const st = m => P().status(m, now).s;
-    const best = m => {
-      const a = an.get(m.id);
-      return a && a.pred && a.pred['1'] != null ? -Math.abs(a.pred['1'] - a.pred['2']) : -1;
-    };
-    const live = list.filter(m => st(m) === 'live' || st(m) === 'ht');
-    const up = list.filter(m => st(m) === 'upcoming');
-    let m, kicker;
-    if (live.length) { m = live[0]; kicker = 'En direct'; }
-    else if (up.length) {
-      m = up.slice().sort((a, b) => best(b) - best(a) || a.kickoff - b.kickoff)[0];
-      kicker = 'Match à suivre';
-    } else if (list.length) { m = list[list.length - 1]; kicker = 'Dernier résultat'; }
-    else return '';
-    const H = P().team(m.home), A = P().team(m.away), L = P().league(m.league);
-    const sc = P().score(m, now);
-    const a = an.get(m.id);
-    const open = st(m) === 'upcoming';
-    const names = [H.name, 'Nul', A.name];
-    const odds = a ? a.rows.slice(0, 3).filter(x => x.best).map((x, i) =>
-      `<span class="odd"><small>${esc(names[i])}</small>${U.fmt(x.best.o)}</span>`).join('') : '';
-    return `<section class="feature" aria-label="Match à la une">
-      <div class="f-kicker"><span class="tag">${kicker}</span>${lgIcon(L)}<span>${esc(L.name)}</span></div>
-      <div class="f-board">
-        <div class="f-team">${badge(H, true)}<span>${esc(H.name)}</span></div>
-        <div class="f-mid"><div class="f-score">${sc ? `${sc.h} - ${sc.a}` : U.time(m.kickoff)}</div><div class="f-when">${statusLong(m, now)}</div></div>
-        <div class="f-team">${badge(A, true)}<span>${esc(A.name)}</span></div>
-      </div>
-      ${odds ? `<div class="f-odds">${odds}</div>` : ''}
-      <a class="f-cta" href="${link('/match/' + m.id)}">Voir l'analyse</a>
-    </section>`;
+      <div class="mc-grid">${list.map(m => matchCard(m, now, rankCtx(m.league), { date: true })).join('')}</div></section>`;
   }
 
   function matchRow(m, now, an, withDate) {
@@ -279,7 +294,12 @@ App.views = (() => {
     const now = Date.now();
     const H = P().team(m.home), A = P().team(m.away), L = P().league(m.league);
     const sc = P().score(m, now);
-    const tab = r.q.t || 'analyse';
+    const tabs = S().tabs || [
+      { id: 'analyse', label: 'Analyse' }, { id: 'ia', label: '✦ IA' }, { id: 'cotes', label: 'Cotes' },
+      { id: 'forme', label: 'Forme' }, { id: 'classement', label: 'Classement' },
+    ];
+    // Onglet inconnu pour ce sport (lien d'un autre sport, adresse modifiée) : on revient à l'analyse.
+    const tab = tabs.some(t => t.id === r.q.t) ? r.q.t : 'analyse';
     const goals = P().goalsSoFar(m, now);
 
     let html = `<a class="back" href="${link('/', { d: U.dayKey(m.kickoff) })}">← Tous les matchs</a>
@@ -289,10 +309,7 @@ App.views = (() => {
         `<li class="${g.side}"><b>${g.min}'</b> ⚽ But ${esc((g.side === 'home' ? H : A).name)}</li>`).join('')}</ul>` : ''}
     </section>`;
 
-    html += chips(S().tabs || [
-      { id: 'analyse', label: 'Analyse' }, { id: 'ia', label: '✦ IA' }, { id: 'cotes', label: 'Cotes' },
-      { id: 'forme', label: 'Forme' }, { id: 'classement', label: 'Classement' },
-    ], tab, id => link('/match/' + m.id, { t: id }));
+    html += chips(tabs, tab, id => link('/match/' + m.id, { t: id }));
 
     const SV = S().views || {};
     if (tab === 'ia') html += (SV.iaTab || iaTab)(m, H, A, now);
@@ -304,86 +321,145 @@ App.views = (() => {
     el.innerHTML = html;
   }
 
-  // En-tête de la fiche : deux cartes d'équipe avec leur probabilité de victoire, puis quelques chiffres clés.
+  // En-tête de la fiche : les deux équipes en grand, les probabilités en très gros, la barre 1 / N / 2,
+  // puis des tuiles chiffrées (avec une jauge quand c'est une probabilité).
   function matchHead(m, H, A, L, sc, now) {
     const an = safeAnalyse(m), p = an && an.pred;
     const ctx = rankCtx(m.league);
     const st = P().status(m, now);
-    const p1 = p ? p['1'] : null, p2 = p ? p['2'] : null, pX = p && p.X != null ? p.X : 0;
+    const p1 = p ? p['1'] : null, p2 = p ? p['2'] : null, pX = p && p.X != null && !S().noDraw ? p.X : 0;
     const favSide = p1 != null ? (p1 >= p2 ? 'h' : 'a') : null;
     const conf = App.confidence(p, S().id);
-    const rec = id => {
-      const f = P().form(id, 50, m.kickoff);
-      const w = f.filter(x => x.res === 'V').length, d = f.filter(x => x.res === 'N').length, l = f.filter(x => x.res === 'D').length;
-      return { w, d, l, n: f.length };
+    const sub = T => {
+      const r = ctx[T.id];
+      return r ? (S().rankTxt ? S().rankTxt(r.x) : `${ord(r.rank)} · ${r.pts} pts`) : S().cardSub ? S().cardSub(T, m) : esc(L.name);
     };
-    const card = (T, s, pr) => {
-      const r = ctx[T.id], b = rec(T.id);
-      return `<div class="tc ${favSide === s ? 'is-fav' : 'oth'}">
-        <div class="tc-t">${badge(T, true)}<div class="tc-n"><b>${teamLink(T)} ${favBtn(T)}</b><small>${r ? (S().rankTxt ? S().rankTxt(r.x) : `${ord(r.rank)} du classement · ${r.pts} pts`) : S().cardSub ? S().cardSub(T, m) : esc(L.name)}${favSide === s ? ' · <span class="crown">Favori</span>' : ''}</small></div>
-          ${pr != null ? `<div class="tc-p"><b>${U.pct(pr, 0)}</b><small>probabilité</small></div>` : ''}</div>
-        ${b.n ? `<div class="tc-r"><span class="lbl">Bilan cette saison</span><div class="tc-bar"><span class="mono">${b.w}V</span><i><u style="width:${(b.w / b.n) * 100}%"></u></i><span class="mono mute">${b.l}D</span><em>${U.pct(b.w / b.n, 0)}</em></div></div>` : ''}
-        <div class="tc-f"><span class="lbl">Forme</span>${P().form(T.id, 5, m.kickoff).reverse().map(x => `<span class="pill ${x.res}" title="${esc(x.opp.name)} ${x.gf}-${x.ga}">${x.res}</span>`).join('')}</div>
-      </div>`;
-    };
+    const team = (T, s) => `<div class="mh-team ${s}">${badge(T, true)}<span class="nm">${teamLink(T)}${favBtn(T)}</span>
+      <small>${sub(T)}${favSide === s && st.s === 'upcoming' ? ' · <span class="crown">Favori</span>' : ''}</small>${formPills(T.id, m.kickoff)}</div>`;
+    const mid = sc
+      ? `<div class="big">${sc.h}<i>-</i>${sc.a}</div><small>${statusLong(m, now)}</small>`
+      : `<div class="mh-ko">${st.s === 'off' ? '–' : U.time(m.kickoff)}</div><small>${st.s === 'off' ? 'Reporté' : esc(U.dayLabel(U.dayKey(m.kickoff)))}</small>`;
     const rl = P().roundLabel ? P().roundLabel(m) : '';
-    const hh = h2hLine(m);
+    const hh = P().h2h(m.home, m.away, m.kickoff);
+    let hw = 0, hl = 0;
+    for (const x of hh) { const gh = x.home === m.home ? x.fh : x.fa, ga = x.home === m.home ? x.fa : x.fh; if (gh > ga) hw++; else if (gh < ga) hl++; }
     const unit = S().unit || 'buts';
     const mu = an && (an.mu || null);
     const tiles = [];
-    if (ctx[H.id] && ctx[A.id]) tiles.push(['Classement', `${ord(ctx[H.id].x.crank || ctx[H.id].rank)} / ${ord(ctx[A.id].x.crank || ctx[A.id].rank)}`, `${H.short} / ${A.short}`]);
-    if (hh) tiles.push(['Face-à-face', hh.replace(/^H2H /, '').replace(/<\/?b>/g, ''), `victoires ${H.short} – ${A.short}`]);
-    if (mu) tiles.push([`${unit[0].toUpperCase()}${unit.slice(1)} attendus`, `${U.fmt(mu.h, 1)} – ${U.fmt(mu.a, 1)}`, 'simulation']);
-    else if (p && p.O25 != null) tiles.push(['Plus de 2,5 buts', U.pct(p.O25, 0), 'probabilité']);
-    if (p && pX > 0.01) tiles.push(['Match nul', U.pct(pX, 0), 'probabilité']);
-    return `<div class="mh-tags"><span class="tag">${lgIcon(L)} ${esc(L.name)}</span>${rl ? `<span class="tag">${esc(rl)}</span>` : ''}<span class="tag">${statusLong(m, now)}</span>${conf && st.s === 'upcoming' ? `<span class="cf cf-${conf.k}" title="${esc(confTip(conf))}">${conf.label}</span>` : ''}</div>
-      <div class="duo">${card(H, 'h', p1)}<div class="mh-mid">${sc ? `<div class="big">${sc.h}<i>-</i>${sc.a}</div>` : `<div class="mh-ko">${U.time(m.kickoff)}</div>`}<small>${st.s === 'upcoming' ? 'VS' : ''}</small></div>${card(A, 'a', p2)}</div>
-      ${p1 != null ? `<div class="pb2"><div class="pb2-h"><b class="${favSide === 'h' ? 'g' : 'b'}">${esc(H.name)}</b><span class="lbl">Probabilité de victoire</span><b class="${favSide === 'a' ? 'g' : 'b'}">${esc(A.name)}</b></div>
-        <div class="pb2-t"><i class="${favSide === 'h' ? 'g' : 'b'}" style="flex:${p1}"></i>${pX > 0.01 ? `<i class="n" style="flex:${pX}"></i>` : ''}<i class="${favSide === 'a' ? 'g' : 'b'}" style="flex:${p2}"></i></div></div>` : ''}
-      ${tiles.length ? `<div class="kt">${tiles.map(t => `<div><span class="lbl">${t[0]}</span><b>${t[1]}</b><small>${esc(t[2])}</small></div>`).join('')}</div>` : ''}`;
+    if (ctx[H.id] && ctx[A.id]) tiles.push(['Classement', `${ord(ctx[H.id].x.crank || ctx[H.id].rank)} – ${ord(ctx[A.id].x.crank || ctx[A.id].rank)}`, '']);
+    if (hh.length) tiles.push(['Face-à-face', `${hw} – ${hl}`, `${hh.length} match${hh.length > 1 ? 's' : ''}${hh.length - hw - hl ? ` · ${hh.length - hw - hl} nul${hh.length - hw - hl > 1 ? 's' : ''}` : ''}`]);
+    if (mu) tiles.push([`${unit[0].toUpperCase()}${unit.slice(1)} attendus`, `${U.fmt(mu.h, mu.h >= 20 ? 0 : 1)} – ${U.fmt(mu.a, mu.a >= 20 ? 0 : 1)}`, '']);
+    if (p && p.O25 != null) tiles.push(['Plus de 2,5 buts', U.pct(p.O25, 0), '', p.O25]);
+    if (p && p.BTTS_Y != null) tiles.push(['Les deux marquent', U.pct(p.BTTS_Y, 0), '', p.BTTS_Y]);
+    if (S().headTiles && an) tiles.push(...S().headTiles(m, H, A, an));
+    const prob = p1 != null && p2 != null ? `<div class="mh-prob">
+        <div class="mh-pn"><b class="h">${pct3(p1, pX, p2)[0]}</b>${pX > 0.005 ? `<span><b>${pct3(p1, pX, p2)[1]}</b>nul</span>` : '<span></span>'}<b class="a">${pct3(p1, pX, p2)[2]}</b></div>
+        ${probSplit(H, A, p1, pX, p2, { thin: true, focus: true })}</div>` : '';
+    return `<div class="mh-tags"><span class="tag">${lgIcon(L)} ${esc(L.name)}</span>${rl ? `<span class="tag">${esc(rl)}</span>` : ''}${conf && st.s === 'upcoming' ? `<span class="cf cf-${conf.k}" title="${esc(confTip(conf))}">${conf.label}</span>` : ''}</div>
+      <div class="mh-board">${team(H, 'h')}<div class="mh-mid">${mid}</div>${team(A, 'a')}</div>
+      ${prob}
+      ${tiles.length ? `<div class="kt">${tiles.map(t => `<div><span class="lbl">${t[0]}</span><b>${t[1]}</b>${t[2] ? `<small>${esc(t[2])}</small>` : ''}${t[3] != null ? C().meter(t[3], { label: `${t[0]} ${t[1]}` }) : ''}</div>`).join('')}</div>` : ''}`;
   }
 
-  // Prédiction : le match simulé 100 000 fois (voir js/sim.js).
-  function simCard(m, H, A, an) {
+  // Grille des scores (carte de chaleur) : buts de l'équipe à domicile en lignes (5 en haut),
+  // buts de l'équipe à l'extérieur en colonnes. Le score le plus probable est entouré en volt, le score final en blanc.
+  function scoreGrid(r, H, A, sc) {
+    const max = Math.max(...r.grid.flat());
+    const best = r.top[0].s;
+    const cell = (h, a) => {
+      const p = r.grid[h][a];
+      const real = sc && sc.h === h && sc.a === a;
+      const cls = [C().heat(p / max).cls, real ? 'real' : '', `${h}-${a}` === best ? 'top' : ''].filter(Boolean).join(' ');
+      return `<td class="${cls}" tabindex="0" data-tip="${esc(U.pct(p, 1))}|${esc(`${H.short} ${h} – ${a} ${A.short}`)}">${p >= 0.01 ? Math.round(p * 100) : ''}</td>`;
+    };
+    return `<div class="scroll"><table class="sgrid" aria-label="Probabilité de chaque score (en %)">
+        <tbody>${[5, 4, 3, 2, 1, 0].map(h => `<tr><th scope="row">${h}</th>${[0, 1, 2, 3, 4, 5].map(a => cell(h, a)).join('')}</tr>`).join('')}</tbody>
+        <tfoot><tr><th></th>${[0, 1, 2, 3, 4, 5].map(a => `<th>${a}</th>`).join('')}</tr></tfoot>
+      </table></div>
+      <div class="sgrid-leg"><span><b class="hk"></b>↑ ${esc(H.short)}</span><span><b class="ak"></b>→ ${esc(A.short)}</span><span>%<i></i></span>${sc ? '<span><b class="rk"></b>score final</span>' : ''}</div>`;
+  }
+
+  // Prédiction : le match simulé 100 000 fois (voir js/sim.js), en tuiles.
+  function simCard(m, H, A, an, sc) {
     const r = App.sim.forMatch(m, an.pred);
-    const out = [[r.p1, `Victoire ${H.name}`], [r.pX, 'Match nul'], [r.p2, `Victoire ${A.name}`]].sort((a, b) => b[0] - a[0]);
+    const pr = an.pred || {};
+    // 1 / N / 2, plus de 2,5 buts et « les deux marquent » : les probabilités de l'analyse (celles de l'en-tête et
+    // de la liste des paris) ; la simulation donne le reste (scores, minutes, buteurs).
+    const q = (k, alt) => (pr[k] != null ? pr[k] : alt);
+    const out = [['1', q('1', r.p1), H], ['X', q('X', r.pX), null], ['2', q('2', r.p2), A]].sort((a, b) => b[1] - a[1]);
     const fav = out[0];
-    const conf = fav[0] >= 0.6 ? 'forte' : fav[0] >= 0.45 ? 'moyenne' : 'faible';
-    const lbl = { 1: H.name, N: 'Nul', 2: A.name };
-    const maxScore = r.top[0].p, maxGoals = Math.max(...r.goals);
+    const o25 = q('O25', r.o25), btts = q('BTTS_Y', r.btts);
+    const lbl = { 1: H.short, N: 'Nul', 2: A.short };
     const n = r.n.toLocaleString('fr-FR');
-    const nw = t => `<span class="nw">${t}</span>`;
-    return `<section class="card pad sim">
-      <div class="sim-head"><h3>Prédiction</h3><span class="mute small">${n} matchs simulés en ${r.ms} ms</span></div>
-      <div class="verdict">
-        <div><small>Issue la plus probable</small><b>${esc(fav[1])}</b><span>${U.pct(fav[0], 0)} des simulations · confiance ${conf}</span></div>
-        <div><small>Score le plus probable</small><b>${r.top[0].s}</b><span>${U.pct(r.top[0].p, 1)} des simulations</span></div>
-      </div>
-      <div class="sim-grid">
-        <div><h4>Scores les plus fréquents</h4>
-          ${r.top.map(x => `<div class="hrow"><span>${x.s}</span><i style="width:${(x.p / maxScore) * 100}%"></i><b>${U.pct(x.p, 1)}</b></div>`).join('')}</div>
-        <div><h4>Nombre de buts dans le match</h4>
-          ${r.goals.map((g, i) => `<div class="hrow"><span>${i === 6 ? '6+' : i}</span><i style="width:${(g / maxGoals) * 100}%"></i><b>${U.pct(g, 0)}</b></div>`).join('')}</div>
-      </div>
-      <div class="facts">
-        <div><small>Buts attendus</small><b>${U.fmt(r.lh, 1)} – ${U.fmt(r.la, 1)}</b></div>
-        <div><small>Plus de 1,5 / 2,5 / 3,5 buts</small><b>${nw(U.pct(r.o15, 0))} · ${nw(U.pct(r.o25, 0))} · ${nw(U.pct(r.o35, 0))}</b></div>
-        <div><small>Les deux marquent</small><b>${U.pct(r.btts, 0)}</b></div>
-        <div><small>Ouvre le score</small><b>${nw(esc(H.short) + ' ' + U.pct(r.firstH, 0))} · ${nw(esc(A.short) + ' ' + U.pct(r.firstA, 0))}</b></div>
-        <div><small>Ne prend pas de but</small><b>${nw(esc(H.short) + ' ' + U.pct(r.csH, 0))} · ${nw(esc(A.short) + ' ' + U.pct(r.csA, 0))}</b></div>
-        <div><small>Mi-temps / fin (le plus fréquent)</small><b>${esc(lbl[r.htft[0].k[0]])} / ${esc(lbl[r.htft[0].k[2]])}</b> <span class="mute">${U.pct(r.htft[0].p, 0)}</span></div>
-      </div>
-      ${scorersBlock(r, H, A)}
-      <h4 class="sim-h4">Autres paris (calculés par la simulation)</h4>
+    const favT = fav[2];
+    const goals = r.goals.map((g, i) => ({ label: i === 6 ? '6+' : String(i), v: g, txt: U.pct(g, 0), tip: `${i === 6 ? '6 buts ou plus' : `${i} but${i > 1 ? 's' : ''}`} dans le match` }));
+    const ov = [
+      { label: '+1,5 buts', v: r.o15, txt: U.pct(r.o15, 0) },
+      { label: '+2,5 buts', v: o25, txt: U.pct(o25, 0) },
+      { label: '+3,5 buts', v: r.o35, txt: U.pct(r.o35, 0) },
+      { label: 'Les deux marquent', v: btts, txt: U.pct(btts, 0) },
+    ];
+    const noGoal = Math.max(0, 1 - r.firstH - r.firstA);
+    const ht = r.htft.slice(0, 4);
+    return `<div class="bento sim">
+      <section class="card pad c5 b-verdict">
+        <span class="kicker">Issue la plus probable</span>
+        <div class="hero-t">${favT ? badge(favT) : ''}${favT ? esc(favT.name) : 'Match nul'}</div>
+        <div class="hero-n">${favPct(fav[0], q('1', r.p1), q('X', r.pX), q('2', r.p2))}</div>
+        ${C().meter(fav[1], { big: true, cls: fav[0] === '1' ? 'h' : fav[0] === '2' ? 'a' : 'x' })}
+        <span class="hero-s"><b>${n}</b> matchs simulés</span>
+      </section>
+      <section class="card pad c3 b-score">
+        <span class="kicker">Score le plus probable</span>
+        <div class="hero-n">${r.top[0].s.replace('-', '–')}</div>
+        <span class="hero-s"><b>${U.pct(r.top[0].p, 0)}</b> des simulations</span>
+        <div class="tops">${r.top.slice(1, 4).map(x => `<span data-tip="${esc(U.pct(x.p, 1))}|score ${esc(x.s)}"><b>${x.s.replace('-', '–')}</b>${U.pct(x.p, 0)}</span>`).join('')}</div>
+      </section>
+      <section class="card pad c4 b-xg">
+        <span class="kicker">Buts attendus</span>
+        <div class="xg"><b class="h">${U.fmt(r.lh, 1)}</b><i>–</i><b class="a">${U.fmt(r.la, 1)}</b></div>
+        ${C().split([{ v: r.lh, cls: 's-h', label: `${H.short} : buts attendus`, txt: U.fmt(r.lh, 1) }, { v: r.la, cls: 's-a', label: `${A.short} : buts attendus`, txt: U.fmt(r.la, 1) }], { thin: true })}
+        <div class="split-k"><span><i class="s-h"></i>${esc(H.short)}</span><span><i class="s-a"></i>${esc(A.short)}</span></div>
+      </section>
+      <section class="card pad c7">
+        <h3>Chaque score</h3>
+        ${scoreGrid(r, H, A, sc)}
+      </section>
+      <section class="card pad c5">
+        <h3>Buts dans le match</h3>
+        ${C().cols(goals, { h: 120, label: 'Nombre de buts dans le match' })}
+        <div class="sp16"></div>
+        ${C().meters(ov)}
+      </section>
+      <section class="card pad c6">
+        <h3>Qui ouvre le score</h3>
+        ${C().split([
+          { v: r.firstH, cls: 's-h', label: H.short, txt: U.pct(r.firstH, 0) },
+          { v: noGoal, cls: 's-x', label: 'Aucun but', txt: U.pct(noGoal, 0) },
+          { v: r.firstA, cls: 's-a', label: A.short, txt: U.pct(r.firstA, 0) }], { big: true, focus: true })}
+        ${C().splitKey([{ cls: 's-h', label: H.short }, { cls: 's-x', label: 'Aucun but' }, { cls: 's-a', label: A.short }])}
+        <div class="sp16"></div>
+        <h4 class="lbl">Ne prend pas de but</h4>
+        ${C().meters([{ label: esc(H.short), v: r.csH, txt: U.pct(r.csH, 0), cls: 'h' }, { label: esc(A.short), v: r.csA, txt: U.pct(r.csA, 0), cls: 'a' }])}
+      </section>
+      <section class="card pad c6">
+        <h3>Mi-temps / fin</h3>
+        ${C().hbars(ht.map((x, i) => ({ label: `${esc(lbl[x.k[0]])} / ${esc(lbl[x.k[2]])}`, v: x.p, txt: U.pct(x.p, 0), cls: i ? 'dim' : '', tip: `${U.pct(x.p, 1)}|mi-temps ${lbl[x.k[0]]}, fin ${lbl[x.k[2]]}` })), { wide: true })}
+        <div class="sp16"></div>
+        ${C().meters([
+          { label: 'But en 1re mi-temps', v: r.htGoal, txt: U.pct(r.htGoal, 0) },
+          { label: `${esc(H.short)} mène à la pause`, v: r.htLeadH, txt: U.pct(r.htLeadH, 0), cls: 'h' },
+          { label: `${esc(A.short)} mène à la pause`, v: r.htLeadA, txt: U.pct(r.htLeadA, 0), cls: 'a' }])}
+      </section>
+    </div>
+    ${scorersBlock(r, H, A)}
+    <details class="card pad more"><summary><b>Autres paris</b><span>double chance, écarts, mi-temps…</span></summary>
       <div class="scroll"><table class="tbl extra">
         <thead><tr><th>Pari</th><th class="r">Proba</th><th class="r">Cote juste</th></tr></thead>
         <tbody>${extraBets(r, H, A).map(([t, p]) => `<tr><td>${esc(t)}</td><td class="r">${U.pct(p, 0)}</td><td class="r"><b>${p > 0.005 ? U.fmt(1 / p) : '–'}</b></td></tr>`).join('')}</tbody>
       </table></div>
-      <p class="note">Cote juste = cote à partir de laquelle le pari devient rentable. Ces paris n'ont pas de cotes dans nos données : compare toi-même.</p>
-      <p class="note">Chaque simulation tire la forme du jour des deux équipes, le nombre de buts de chacune et la minute de chaque but,
-      à partir des probabilités estimées ci-dessous (modèle + avis des bookmakers). Ce n'est pas une certitude :
-      même l'issue la plus probable ne se produit que dans ${U.pct(fav[0], 0)} des cas.</p>
-    </section>`;
+      <p class="note">Cote juste = à partir de cette cote, le pari devient rentable.</p>
+    </details>`;
   }
 
   // Photo du joueur (TheSportsDB) ; sans photo ou si elle ne charge pas : ses initiales.
@@ -397,20 +473,18 @@ App.views = (() => {
   // Buteurs potentiels : dans chaque simulation, chaque but est attribué à un joueur
   // au prorata de ses buts de la saison.
   function scorersBlock(r, H, A) {
-    if (!r.scorers) return `<p class="note">Pas encore de données de buteurs pour ce match.</p>`;
-    const table = (T, list) => {
-      const top = list.slice().sort((a, b) => b.any - a.any).slice(0, 6);
-      if (!top.length) return `<div><h4 class="sim-h4">${badge(T)} ${esc(T.name)}</h4><p class="mute small">Pas de données de buteurs.</p></div>`;
-      return `<div><h4 class="sim-h4">${badge(T)} ${esc(T.name)}</h4>
-        <table class="tbl small scorers"><thead><tr><th>Joueur</th><th class="r">Marque</th><th class="r">Cote juste</th><th class="r">1er buteur</th><th class="r">Doublé</th></tr></thead>
-        <tbody>${top.map(p => `<tr><td><div class="pl">${avatar(p, T)}<div><b>${esc(p.name)}</b><div class="mute small">${p.g} but${p.g > 1 ? 's' : ''} en ${p.pm} match${p.pm > 1 ? 's' : ''}${p.pen ? ` · ${p.pen} pen.` : ''}</div></div></div></td>
-          <td class="r"><b>${U.pct(p.any, 0)}</b></td><td class="r">${p.any > 0.005 ? U.fmt(1 / p.any) : '–'}</td>
-          <td class="r">${U.pct(p.first, 0)}</td><td class="r">${U.pct(p.two, 0)}</td></tr>`).join('')}</tbody></table></div>`;
+    if (!r.scorers) return '';
+    const list = (T, s, arr) => {
+      const top = arr.slice().sort((a, b) => b.any - a.any).slice(0, 5);
+      const max = top.length ? top[0].any : 1;
+      return `<section class="card pad c6"><div class="scl-h">${badge(T)}<span>${esc(T.name)}</span><i class="${s === 'h' ? 's-h' : 's-a'}"></i></div>
+        ${top.length ? `<div class="scl">${top.map(p => `<div data-tip="${esc(U.pct(p.any, 0))}|${esc(`${p.name} marque · 1er buteur ${U.pct(p.first, 0)} · doublé ${U.pct(p.two, 0)}`)}">${avatar(p, T)}
+          <span class="scn"><b>${esc(p.name)}</b><small>${p.g} but${p.g > 1 ? 's' : ''} en ${p.pm} match${p.pm > 1 ? 's' : ''}${p.pen ? ` · ${p.pen} pen.` : ''}</small>${C().meter(p.any, { cls: s, label: `${p.name} ${U.pct(p.any, 0)}` })}</span>
+          <b>${U.pct(p.any, 0)}</b></div>`).join('')}</div>` : '<p class="mute small">Pas de données.</p>'}
+      </section>`;
     };
-    return `<h4 class="sim-h4 big">Buteurs potentiels</h4>
-      <div class="sim-grid">${table(H, r.scorers.home)}${table(A, r.scorers.away)}</div>
-      <p class="note">Dans chaque simulation, chaque but est donné à un joueur au prorata de ses buts cette saison.
-      Le site ne connaît ni les blessés ni la composition d'équipe : vérifie que le joueur est titulaire avant de parier. Photos : TheSportsDB.</p>`;
+    return `<div class="sec-h"><h2>Buteurs</h2><span>probabilité de marquer · photos TheSportsDB</span></div>
+      <div class="bento">${list(H, 'h', r.scorers.home)}${list(A, 'a', r.scorers.away)}</div>`;
   }
 
   // Paris dérivés de la simulation : double chance, remboursé si nul, écarts, buts par équipe, mi-temps.
@@ -461,55 +535,40 @@ App.views = (() => {
     const st = P().status(m, now).s;
     const sc = st === 'ft' ? P().score(m, now) : null;
     const res = sc ? (sc.h > sc.a ? '1' : sc.h < sc.a ? '2' : 'X') : null;
-    const fav = [['1', r.p1, H.name], ['X', r.pX, 'Match nul'], ['2', r.p2, A.name]].sort((a, b) => b[1] - a[1])[0];
+    const pr = an.pred || {};
+    const q = (k, alt) => (pr[k] != null ? pr[k] : alt);
+    const fav = [['1', q('1', r.p1), H.name], ['X', q('X', r.pX), 'Match nul'], ['2', q('2', r.p2), A.name]].sort((a, b) => b[1] - a[1])[0];
+    const o25 = q('O25', r.o25), btts = q('BTTS_Y', r.btts);
     const [tH, tA] = r.top[0].s.split('-').map(Number);
     const all = r.scorers ? [...r.scorers.home.map(p => ({ ...p, T: H })), ...r.scorers.away.map(p => ({ ...p, T: A }))].sort((a, b) => b.any - a.any) : [];
     const yes = b => (b ? 'Oui' : 'Non');
-    const mark = ok => (sc ? `<i class="ok ${ok ? 'y' : 'n'}" aria-label="${ok ? 'juste' : 'raté'}">${ok ? '✓' : '✗'}</i>` : '');
-    const rows = [
-      ['Vainqueur', fav[0] === 'X' ? 'Match nul' : fav[2], `${U.pct(fav[1], 0)}`, res && res === fav[0]],
-      ['Score le plus probable', r.top[0].s, U.pct(r.top[0].p, 1), sc && sc.h === tH && sc.a === tA],
-      ['Les deux équipes marquent', yes(r.btts >= 0.5), U.pct(r.btts, 0), sc && (sc.h > 0 && sc.a > 0) === (r.btts >= 0.5)],
-      ['Plus de 2,5 buts', yes(r.o25 >= 0.5), U.pct(r.o25, 0), sc && (sc.h + sc.a > 2) === (r.o25 >= 0.5)],
-      ['Buts attendus', `${U.fmt(r.lh + r.la, 1)}`, `${U.fmt(r.lh, 1)} – ${U.fmt(r.la, 1)}`, null],
+    // Une tuile par pronostic : la valeur en gros, sa probabilité en jauge, ✓ / ✗ une fois le match fini.
+    const pick = (k, v, p, ok, o = {}) => `<div class="pk${o.cls ? ' ' + o.cls : ''}">
+        <span class="lbl">${esc(k)}${sc && ok != null ? `<i class="mc-ok ${ok ? 'y' : 'n'}" aria-label="${ok ? 'juste' : 'raté'}">${ok ? '✓' : '✗'}</i>` : ''}</span>
+        <b>${o.pre || ''}${esc(v)}</b>
+        ${p != null ? `${C().meter(p, { cls: o.m || '', label: `${k} ${U.pct(p, 0)}` })}<small>${o.sub || U.pct(p, 0)}</small>` : `<small>${o.sub || ''}</small>`}
+      </div>`;
+    const favT = fav[0] === '1' ? H : fav[0] === '2' ? A : null;
+    const picks = [
+      pick('Vainqueur', favT ? favT.name : 'Match nul', fav[1], res ? res === fav[0] : null, { pre: favT ? badge(favT) : '', cls: 'wide', m: fav[0] === '1' ? 'h' : fav[0] === '2' ? 'a' : 'x', sub: favPct(fav[0], q('1', r.p1), q('X', r.pX), q('2', r.p2)) }),
+      pick('Score', r.top[0].s.replace('-', '–'), r.top[0].p, sc ? sc.h === tH && sc.a === tA : null),
+      pick('Les deux marquent', yes(btts >= 0.5), Math.max(btts, 1 - btts), sc ? (sc.h > 0 && sc.a > 0) === (btts >= 0.5) : null),
+      pick('Plus de 2,5 buts', yes(o25 >= 0.5), Math.max(o25, 1 - o25), sc ? (sc.h + sc.a > 2) === (o25 >= 0.5) : null),
+      pick('Buts attendus', U.fmt(r.lh + r.la, 1), null, null, { sub: `${esc(H.short)} ${U.fmt(r.lh, 1)} · ${esc(A.short)} ${U.fmt(r.la, 1)}` }),
     ];
-    if (all.length) rows.push(['Buteur le plus probable', `${all[0].name}`, U.pct(all[0].any, 0), null]);
-    const verdict = sc ? (res === fav[0]
-      ? `<p class="aicheck y">✓ Pronostic juste ! ${res === 'X' ? 'Match nul' : `Vainqueur : ${esc(res === '1' ? H.name : A.name)}`} (${sc.h}-${sc.a})</p>`
-      : `<p class="aicheck n">✗ Pronostic raté : ${res === 'X' ? 'match nul' : `victoire de ${esc(res === '1' ? H.name : A.name)}`} ${sc.h}-${sc.a}</p>`) : '';
+    if (all.length) picks.push(pick('Buteur', all[0].name, all[0].any, null, { pre: avatar(all[0], all[0].T), cls: 'wide', m: all[0].T === H ? 'h' : 'a' }));
+    const verdict = sc ? `<div class="aicheck ${res === fav[0] ? 'y' : 'n'}"><i class="mc-ok ${res === fav[0] ? 'y' : 'n'}">${res === fav[0] ? '✓' : '✗'}</i>
+        <b>${res === fav[0] ? 'Pronostic juste' : 'Pronostic raté'}</b><span>${esc(H.short)} ${sc.h}–${sc.a} ${esc(A.short)}</span></div>` : '';
 
     let html = `<section class="card pad aipro">
-      <div class="sim-head"><h3>Pronostic de l'IA</h3><span class="mute small">${st === 'upcoming' ? 'Calculé avec les dernières cotes' : 'Calculé avant le match'}</span></div>
-      <table class="aipro-t"><tbody>${rows.map(([k, v, p, ok]) => `<tr><td>${esc(k)}</td><td class="r"><b>${esc(v)}</b> <span class="mute small nw">${esc(p)}</span>${ok == null ? '' : mark(ok)}</td></tr>`).join('')}</tbody></table>
-      <div class="ai1x2">
-        <small>Probabilité de victoire sur le temps réglementaire</small>
-        <div class="row">${badge(H)}<b class="${fav[0] === '1' ? 'top' : ''}">${U.pct(r.p1, 0)}</b><i></i><b class="${fav[0] === 'X' ? 'top' : ''}">${U.pct(r.pX, 0)}</b><i></i><b class="${fav[0] === '2' ? 'top' : ''}">${U.pct(r.p2, 0)}</b>${badge(A)}</div>
-        ${verdict}
-      </div>
-    </section>`;
-
-    // Grille : buts de l'équipe à domicile en lignes (5 en haut), buts de l'équipe à l'extérieur en colonnes.
-    const max = Math.max(...r.grid.flat());
-    const cell = (h, a) => {
-      const p = r.grid[h][a];
-      const real = sc && sc.h === h && sc.a === a;
-      const txt = p < 0.001 ? '<0,1' : U.fmt(p * 100, 1);
-      const k = 0.12 + 0.88 * Math.sqrt(p / max);
-      return `<td class="${real ? 'real ' : ''}${k > 0.6 ? 'hi' : ''}" style="--a:${Math.round(k * 100)}%" title="${esc(H.short)} ${h} – ${a} ${esc(A.short)} : ${U.pct(p, 1)}">${txt}</td>`;
-    };
-    html += `<section class="card pad aigrid">
-      <h3>Probabilité de chaque score</h3>
-      <p class="mute small">En % des 100 000 matchs simulés${sc ? ' · encadré : le score final' : ''}.</p>
-      <div class="scroll"><table class="sgrid" aria-label="Probabilité de chaque score">
-        <tbody>${[5, 4, 3, 2, 1, 0].map(h => `<tr><th scope="row">${h}</th>${[0, 1, 2, 3, 4, 5].map(a => cell(h, a)).join('')}</tr>`).join('')}</tbody>
-        <tfoot><tr><th></th>${[0, 1, 2, 3, 4, 5].map(a => `<th>${a}</th>`).join('')}</tr></tfoot>
-      </table></div>
-      <div class="sgrid-leg"><span>↑ Buts ${esc(H.name)}</span><span>→ Buts ${esc(A.name)}</span></div>
-    </section>`;
+      <div class="sim-head"><h3>Pronostic</h3><span class="tag">${st === 'upcoming' ? 'dernières cotes' : 'avant le match'}</span></div>
+      ${verdict}
+      <div class="pkg">${picks.join('')}</div>
+    </section>
+    <section class="card pad aigrid"><h3>Chaque score</h3>${scoreGrid(r, H, A, sc)}</section>`;
 
     html += aiCard(m, now) || `<section class="card pad ai"><div class="sim-head"><h3>Analyse IA</h3></div>
-      <p class="mute">${st === 'upcoming' ? "L'analyse rédigée par l'IA arrive dans les 36 heures avant le coup d'envoi, dès que les cotes sont connues." : "Pas d'analyse rédigée pour ce match."}</p></section>`;
-    html += `<p class="note">À titre d'information : ce n'est pas une certitude, et aucun pari n'est sûr.</p>`;
+      <p class="mute">${st === 'upcoming' ? "Arrive dans les 36 h avant le coup d'envoi." : "Pas d'analyse rédigée pour ce match."}</p></section>`;
     return html;
   }
 
@@ -538,24 +597,22 @@ App.views = (() => {
     </section>`;
   }
 
+  // Probabilité de chaque pari en jauge, avec la cote juste et la meilleure cote relevée.
+  function probList(an, o = {}) {
+    const rows = an.rows.map(x => ({
+      label: esc(x.label), v: x.p, txt: U.pct(x.p, 0),
+      extra: [U.fmt(x.fair), x.best ? `<span title="${esc(x.best.book.name)}">${U.fmt(x.best.o)}</span>` : '–'],
+    }));
+    return `<section class="card pad"><div class="sim-head"><h3>${o.title || 'Tous les paris'}</h3><span class="tag">${o.tag || (an.rows.some(x => x.best) ? 'modèle + cotes' : 'modèle seul')}</span></div>
+      <div class="mlist-h"><span>Pari</span><span></span><span>Proba</span><span title="À partir de cette cote, le pari devient rentable">Juste</span><span title="Meilleure cote relevée">Max</span></div>
+      ${C().meters(rows, { c4: true })}
+    </section>`;
+  }
+
   function analyseTab(m, H, A, now) {
-    const an = S().analyse(m), p = an.pred;
-    const started = P().status(m, now).s !== 'upcoming';
-    let html = simCard(m, H, A, an);
-    if (!m.odds) html += `<p class="note">Pas encore de cotes pour ce match : les probabilités viennent du modèle seul.</p>`;
-    else if (started) html += `<p class="note">Le match a commencé : les cotes ci-dessous sont celles d'avant-match.</p>`;
-    html += `<section class="card"><div class="scroll"><table class="tbl an">
-      <thead><tr><th>Pari</th><th class="r">Proba</th><th class="r hm">Cote juste</th><th class="r" title="Meilleure cote disponible">Cote max</th></tr></thead><tbody>
-      ${an.rows.map(x => `<tr>
-        <td>${esc(x.label)}</td>
-        <td class="r">${U.pct(x.p)}</td>
-        <td class="r hm">${U.fmt(x.fair)}</td>
-        <td class="r">${x.best ? `<b>${U.fmt(x.best.o)}</b><div class="mute small hm">${esc(x.best.book.name)}</div>` : '–'}</td>
-</tr>`).join('')}
-      </tbody></table></div></section>
-      <p class="note">Proba = mélange de notre modèle (forces d'attaque et de défense calculées sur les matchs déjà joués) et de l'avis moyen des bookmakers, marge retirée.
-      La cote juste est la cote minimale à partir de laquelle le pari devient rentable selon le modèle.</p>`;
-    return html;
+    const an = S().analyse(m);
+    const sc = P().status(m, now).s === 'ft' ? P().score(m, now) : null;
+    return simCard(m, H, A, an, sc) + probList(an);
   }
 
   function oddsTab(m) {
@@ -617,11 +674,11 @@ App.views = (() => {
     const ch = cum(sh), ca = cum(sa);
     const n = Math.max(ch.length, ca.length);
     const per = (c, l) => perTxt(c[c.length - 1], l.length);
-    return `<section class="card pad"><div class="sim-head"><h3>Dynamique</h3><span class="kicker">${cumL()} · ${n - 1} derniers matchs</span></div>
+    return `<section class="card pad"><div class="sim-head"><h3>Dynamique</h3><span class="tag">${cumL()} · ${n - 1} derniers matchs</span></div>
       ${C.lines([
-        { pts: ch, color: '#8b7ff6', label: `${esc(H.name)} · ${per(ch, sh)}` },
-        { pts: ca, color: '#5b86ff', label: `${esc(A.name)} · ${per(ca, sa)}` },
-      ], { h: 190, xlabels: [[0, 'début'], [n - 1, 'dernier']], label: cumL() + ' des deux équipes' })}
+        { pts: ch, color: C.COL.home, label: `${esc(H.name)} · ${per(ch, sh)}`, tipLabel: H.short },
+        { pts: ca, color: C.COL.away, label: `${esc(A.name)} · ${per(ca, sa)}`, tipLabel: A.short },
+      ], { h: 200, fmt: 'int', xname: 'Match', x0: 0, xlabels: [[0, 'début'], [n - 1, 'dernier']], label: cumL() + ' des deux équipes' })}
       ${diffBars(sh, H)}${diffBars(sa, A)}
     </section>`;
   }
@@ -630,32 +687,56 @@ App.views = (() => {
     const max = Math.max(1, ...list.map(x => Math.abs(x.gf - x.ga)));
     return `<div class="dbars"><span class="dl">${esc(T.short || T.name)}</span><div>${list.map(x => {
       const d = x.gf - x.ga, hgt = Math.max(8, (Math.abs(d) / max) * 100);
-      return `<i class="${d > 0 ? 'w' : d < 0 ? 'l' : 'd'}" style="height:${hgt}%" title="${esc(x.opp.name)} ${x.gf}-${x.ga}"></i>`;
+      return `<i class="${d > 0 ? 'w' : d < 0 ? 'l' : 'd'}" style="height:${hgt}%" data-tip="${x.gf}-${x.ga}|${esc(`${x.home ? 'contre' : 'chez'} ${x.opp.name}`)}"></i>`;
     }).join('')}</div></div>`;
+  }
+
+  // Forme d'une équipe : 5 derniers résultats en grands carrés, moyennes marquées / encaissées, puis la liste.
+  function formBlock(T, s, before) {
+    const f = P().form(T.id, 5, before);
+    const unit = S().unit || 'buts';
+    if (!f.length) return `<section class="card pad c6"><div class="scl-h">${badge(T)}<span>${esc(T.name)}</span></div>${empty('Pas de match récent.')}</section>`;
+    const gf = f.reduce((a, x) => a + x.gf, 0) / f.length, ga = f.reduce((a, x) => a + x.ga, 0) / f.length;
+    const w = f.filter(x => x.res === 'V').length;
+    return `<section class="card pad c6"><div class="scl-h">${badge(T)}<span>${esc(T.name)}</span><i class="${s === 'h' ? 's-h' : 's-a'}"></i></div>
+      <div class="pills lg">${f.slice().reverse().map(x => `<span class="pill ${x.res}" data-tip="${x.gf}-${x.ga}|${esc(`${x.home ? 'contre' : 'chez'} ${x.opp.name}`)}">${x.res}</span>`).join('')}</div>
+      <div class="kt sm">
+        <div><span class="lbl">Victoires</span><b>${w}/${f.length}</b>${C().meter(w / f.length, { cls: s })}</div>
+        <div><span class="lbl">${unit[0].toUpperCase()}${unit.slice(1)} pour</span><b>${U.fmt(gf, gf >= 20 ? 0 : 1)}</b><small>par match</small></div>
+        <div><span class="lbl">Contre</span><b>${U.fmt(ga, ga >= 20 ? 0 : 1)}</b><small>par match</small></div>
+      </div>
+      <ul class="flist">${f.map(x => `<li><span class="mute">${U.shortDate(x.match.kickoff)}</span>
+        <span>${x.home ? '' : '@ '}${esc(x.opp.name)}</span><b>${x.gf}-${x.ga}</b><span class="pill ${x.res}">${x.res}</span></li>`).join('')}</ul>
+    </section>`;
   }
 
   function formTab(m, H, A) {
     const hh = P().h2h(m.home, m.away, m.kickoff);
-    return formChart(H, A, m.kickoff) + `<div class="two">
-      <section class="card pad"><h3>${badge(H)} ${esc(H.name)}</h3>${formList(H, m.kickoff)}</section>
-      <section class="card pad"><h3>${badge(A)} ${esc(A.name)}</h3>${formList(A, m.kickoff)}</section>
-    </div>
-    <section class="card pad"><h3>Face-à-face</h3>${hh.length ? `<ul class="flist">${hh.map(x =>
-      `<li><span class="mute">${U.shortDate(x.kickoff)}</span><span>${esc(P().team(x.home).name)} – ${esc(P().team(x.away).name)}</span><b>${x.fh}-${x.fa}</b></li>`).join('')}</ul>`
-      : empty('Pas de confrontation récente.')}</section>
-    <p class="note">V = victoire, N = nul, D = défaite. Forme calculée sur les 5 derniers matchs avant la rencontre.</p>`;
+    let hw = 0, hl = 0;
+    for (const x of hh) { const a = x.home === m.home ? x.fh : x.fa, b = x.home === m.home ? x.fa : x.fh; if (a > b) hw++; else if (a < b) hl++; }
+    const hd = hh.length - hw - hl;
+    return formChart(H, A, m.kickoff) + `<div class="bento">${formBlock(H, 'h', m.kickoff)}${formBlock(A, 'a', m.kickoff)}</div>
+    <section class="card pad"><div class="sim-head"><h3>Face-à-face</h3>${hh.length ? `<span class="tag">${hh.length} match${hh.length > 1 ? 's' : ''}</span>` : ''}</div>
+      ${hh.length ? `${C().split([
+        { v: hw, cls: 's-h', label: `Victoires ${H.short}`, txt: String(hw) },
+        { v: hd, cls: 's-x', label: 'Nuls', txt: String(hd) },
+        { v: hl, cls: 's-a', label: `Victoires ${A.short}`, txt: String(hl) }], { big: true, min: 0.08, focus: true })}
+        ${C().splitKey([{ cls: 's-h', label: H.short }, ...(hd ? [{ cls: 's-x', label: 'Nuls' }] : []), { cls: 's-a', label: A.short }])}
+        <ul class="flist mt">${hh.map(x => `<li><span class="mute">${U.shortDate(x.kickoff)}</span><span>${esc(P().team(x.home).name)} – ${esc(P().team(x.away).name)}</span><b>${x.fh}-${x.fa}</b></li>`).join('')}</ul>`
+      : empty('Pas de confrontation récente.')}</section>`;
   }
 
   function standingsTable(leagueId, highlight = []) {
     if (S().views && S().views.standingsTable) return S().views.standingsTable(leagueId, highlight);
     const rows = P().standings(leagueId);
+    const top = Math.max(1, ...rows.map(x => x.pts));
     return `<section class="card"><div class="scroll"><table class="tbl stand">
-      <thead><tr><th class="r">#</th><th>Équipe</th><th class="r">J</th><th class="r">V</th><th class="r">N</th><th class="r">D</th><th class="r">BP</th><th class="r">BC</th><th class="r">Diff</th><th class="r">Pts</th><th>Forme</th></tr></thead>
+      <thead><tr><th class="r">#</th><th>Équipe</th><th class="r">Pts</th><th class="r">J</th><th class="r">V</th><th class="r">N</th><th class="r">D</th><th class="r">Diff</th><th>Forme</th></tr></thead>
       <tbody>${rows.map((x, i) => `<tr class="${highlight.includes(x.team.id) ? 'hl' : ''}">
         <td class="r mute">${i + 1}</td><td><span class="tcell">${badge(x.team)} ${teamLink(x.team)} ${favBtn(x.team)}</span></td>
+        <td class="r"><span class="ptsb"><i><u style="width:${((Math.max(0, x.pts) / top) * 100).toFixed(1)}%"></u></i><b>${x.pts}</b></span></td>
         <td class="r">${x.p}</td><td class="r">${x.w}</td><td class="r">${x.d}</td><td class="r">${x.l}</td>
-        <td class="r">${x.gf}</td><td class="r">${x.ga}</td><td class="r">${x.gf - x.ga > 0 ? '+' : ''}${x.gf - x.ga}</td>
-        <td class="r"><b>${x.pts}</b></td>
+        <td class="r" title="${x.gf} pour, ${x.ga} contre">${x.gf - x.ga > 0 ? '+' : ''}${x.gf - x.ga}</td>
         <td><span class="pills sm">${P().form(x.team.id, 5).reverse().map(f => `<span class="pill ${f.res}">${f.res}</span>`).join('')}</span></td></tr>`).join('')}
       </tbody></table></div></section>`;
   }
@@ -676,25 +757,31 @@ App.views = (() => {
     };
     const tot = split(all), dom = split(all.filter(x => x.home)), ext = split(all.filter(x => !x.home));
     const unit = S().unit || 'buts';
-    const box = (t, x) => `<div class="tile"><small>${t}</small><b>${x.w}V ${(S().id === 'rugby' && !x.d) || S().noDraw ? '' : `${x.d}N `}${x.l}D</b>
-      <em>${x.n ? `${U.pct(x.w / x.n, 0)} de victoires · ${U.fmt(x.gf, 1)} ${unit} pour, ${U.fmt(x.ga, 1)} contre` : 'aucun match'}</em></div>`;
+    const draws = !((S().id === 'rugby' && !tot.d) || S().noDraw);
+    // Bilan V / N / D en barre segmentée (vert, gris, rouge), avec le pourcentage de victoires en gros.
+    const box = (t, x) => `<div class="tile"><small>${t}</small><b>${x.n ? U.pct(x.w / x.n, 0) : '–'}</b>
+      ${x.n ? C().split([
+        { v: x.w, cls: 's-g', label: 'Victoires', txt: `${x.w}V` },
+        ...(draws ? [{ v: x.d, cls: 's-x', label: 'Nuls', txt: `${x.d}N` }] : []),
+        { v: x.l, cls: 's-b', label: 'Défaites', txt: `${x.l}D` }], { min: 0.2 }) : ''}
+      <em>${x.n ? `${U.fmt(x.gf, x.gf >= 20 ? 0 : 1)} ${unit} pour · ${U.fmt(x.ga, x.ga >= 20 ? 0 : 1)} contre` : 'aucun match'}</em></div>`;
     const cum = all.reduce((acc, x) => (acc.push((acc[acc.length - 1] || 0) + matchPts(x.match, id)), acc), [0]);
     const next = P().matches().filter(m => (m.home === id || m.away === id) && P().status(m, now).s !== 'ft' && m.status !== 'off').sort((a, b) => a.kickoff - b.kickoff).slice(0, 4);
     let html = `<div class="team-h">${badge(T, true)}<div><h1>${esc(T.name)} ${favBtn(T)}</h1>
-      <p class="sub">${lgIcon(L)} ${esc(L.name)}${rk ? ` · <b>${ord(rk.rank)}</b> avec ${rk.pts} pts` : ''} · ${tot.n} matchs joués cette saison (toutes compétitions suivies)</p></div></div>
+      <p class="sub">${lgIcon(L)} ${esc(L.name)} · ${tot.n} matchs</p>${formPills(id, now, 8)}</div>
+      ${rk ? `<div class="rank-n"><b>${ord(rk.rank)}</b><small>${rk.pts} pts</small></div>` : ''}</div>
       <div class="tiles">${box('Saison', tot)}${box('À domicile', dom)}${box('À l’extérieur', ext)}</div>`;
     if (all.length >= 3) {
-      html += `<section class="card pad"><div class="sim-head"><h3>Saison</h3><span class="kicker">${cumL()} · écarts de score</span></div>
-        ${App.charts.lines([{ pts: cum, color: '#4ade80', label: `${esc(T.name)} · ${perTxt(cum[cum.length - 1], all.length)}` }],
-          { h: 180, area: 1, xlabels: [[0, 'début'], [cum.length - 1, 'dernier']], label: cumL() })}
+      html += `<section class="card pad"><div class="sim-head"><h3>Saison</h3><span class="tag">${cumL()}</span></div>
+        ${C().lines([{ pts: cum, color: C().COL.volt, label: `${esc(T.name)} · ${perTxt(cum[cum.length - 1], all.length)}`, tipLabel: cumL() }],
+          { h: 180, area: 1, fmt: 'int', xname: 'Match', xlabels: [[0, 'début'], [cum.length - 1, 'dernier']], label: cumL() })}
         ${diffBars(all.slice(-20), T)}</section>`;
     }
     if (next.length) {
-      html += `<h2 class="h2">Prochains matchs</h2><section class="lgroup">${next.map(m => matchCard(m, now, rankCtx(m.league))).join('')}</section>`;
+      html += `<div class="sec-h"><h2>Prochains matchs</h2></div><div class="mc-grid">${next.map(m => matchCard(m, now, rankCtx(m.league), { date: true })).join('')}</div>`;
     }
-    html += `<div class="two"><section class="card pad"><h3>Derniers résultats</h3>${formList(T, now)}</section>
-      <section class="card pad"><h3>À domicile / à l’extérieur</h3><ul class="flist">${all.slice(-12).reverse().map(x => `<li><span class="mute">${U.shortDate(x.match.kickoff)}</span>
-        <span>${x.home ? 'Domicile' : 'Extérieur'} · ${esc(x.opp.name)}</span><b>${x.gf}-${x.ga}</b><span class="pill ${x.res}">${x.res}</span></li>`).join('')}</ul></section></div>`;
+    html += `<section class="card pad mt"><h3>Derniers résultats</h3><ul class="flist">${all.slice(-12).reverse().map(x => `<li><span class="mute">${U.shortDate(x.match.kickoff)}</span>
+        <span>${x.home ? '' : '@ '}${esc(x.opp.name)}</span><b>${x.gf}-${x.ga}</b><span class="pill ${x.res}">${x.res}</span></li>`).join('')}</ul></section>`;
     el.innerHTML = html;
   }
   const teamLink = T => `<a class="tlink" href="${link('/equipe/' + T.id)}">${esc(T.name)}</a>`;
@@ -721,9 +808,9 @@ App.views = (() => {
       return { pts, color: App.charts.PALETTE[k], label: `${esc(r.team.name)} · ${r.pts}`, width: k === 0 ? 2.5 : 1.8 };
     });
     const n = Math.max(...series.map(s => s.pts.length));
-    return `<section class="card pad"><div class="sim-head"><h3>Course en tête</h3><span class="kicker">${cumL()} · 6 premiers</span></div>
-      ${App.charts.lines(series, { h: 220, xlabels: [[0, '0'], [Math.floor((n - 1) / 2), String(Math.floor((n - 1) / 2))], [n - 1, String(n - 1)]], label: cumL() + ' des six premiers' })}
-      <p class="note">En abscisse : nombre de matchs joués. ${S().id === 'rugby' ? 'Bonus compris quand les essais sont connus.' : ''}</p></section>`;
+    return `<section class="card pad"><div class="sim-head"><h3>Course en tête</h3><span class="tag">${cumL()} · 6 premiers</span></div>
+      ${App.charts.lines(series, { h: 240, fmt: 'int', xname: 'Match', xlabels: [[0, '0'], [Math.floor((n - 1) / 2), String(Math.floor((n - 1) / 2))], [n - 1, `${n - 1} matchs`]], label: cumL() + ' des six premiers' })}
+      </section>`;
   }
 
   // ---------- Mes paris ----------
@@ -961,6 +1048,7 @@ App.views = (() => {
     matchs, match, classements, equipe, paris, reglages,
     // Petits composants partagés avec les autres pages (bilan.js, combo.js).
     aiCardFor: m => aiCard(m, Date.now()),
-    h: { matchCard, matchPts, teamLink, aiHtml, link, badge, lgIcon, chips, leagueChips, empty, vclass, doubtTag, favBtn, matchRow, profit, avatar, aiCard, addBtn, formList },
+    h: { matchCard, matchPts, teamLink, aiHtml, link, badge, lgIcon, chips, leagueChips, empty, vclass, doubtTag, favBtn, matchRow, profit, avatar, aiCard, addBtn, formList,
+      formPills, probSplit, favPct, probList, formBlock, rankCtx, diffBars },
   };
 })();

@@ -53,15 +53,22 @@
       el.className = 'updated';
       const lv = App.liveScores && App.liveScores.state;
       const alerts = (P.alerts && P.alerts()) || [];
-      el.textContent = `Données mises à jour ${App.ago(P.updated)}${lv && lv.at && Date.now() - lv.at < 5 * 60e3 ? ` · direct ESPN ${App.ago(lv.at)}` : ''} · ${App.sport().credits || 'résultats football-data.org · cotes The Odds API'}`;
+      // Une petite pastille : « À jour · il y a 5 min » (point orange si les données ont plus de 6 h).
+      const chip = document.createElement('span');
+      chip.className = 'upd' + (Date.now() - P.updated > 6 * 3600e3 ? ' old' : '');
+      chip.textContent = `À jour ${App.ago(P.updated)}${lv && lv.at && Date.now() - lv.at < 5 * 60e3 ? ` · direct ${App.ago(lv.at)}` : ''}`;
+      el.textContent = '';
+      el.appendChild(chip);
       if (alerts.length) {
         const a = document.createElement('span');
         a.className = 'alert-dot';
-        a.textContent = ` · ⚠ ${alerts.length} correction${alerts.length > 1 ? 's' : ''} automatique${alerts.length > 1 ? 's' : ''}`;
-        a.title = 'Données bizarres reçues des sources, corrigées par le site :\n' + alerts.join('\n');
-        el.appendChild(a);
+        a.textContent = ` ⚠ ${alerts.length}`;
+        a.title = `${alerts.length} correction${alerts.length > 1 ? 's' : ''} automatique${alerts.length > 1 ? 's' : ''} : données bizarres reçues des sources, corrigées par le site :\n` + alerts.join('\n');
+        chip.appendChild(a);
       }
     }
+    const cr = document.getElementById('credits');
+    if (cr) cr.textContent = `Sources : ${App.sport().credits || 'résultats football-data.org · cotes The Odds API'}`;
   }
 
   App.toast = msg => {

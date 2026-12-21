@@ -52,10 +52,36 @@
   const restTxt = d => (d == null ? '—' : d < 1.5 ? 'dos à dos' : `${Math.floor(d)} j`);
   const outList = id => P().injuries(id).filter(x => /Absent|Suspendu|Peu probable/.test(x.s));
 
+  // Écart final en colonnes (tranches de 5 points) : victoires de l'équipe à l'extérieur à gauche, domicile à droite.
+  function marginCols(an, H, A, hgt = 130) {
+    const C = App.charts;
+    const bins = [[-99, -21], [-20, -16], [-15, -11], [-10, -6], [-5, -1], [1, 5], [6, 10], [11, 15], [16, 20], [21, 99]];
+    const items = bins.map(([lo, hi]) => {
+      const p = an.over(lo - 0.5) - an.over(hi + 0.5);
+      const a = Math.min(Math.abs(lo), Math.abs(hi)), b = Math.max(Math.abs(lo), Math.abs(hi));
+      const lab = b > 90 ? `${a}+` : `${a}–${b}`;
+      return { label: lab, v: p, txt: U.pct(p, 0), cls: lo > 0 ? 'h' : 'a', tip: `${lo > 0 ? H.short || H.name : A.short || A.name} gagne de ${b > 90 ? `${a} pts ou plus` : `${a} à ${b} pts`}` };
+    });
+    return `${C.cols(items, { h: hgt, label: 'Écart final' })}
+      <div class="split-k"><span><i class="s-a"></i>${esc(A.short || A.name)} gagne</span><span>${esc(H.short || H.name)} gagne<i class="s-h"></i></span></div>`;
+  }
+  // Total de points en colonnes : tranches de 8 points autour du total prévu (les deux bouts ouverts restent petits).
+  function totalCols(an, hgt = 120) {
+    const c = Math.round(an.total);
+    const edges = [-28, -20, -12, -4, 4, 12, 20, 28].map(d => c + d);
+    const bins = [[-Infinity, edges[0]], ...edges.slice(0, -1).map((e, i) => [e, edges[i + 1]]), [edges[edges.length - 1], Infinity]];
+    return App.charts.cols(bins.map(([lo, hi]) => {
+      const p = (lo === -Infinity ? 1 : an.tOver(lo)) - (hi === Infinity ? 0 : an.tOver(hi));
+      const lab = lo === -Infinity ? `<${hi}` : hi === Infinity ? `${lo}+` : `${lo}–${hi - 1}`;
+      return { label: lab, v: p, txt: U.pct(p, 0), tip: `${lab} points dans le match` };
+    }), { h: hgt, label: 'Total de points' });
+  }
+
   // ---------- Onglet « Analyse » ----------
   function analyseTab(m, H, A, now) {
     const an = B.analyse(m);
     if (!an.pred) return h().empty('Pas encore assez de matchs joués pour juger ces équipes.');
+    const C = App.charts, badge = h().badge;
     const before = m.kickoff;
     const sH = stats(m.home, before), sA = stats(m.away, before);
     const rH = P().restDays(m.home, before), rA = P().restDays(m.away, before);
@@ -64,71 +90,91 @@
     const hw = hh.filter(x => (x.home === m.home ? x.fh > x.fa : x.fa > x.fh)).length;
     const net = t => (t.o != null && t.d != null ? t.o + t.d : null);
     const nba = m.league === 'nba';
+    const favH = an.pred['1'] >= an.pred['2'];
+    const favT = favH ? H : A, pf = Math.max(an.pred['1'], an.pred['2']);
+    const by10 = favH ? an.over(10.5) : 1 - an.over(-10.5);
 
-    let html = `<section class="card pad duels"><div class="vs-head"><span>${h().badge(H)} ${esc(H.name)}</span><span>${esc(A.name)} ${h().badge(A)}</span></div>
-      ${bar('Probabilité de victoire', `<span class="big-p">${U.pct(an.pred['1'], 0)}</span>`, `<span class="big-p">${U.pct(an.pred['2'], 0)}</span>`, an.pred['1'], an.pred['2'], 'Notes d’attaque et de défense, avantage du terrain')}
-      ${bar('Score prévu', `<span class="big-p">${Math.round(an.mu.h)}</span>`, `<span class="big-p">${Math.round(an.mu.a)}</span>`, an.mu.h, an.mu.a, `Écart prévu ${sign(an.margin)} pour ${esc(H.name)}, total ${Math.round(an.total)} points`)}
+    let html = `<div class="bento sim">
+      <section class="card pad c5 b-verdict">
+        <span class="kicker">Favori</span>
+        <div class="hero-t">${badge(favT)}${esc(favT.name)}</div>
+        <div class="hero-n">${h().favPct(favH ? '1' : '2', an.pred['1'], 0, an.pred['2'])}</div>
+        ${C.meter(pf, { big: true, cls: favH ? 'h' : 'a' })}
+        <span class="hero-s">gagne de 10 pts ou plus : <b>${U.pct(by10, 0)}</b></span>
+      </section>
+      <section class="card pad c3 b-score">
+        <span class="kicker">Écart prévu</span>
+        <div class="hero-t">${badge(favT)}${esc(favT.short || favT.name)}</div>
+        <div class="hero-n">+${U.fmt(Math.abs(an.margin), 1)}<small class="u"> pts</small></div>
+      </section>
+      <section class="card pad c4 b-xg">
+        <span class="kicker">Score prévu</span>
+        <div class="xg"><b class="h">${Math.round(an.mu.h)}</b><i>–</i><b class="a">${Math.round(an.mu.a)}</b></div>
+        ${C.split([{ v: an.mu.h, cls: 's-h', label: `${H.short || H.name} : points prévus`, txt: String(Math.round(an.mu.h)) }, { v: an.mu.a, cls: 's-a', label: `${A.short || A.name} : points prévus`, txt: String(Math.round(an.mu.a)) }], { thin: true })}
+        <div class="split-k"><span>total</span><span><b class="ink">${Math.round(an.total)}</b> pts</span></div>
+      </section>
+      <section class="card pad c7"><h3>Écart final</h3>${marginCols(an, H, A, 140)}</section>
+      <section class="card pad c5"><h3>Total de points</h3>${totalCols(an, 140)}</section>
+    </div>
+    <section class="card pad duels"><div class="vs-head"><span>${badge(H)} ${esc(H.name)}</span><span>${esc(A.name)} ${badge(A)}</span></div>
       ${sect('Niveau', [
-        bar('Note globale (écart par match)', H.o != null ? sign(net(H)) : '—', A.o != null ? sign(net(A)) : '—', net(H), net(A), 'Points de plus que l’adversaire moyen sur terrain neutre, force des adversaires prise en compte'),
+        bar('Note globale', H.o != null ? sign(net(H)) : '—', A.o != null ? sign(net(A)) : '—', net(H), net(A), 'Points de plus que l’adversaire moyen sur terrain neutre, force des adversaires prise en compte'),
         bar('Attaque', H.o != null ? sign(H.o) : '—', A.o != null ? sign(A.o) : '—', H.o, A.o, 'Points marqués au-dessus de la moyenne du championnat'),
         bar('Défense', H.d != null ? sign(H.d) : '—', A.d != null ? sign(A.d) : '—', H.d, A.d, 'Points encaissés en moins que la moyenne (plus haut = meilleure défense)'),
       ].join(''))}
       ${sect('Saison et forme', [
-        bar('Bilan cette saison', recTxt(sH.w, sH.n), recTxt(sA.w, sA.n), sH.pct, sA.pct),
-        bar(`${esc(H.nick || H.name)} à domicile / ${esc(A.nick || A.name)} à l’extérieur`, recTxt(sH.hw, sH.hn), recTxt(sA.aw, sA.an), sH.hn ? sH.hw / sH.hn : null, sA.an ? sA.aw / sA.an : null),
-        bar('Forme (10 derniers)', sH.f10 == null ? '—' : U.pct(sH.f10, 0), sA.f10 == null ? '—' : U.pct(sA.f10, 0), sH.f10, sA.f10, `Série en cours : ${sH.streak || '—'} / ${sA.streak || '—'}`),
-        bar('Points marqués par match', sH.pf == null ? '—' : U.fmt(sH.pf, 1), sA.pf == null ? '—' : U.fmt(sA.pf, 1), sH.pf, sA.pf),
-        bar('Points encaissés par match', sH.pa == null ? '—' : U.fmt(sH.pa, 1), sA.pa == null ? '—' : U.fmt(sA.pa, 1), sH.pa == null ? null : -sH.pa + 200, sA.pa == null ? null : -sA.pa + 200),
+        bar('Bilan', recTxt(sH.w, sH.n), recTxt(sA.w, sA.n), sH.pct, sA.pct),
+        bar('Domicile / extérieur', recTxt(sH.hw, sH.hn), recTxt(sA.aw, sA.an), sH.hn ? sH.hw / sH.hn : null, sA.an ? sA.aw / sA.an : null, `${H.nick || H.name} à domicile, ${A.nick || A.name} à l’extérieur`),
+        bar('10 derniers', sH.f10 == null ? '—' : U.pct(sH.f10, 0), sA.f10 == null ? '—' : U.pct(sA.f10, 0), sH.f10, sA.f10, `Série en cours : ${sH.streak || '—'} / ${sA.streak || '—'}`),
+        bar('Points marqués', sH.pf == null ? '—' : U.fmt(sH.pf, 1), sA.pf == null ? '—' : U.fmt(sA.pf, 1), sH.pf, sA.pf),
+        bar('Points encaissés', sH.pa == null ? '—' : U.fmt(sH.pa, 1), sA.pa == null ? '—' : U.fmt(sA.pa, 1), sH.pa == null ? null : -sH.pa + 200, sA.pa == null ? null : -sA.pa + 200),
         hh.length ? bar('Face-à-face', hw, hh.length - hw, hw, hh.length - hw, 'Cette saison et la saison dernière') : '',
       ].join(''))}
       ${sect('Repos et fatigue', [
-        bar('Repos avant le match', restTxt(rH), restTxt(rA), rH == null || rA == null ? null : Math.min(rH, 4), rH == null || rA == null ? null : Math.min(rA, 4), 'Dos à dos = match la veille. Testé sur 1 590 matchs NBA : l’effet existe mais il est trop faible pour améliorer les pronostics, il est donc affiché pour info'),
+        bar('Repos', restTxt(rH), restTxt(rA), rH == null || rA == null ? null : Math.min(rH, 4), rH == null || rA == null ? null : Math.min(rA, 4), 'Dos à dos = match la veille. Effet mesuré sur 1 590 matchs NBA, trop faible pour améliorer les pronostics : affiché pour info'),
         bar('Matchs sur 7 jours', sH.games7, sA.games7, -sH.games7, -sA.games7),
-        nba ? bar('Joueurs absents', oH.length, oA.length, -oH.length, -oA.length, 'Liste ESPN : absents, suspendus et peu probables') : '',
+        nba ? bar('Absents', oH.length, oA.length, -oH.length, -oA.length, 'Liste ESPN : absents, suspendus et peu probables') : '',
       ].join(''))}
     </section>`;
-
-    // Pourquoi ce pronostic
-    const why = [];
-    const favH = an.pred['1'] >= an.pred['2'];
-    const fav = favH ? H : A;
-    if (net(H) != null && net(A) != null) why.push(`Notes : ${esc(H.name)} ${sign(net(H))}, ${esc(A.name)} ${sign(net(A))} points par match contre un adversaire moyen.`);
-    const lg = (App.basketData.model && App.basketData.model.lg && App.basketData.model.lg[m.league]) || null;
-    if (lg && lg.hfa && !m.neutral) why.push(`Avantage du terrain dans ce championnat : environ ${U.fmt(lg.hfa, 1)} points pour l’équipe qui reçoit.`);
-    if (rH != null && rA != null && (rH < 1.5) !== (rA < 1.5)) why.push(`${esc((rH < 1.5 ? H : A).name)} joue le deuxième soir de suite (pas pris en compte dans la probabilité, voir ci-dessus).`);
-    if (oH.length || oA.length) why.push(`Absents : ${oH.length} pour ${esc(H.name)}, ${oA.length} pour ${esc(A.name)}. Les notes viennent des matchs déjà joués : une absence récente d’un joueur clé n’y est pas encore.`);
-    if (hh.length >= 2) why.push(`Face-à-face récents : ${hw}-${hh.length - hw} pour ${esc(H.name)}.`);
-    why.push(`${esc(fav.name)} gagne dans ${U.pct(Math.max(an.pred['1'], an.pred['2']), 0)} des cas, et de plus de 10 points dans ${U.pct(favH ? an.over(10.5) : 1 - an.over(-10.5), 0)}.`);
-    html += `<section class="card pad"><h3>Pourquoi ce pronostic</h3><ul class="why">${why.map(x => `<li>${x}</li>`).join('')}</ul></section>`;
     if (nba && (oH.length || oA.length || P().injuries(m.home).length || P().injuries(m.away).length)) html += injCard(m, H, A);
-    html += `<p class="note">Modèle : notes d'attaque et de défense recalculées après chaque match (les matchs récents comptent plus), en partant de la saison dernière. Testé sur ${U.fmt(1590, 0)} matchs NBA : 68,4 % de bons vainqueurs, écart moyen de 11,4 points sur la marge. Pas de cotes : aucune source gratuite pour le basket.</p>`;
+    html += `<p class="note">Modèle testé sur 1 590 matchs NBA : 68 % de bons vainqueurs. Pas de cotes pour le basket.</p>`;
     return html;
   }
 
   function injCard(m, H, A) {
-    const col = (T, id) => {
+    const col = (T, id, s) => {
       const l = P().injuries(id);
-      return `<section class="card pad"><h3>${h().badge(T)} ${esc(T.name)}</h3>${l.length ? `<ul class="flist inj">${l.map(x =>
-        `<li><b>${esc(x.n)}</b><span class="tag ${/Absent|Suspendu/.test(x.s) ? 'bad' : ''}">${esc(x.s)}</span>${x.c ? `<small class="mute">${esc(x.c)}</small>` : ''}</li>`).join('')}</ul>` : h().empty('Aucun blessé signalé.')}</section>`;
+      // Le nom et le statut ; le détail (en anglais, chez ESPN) au survol.
+      return `<section class="card pad c6"><div class="scl-h">${h().badge(T)}<span>${esc(T.name)}</span><i class="${s === 'h' ? 's-h' : 's-a'}"></i></div>${l.length ? `<ul class="flist inj">${l.map(x =>
+        `<li${x.c ? ` tabindex="0" data-tip="${esc(x.s)}|${esc(x.c)}"` : ''}><b>${esc(x.n)}</b><span class="tag ${/Absent|Suspendu/.test(x.s) ? 'bad' : ''}">${esc(x.s)}</span></li>`).join('')}</ul>` : '<p class="mute small">Aucun blessé signalé.</p>'}</section>`;
     };
-    return `<h2 class="h2">Blessés et absents</h2><div class="two">${col(H, m.home)}${col(A, m.away)}</div>`;
+    return `<div class="sec-h"><h2>Blessés et absents</h2><span>ESPN</span></div><div class="bento">${col(H, m.home, 'h')}${col(A, m.away, 'a')}</div>`;
   }
 
   // ---------- Onglet « Écart et total » ----------
   function scoreTab(m, H, A) {
     const an = B.analyse(m);
     if (!an.pred) return h().empty('Pas encore assez de matchs joués pour juger ces équipes.');
-    const band = (x, T) => `<div class="hrow wide"><span>${esc(T.short || T.name)} <small class="mute">+${x.b > 50 ? `${x.a} et plus` : `${x.a} à ${x.b}`}</small></span><i><u style="width:${Math.min(100, x.p * 250)}%"></u></i><b>${U.pct(x.p, 0)}</b></div>`;
+    const C = App.charts;
     const sc = P().score(m);
-    return `<section class="card pad"><div class="sim-head"><h3>Écart final</h3><span class="kicker">Écart prévu ${sign(an.margin)} pour ${esc(H.nick || H.name)}</span></div>
-      <div class="hbars">${an.mb.h.map(x => band(x, H)).join('')}${an.mb.a.map(x => band(x, A)).join('')}</div></section>
-      <section class="card pad"><div class="sim-head"><h3>Total de points</h3><span class="kicker">Total prévu ${Math.round(an.total)}${sc ? ` · réel ${sc.h + sc.a}` : ''}</span></div>
-      <div class="scroll"><table class="tbl an"><thead><tr><th>Total</th><th class="r">Plus de</th><th class="r">Moins de</th></tr></thead><tbody>
-      ${an.tl.map(x => `<tr><td>${U.fmt(x.t, 1)}</td><td class="r">${U.pct(x.p, 0)}</td><td class="r">${U.pct(1 - x.p, 0)}</td></tr>`).join('')}</tbody></table></div></section>
-      <section class="card pad"><h3>Handicaps</h3><div class="scroll"><table class="tbl an"><thead><tr><th>Pari</th><th class="r">Proba</th><th class="r">Cote juste</th></tr></thead><tbody>
-      ${[-9.5, -5.5, -2.5, 2.5, 5.5, 9.5].map(l => { const p = an.over(-l); return `<tr><td>${esc(H.nick || H.name)} ${l > 0 ? '+' : '−'}${U.fmt(Math.abs(l), 1)}</td><td class="r">${U.pct(p, 0)}</td><td class="r">${U.fmt(1 / p)}</td></tr>`; }).join('')}
-      </tbody></table></div></section>
-      <p class="note">Calcul : loi normale autour du score prévu (écart type ${U.fmt(an.sd, 0)} points sur l'écart, ${U.fmt(an.sdt, 0)} sur le total, mesurés sur les matchs déjà joués). La cote juste est la cote minimale pour qu'un pari soit rentable selon le modèle.</p>`;
+    const ou = an.tl.map(x => `<div class="ou"><span>${U.fmt(x.t, 1)}</span>${C.split([
+      { v: x.p, cls: 's-v', label: `Plus de ${U.fmt(x.t, 1)}`, txt: U.pct(x.p, 0) },
+      { v: 1 - x.p, cls: 's-n', label: `Moins de ${U.fmt(x.t, 1)}`, txt: U.pct(1 - x.p, 0) }], { min: 0.12 })}</div>`).join('');
+    const nick = H.nick || H.short || H.name;
+    const hc = [-9.5, -5.5, -2.5, 2.5, 5.5, 9.5].map(l => {
+      const p = an.over(-l);
+      return { label: `${esc(nick)} ${l > 0 ? '+' : '−'}${U.fmt(Math.abs(l), 1)}`, v: p, txt: U.pct(p, 0), cls: 'h', extra: [U.fmt(1 / p)] };
+    });
+    return `<div class="bento">
+      <section class="card pad c7"><div class="sim-head"><h3>Écart final</h3><span class="tag">prévu ${sign(an.margin)} ${esc(nick)}</span></div>${marginCols(an, H, A, 150)}</section>
+      <section class="card pad c5"><div class="sim-head"><h3>Total de points</h3><span class="tag">prévu ${Math.round(an.total)}${sc ? ` · réel ${sc.h + sc.a}` : ''}</span></div>${totalCols(an, 150)}</section>
+      <section class="card pad c6"><h3>Plus / moins</h3>
+        <div class="ou-k split-k"><span><i class="s-v"></i>Plus de</span><span>Moins de<i class="s-n"></i></span></div>
+        <div class="ous">${ou}</div></section>
+      <section class="card pad c6"><h3>Handicaps</h3>
+        <div class="mlist-h c3"><span>Pari</span><span></span><span>Proba</span><span title="À partir de cette cote, le pari devient rentable">Juste</span></div>
+        ${C.meters(hc, { c3: true })}</section>
+    </div>`;
   }
 
   // ---------- Classements ----------
@@ -137,7 +183,7 @@
       <thead><tr><th class="r">#</th><th>Équipe</th><th class="r">J</th><th class="r">V</th><th class="r">D</th><th class="r">%</th>${nba ? '<th class="r" title="Retard sur le premier, en matchs">Ret.</th>' : ''}<th class="r hm">Dom.</th><th class="r hm">Ext.</th><th class="r hm">Pts+</th><th class="r hm">Pts−</th><th class="r">Diff</th><th>Forme</th></tr></thead>
       <tbody>${rows.map((x, i) => `<tr class="${highlight.includes(x.team.id) ? 'hl' : ''}${nba && (i === 5 || i === 9) ? ' cut' : ''}">
         <td class="r mute">${i + 1}</td><td><span class="tcell">${h().badge(x.team)} ${h().teamLink(x.team)} ${h().favBtn(x.team)}</span></td>
-        <td class="r">${x.p}</td><td class="r"><b>${x.w}</b></td><td class="r">${x.l}</td><td class="r">${x.p ? U.fmt(x.pct, 3).replace(/^0/, '') : '—'}</td>
+        <td class="r">${x.p}</td><td class="r"><b>${x.w}</b></td><td class="r">${x.l}</td><td class="r">${x.p ? `<span class="ptsb"><i><u style="width:${(x.pct * 100).toFixed(1)}%"></u></i><b>${U.fmt(x.pct, 3).replace(/^0/, '')}</b></span>` : '—'}</td>
         ${nba ? `<td class="r mute">${x.gb ? U.fmt(x.gb, 1).replace(',0', '') : '—'}</td>` : ''}
         <td class="r hm mute">${x.hw}-${x.hl}</td><td class="r hm mute">${x.aw}-${x.al}</td>
         <td class="r hm">${x.p ? U.fmt(x.gf / x.p, 1) : '—'}</td><td class="r hm">${x.p ? U.fmt(x.ga / x.p, 1) : '—'}</td>
@@ -157,7 +203,7 @@
     el.innerHTML = `<h1>Classements</h1>` +
       h().chips(P().leagues().map(l => ({ id: l.id, label: `${h().lgIcon(l)}${esc(l.name)}` })), lg, id => h().link('/classements', { l: id })) +
       `<h2 class="h2 league-title">${h().lgIcon(L)} ${esc(L.name)}</h2>` + standingsTable(lg) +
-      `<p class="note">J = joués, V/D = victoires et défaites, % = part de victoires${lg === 'nba' ? ', Ret. = retard sur le premier de la conférence (en matchs). NBA : saison régulière ; les 6 premiers de chaque conférence vont en playoffs, du 7e au 10e en play-in' : ''}. Dom./Ext. = bilan à domicile et à l'extérieur, Pts+/Pts− = points marqués et encaissés par match.</p>`;
+      `<p class="note">% = part de victoires${lg === 'nba' ? ' · Ret. = retard sur le 1er (en matchs) · trait : playoffs (1-6) et play-in (7-10)' : ''}.</p>`;
   }
 
   B.views = { headEvents, analyseTab, standingsTable, classements, extraTabs: { score: scoreTab } };

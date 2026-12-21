@@ -47,6 +47,18 @@ App.util = (() => {
 
   const fmt = (n, d = 2) => n.toFixed(d).replace('.', ',');
   const pct = (p, d = 1) => fmt(p * 100, d) + ' %';
+  // Pourcentages entiers qui font 100 au total (méthode du plus fort reste ; à égalité, le plus probable l'emporte) :
+  // 58,5 % / 41,5 % s'affichent 59 % / 41 % et non 59 % / 42 %.
+  function pcts(ps) {
+    const v = ps.map(p => (p > 0 ? p : 0));
+    const tot = v.reduce((a, b) => a + b, 0) || 1;
+    const raw = v.map(p => Math.round((p / tot) * 1e8) / 1e6);
+    const out = raw.map(Math.floor);
+    let left = 100 - out.reduce((a, b) => a + b, 0);
+    raw.map((r, i) => i).sort((i, j) => (raw[j] - out[j]) - (raw[i] - out[i]) || raw[j] - raw[i])
+      .forEach(i => { if (left > 0) { out[i]++; left--; } });
+    return out.map(n => pct(n / 100, 0));
+  }
   const signedPct = (v, d = 1) => (v >= 0 ? '+' : '−') + fmt(Math.abs(v) * 100, d) + ' %';
   const money = n => fmt(n, 2) + ' €';
   const signedMoney = n => (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(Math.abs(n), 2) + ' €';
@@ -77,6 +89,6 @@ App.util = (() => {
 
   const hue = s => hash(s) % 360;
 
-  return { rng, hash, poissonSample, poissonPmf, esc, num, fmt, pct, signedPct, money, signedMoney,
+  return { rng, hash, poissonSample, poissonPmf, esc, num, fmt, pct, pcts, signedPct, money, signedMoney,
     dayKey, startOfDay, addDays, time, dayLabel, shortDate, dayTime, hue };
 })();

@@ -38,6 +38,7 @@
     const cmp = { n: 0, model: blank(), market: blank(), mix: blank() };
     const tot = { n: 0, hit: 0 };
     const conf = { hi: { n: 0, hit: 0, p: 0 }, mid: { n: 0, hit: 0, p: 0 }, low: { n: 0, hit: 0, p: 0 } };
+    const bySide = { 1: { n: 0, hit: 0 }, X: { n: 0, hit: 0 }, 2: { n: 0, hit: 0 } };
     // Par type de pari : prédit oui si proba > 50 %. base = réussite en disant toujours la réponse la plus fréquente.
     const bets = {};
     const bet = (k, prob, yes) => { const x = bets[k] || (bets[k] = { n: 0, hit: 0, yes: 0 }); x.n++; if ((prob > 0.5) === yes) x.hit++; if (yes) x.yes++; };
@@ -51,6 +52,7 @@
       if (!pr.bf) all.live++;
       const ok = favOf(p) === res;
       if (ok) all.hit++;
+      bySide[favOf(p)].n++; if (ok) bySide[favOf(p)].hit++;
       if (res === '1') all.home++;
       all.brier += brier(p, res);
       run.push(all.hit / all.n);
@@ -95,14 +97,20 @@
     const avg = {};
     for (const k of KS) avg[k] = all.n ? freq[k] / all.n : 1 / 3;
     const base = res3.reduce((s, r) => s + brier(avg, r), 0);
-    cache = { key, all, base, avg, bins, leagues, cmp, tot, run, list, conf, bets };
+    cache = { key, all, base, avg, bins, leagues, cmp, tot, run, list, conf, bets, bySide };
     return cache;
   }
 
-  const cls = v => (v > 0 ? 'good' : v < 0 ? 'bad' : '');
-  const tile = (label, val, c = '', sub = '') => `<div class="tile"><small>${label}</small><b class="${c}">${val}</b>${sub ? `<em>${sub}</em>` : ''}</div>`;
+  const nm = id => esc(P().team(id).name);
+  const tile = (label, val, sub = '', v = null) => `<div class="tile"><small>${label}</small><b>${val}</b>${v != null ? C().meter(Math.max(0, Math.min(1, v)), { label: `${label} ${val}` }) : ''}${sub ? `<em>${sub}</em>` : ''}</div>`;
+  // Un carré par match : ✓ le favori du site a gagné, ✗ il a perdu (lien vers la fiche, score au survol).
+  const hitSq = x => {
+    const p = norm(x.pr.p), fav = favOf(p), ok = fav === resultOf(x.m);
+    const who = fav === 'X' ? 'le nul' : P().team(fav === '1' ? x.m.home : x.m.away).name;
+    return `<a class="${ok ? 'y' : 'n'}" href="${h().link('/match/' + x.m.id)}" data-tip="${esc(`${P().team(x.m.home).name} ${x.m.fh}-${x.m.fa} ${P().team(x.m.away).name}`)}|${esc(`${who} à ${U.pct(p[fav], 0)}`)}" aria-label="${ok ? 'juste' : 'raté'}">${ok ? '✓' : '✗'}</a>`;
+  };
 
-  // Dernière journée jouée : réussite et plus grosses surprises.
+  // Dernière journée jouée : réussite en gros, plus grosses surprises.
   function lastDay(c) {
     if (!c.list.length) return '';
     const day = U.dayKey(c.list[c.list.length - 1].m.kickoff);
@@ -112,64 +120,73 @@
     });
     const hit = xs.filter(x => x.ok).length;
     const miss = xs.filter(x => !x.ok).sort((a, b) => b.pf - a.pf).slice(0, 3);
-    const name = id => esc(P().team(id).name);
-    const line = x => `<li><a href="${h().link('/match/' + x.m.id)}"><b>${name(x.m.home)} ${x.m.fh}-${x.m.fa} ${name(x.m.away)}</b></a>
-      <span class="mute small">le site donnait ${x.fav === 'X' ? 'le nul' : name(x.fav === '1' ? x.m.home : x.m.away)} à ${U.pct(x.pf, 0)}</span></li>`;
     const d = new Date(c.list[c.list.length - 1].m.kickoff).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
-    const ou = S().id === 'football' ? xs.filter(x => x.pr.p.O25 != null) : [];
-    const ouHit = ou.filter(x => (x.pr.p.O25 > 0.5) === (x.m.fh + x.m.fa > 2.5)).length;
-    return `<section class="card pad last"><div class="sim-head"><h3>Dernière journée : ${esc(d)}</h3><span class="kicker">${xs.length} matchs</span></div>
-      <div class="tiles in">
-        ${tile('Favori gagnant', `${hit}/${xs.length}`, hit / xs.length >= 0.5 ? 'good' : 'bad')}
-        ${ou.length ? tile('Plus / moins de 2,5 buts', `${ouHit}/${ou.length}`, ouHit / ou.length >= 0.5 ? 'good' : 'bad') : ''}
-      </div>
-      ${miss.length ? `<p class="lbl" style="margin:14px 0 6px">Plus grosses surprises</p><ul class="abs">${miss.map(line).join('')}</ul>` : '<p class="mute">Aucun favori battu : sans faute.</p>'}
+    const line = x => `<li><a href="${h().link('/match/' + x.m.id)}"><b>${nm(x.m.home)} ${x.m.fh}-${x.m.fa} ${nm(x.m.away)}</b></a>
+      <span class="mute small">${x.fav === 'X' ? 'nul' : esc(P().team(x.fav === '1' ? x.m.home : x.m.away).short || '')} à ${U.pct(x.pf, 0)}</span></li>`;
+    return `<section class="card pad c5 last"><div class="sim-head"><h3>Dernière journée</h3><span class="tag">${esc(d)}</span></div>
+      <div class="big-hit"><b>${hit}/${xs.length}</b><span>favoris gagnants</span></div>
+      ${C().split([{ v: hit, cls: 's-g', label: 'Favori gagnant', txt: `${hit} ✓` }, { v: xs.length - hit, cls: 's-b', label: 'Favori battu', txt: `${xs.length - hit} ✗` }], { min: 0.12 })}
+      ${miss.length ? `<p class="lbl mt-s">Plus grosses surprises</p><ul class="abs">${miss.map(line).join('')}</ul>` : '<p class="mute mt-s">Aucun favori battu : sans faute.</p>'}
     </section>`;
   }
 
-  // Réussite par type de pari.
-  function betsCard(c) {
+  // Réussite par type de pari, comparée à « répondre toujours pareil » (ou « toujours domicile » pour le vainqueur).
+  function betsCard(c, home) {
     const names = S().id === 'football'
-      ? [['win', 'Vainqueur (favori du site)'], ['o25', 'Plus / moins de 2,5 buts'], ['btts', 'Les deux équipes marquent']]
-      : [['win', 'Vainqueur (favori du site)'], ['tot', 'Plus / moins de points (ligne des bookmakers)'], ['bo', 'Bonus offensif (par équipe)'], ['bd', 'Bonus défensif (par équipe)']];
+      ? [['win', 'Vainqueur'], ['o25', '+/− 2,5 buts'], ['btts', 'Les deux marquent']]
+      : [['win', 'Vainqueur'], ['tot', '+/− points'], ['bo', 'Bonus offensif'], ['bd', 'Bonus défensif']];
     const rows = names.filter(([k]) => c.bets[k] && c.bets[k].n >= 5);
     if (!rows.length) return '';
-    return `<section class="card pad"><div class="sim-head"><h3>Par type de pari</h3><span class="kicker">Réussite</span></div>
-      <div class="scroll"><table class="tbl small"><thead><tr><th>Pari</th><th class="r">Jugés</th><th class="r">Site</th><th class="r">Réponse la plus fréquente</th></tr></thead><tbody>
-      ${rows.map(([k, t]) => { const x = c.bets[k]; const base = k === 'win' ? null : Math.max(x.yes, x.n - x.yes) / x.n;
-        return `<tr><td>${t}</td><td class="r">${x.n}</td><td class="r"><b class="${base != null && x.hit / x.n > base ? 'good' : ''}">${U.pct(x.hit / x.n, 0)}</b></td>
-          <td class="r mute">${base == null ? '–' : `${U.pct(base, 0)} <span class="small">(${x.yes * 2 >= x.n ? 'toujours oui' : 'toujours non'})</span>`}</td></tr>`; }).join('')}
-      </tbody></table></div>
-      <p class="note">Le site parie « oui » quand il donne plus de 50 %. La dernière colonne montre ce qu'on aurait en répondant toujours pareil :
-      ${S().id === 'rugby' ? 'les bonus étant rares, dire toujours « non » marche souvent, le site doit faire mieux pour être utile.' : 'le site doit faire mieux pour être utile.'}
-      ${S().id === 'rugby' ? ' Bonus offensif jugé seulement quand le détail des essais est connu.' : ''}</p></section>`;
+    const data = rows.map(([k, t]) => {
+      const x = c.bets[k], base = k === 'win' ? home : Math.max(x.yes, x.n - x.yes) / x.n;
+      const same = k === 'win' ? `toujours ${S().side1 || 'domicile'}` : x.yes * 2 >= x.n ? 'toujours oui' : 'toujours non';
+      return { label: t, sub: `${x.n} paris · ${same}`, a: base, b: x.hit / x.n, atxt: U.pct(base, 0), btxt: U.pct(x.hit / x.n, 0) };
+    });
+    const lo = Math.max(0, Math.floor(Math.min(...data.map(d => Math.min(d.a, d.b))) * 10) / 10 - 0.1);
+    return `<section class="card pad"><div class="sim-head"><h3>Par type de pari</h3><span class="tag">réussite</span></div>
+      ${C().dumbbell(data, { lo, hi: 1, an: 'toujours pareil', re: 'site', vs: 1 })}
+      ${S().id === 'rugby' ? '<p class="note">Bonus offensif jugé quand le détail des essais est connu.</p>' : ''}</section>`;
   }
 
-  // Réussite selon le niveau de confiance affiché sur les matchs.
+  // Annoncé contre réel selon le badge de confiance des matchs.
   function confCard(c) {
     const rows = [['hi', 'Confiance forte', 'cf-hi'], ['mid', 'Confiance moyenne', 'cf-mid'], ['low', 'Match serré', 'cf-low']].filter(([k]) => c.conf[k].n);
     if (!rows.length) return '';
-    const cf = S().conf || (S().id === 'rugby' ? [0.75, 0.6] : [0.6, 0.45]);
-    const pc = x => Math.round(x * 100);
-    const th = [`${pc(cf[0])} % ou plus`, `${pc(cf[1])} à ${pc(cf[0])} %`, `moins de ${pc(cf[1])} %`];
-    const ix = { hi: 0, mid: 1, low: 2 };
-    return `<section class="card pad"><div class="sim-head"><h3>Selon le niveau de confiance</h3><span class="kicker">Favori gagnant</span></div>
-      <div class="scroll"><table class="tbl small"><thead><tr><th>Badge</th><th>Favori donné à</th><th class="r">Matchs</th><th class="r">Annoncé</th><th class="r">Réel</th></tr></thead><tbody>
-      ${rows.map(([k, t, cl]) => { const x = c.conf[k]; return `<tr><td><span class="cf ${cl}">${t}</span></td><td class="mute">${th[ix[k]]}</td><td class="r">${x.n}</td>
-        <td class="r">${U.pct(x.p / x.n, 0)}</td><td class="r"><b>${U.pct(x.hit / x.n, 0)}</b></td></tr>`; }).join('')}
-      </tbody></table></div>
-      <p class="note">« Annoncé » : probabilité moyenne donnée au favori. « Réel » : part des matchs qu'il a vraiment gagnés. Si les deux sont proches, tu peux te fier au badge.</p></section>`;
+    const data = rows.map(([k, t, cl]) => { const x = c.conf[k]; return { label: `<span class="cf ${cl}">${t}</span>`, sub: `${x.n} matchs`, a: x.p / x.n, b: x.hit / x.n, atxt: U.pct(x.p / x.n, 0), btxt: U.pct(x.hit / x.n, 0) }; });
+    const lo = Math.max(0, Math.floor(Math.min(...data.map(d => Math.min(d.a, d.b))) * 10) / 10 - 0.1);
+    return `<section class="card pad"><div class="sim-head"><h3>Selon le badge de confiance</h3><span class="tag">favori gagnant</span></div>
+      ${C().dumbbell(data, { lo, hi: 1, an: 'annoncé', re: 'réel' })}</section>`;
+  }
+
+  // Notre modèle, les bookmakers et le mélange affiché : réussite et erreur (score de Brier, plus court = mieux).
+  function cmpCard(c) {
+    if (S().noOdds) return '';
+    const w = c.cmp;
+    if (!w.n) return '';
+    const names = [['model', 'Modèle seul'], ['market', 'Bookmakers'], ['mix', 'Site (mélange)']];
+    const best = names.reduce((b, [k]) => (w[k].brier < w[b].brier ? k : b), 'mix');
+    const bestHit = names.reduce((b, [k]) => (w[k].hit > w[b].hit ? k : b), 'mix');
+    return `<section class="card pad c6"><div class="sim-head"><h3>Modèle ou bookmakers ?</h3><span class="tag">${w.n} matchs avec cotes</span></div>
+      <p class="lbl">Favori gagnant</p>
+      ${C().hbars(names.map(([k, t]) => ({ label: t, v: w[k].hit / w.n, txt: U.pct(w[k].hit / w.n, 0), cls: k === bestHit ? '' : 'dim' })), { wide: 1, max: 1 })}
+      <p class="lbl mt-s">Erreur · plus court = mieux</p>
+      ${C().hbars(names.map(([k, t]) => ({ label: t, v: w[k].brier / w.n, txt: U.fmt(w[k].brier / w.n, 3), cls: k === best ? '' : 'dim' })), { wide: 1 })}
+      <p class="note">Le site mélange 25 % modèle et 75 % bookmakers. En plein : le meilleur de chaque liste.</p></section>`;
   }
 
   App.views.bilan = (el, r = { q: {} }) => {
     const onlyLive = r.q.v === 'live';
     const unit = S().unitOne || (S().id === 'rugby' ? 'match de rugby' : 'match de foot');
     const head = `<h1>Bilan</h1>
-      <p class="sub">Chaque pronostic du site est comparé au vrai résultat. Ceux enregistrés avant le coup d'envoi sont figés ;
-        les plus anciens ont été recalculés après coup avec les seuls matchs joués avant eux.</p>
+      <p class="sub">Le site a-t-il raison ? Ici, on vérifie ses pronostics une fois les matchs joués, pour savoir si tu peux t'y fier.</p>
+      <ol class="how">
+        <li><i>1</i><b>Avant le match</b><span>le site donne un favori et des %</span></li>
+        <li><i>2</i><b>Après le match</b><span>on regarde qui a vraiment gagné</span></li>
+        <li><i>3</i><b>On fait le compte</b><span>plus le % est haut, plus le site est fiable</span></li>
+      </ol>
       ${h().chips([{ id: '', label: 'Tous les pronostics' }, { id: 'live', label: 'Enregistrés avant le match' }], onlyLive ? 'live' : '', id => h().link('/bilan', id ? { v: id } : {}))}`;
     if (!P().pred || !P().hasPreds || !P().hasPreds()) {
-      el.innerHTML = head + h().empty('Aucun pronostic enregistré pour l’instant. Ils seront ajoutés à la prochaine mise à jour des données (toutes les 5 minutes).');
+      el.innerHTML = head + h().empty('Aucun pronostic enregistré pour l’instant. Ils arrivent à la prochaine mise à jour des données.');
       return;
     }
     const c = compute(onlyLive), a = c.all;
@@ -181,78 +198,100 @@
     }
     const acc = a.hit / a.n, home = a.home / a.n;
     const gain = 1 - a.brier / c.base;
-    let html = head + `<div class="tiles">
-      ${tile('Matchs jugés', a.n.toLocaleString('fr-FR'), '', `${a.live} enregistrés avant le match`)}
-      ${tile('Favori du site gagnant', U.pct(acc, 0), acc > home ? 'good' : '', `toujours ${S().side1 || 'le club à domicile'} : ${U.pct(home, 0)}`)}
-      ${tile('Erreur en moins', gain > 0 ? U.pct(gain, 0) : '0 %', gain > 0 ? 'good' : 'bad', 'contre deviner avec les moyennes')}
-      ${c.tot.n ? tile(S().id === 'rugby' ? 'Plus / moins de points' : 'Plus / moins de 2,5 buts', U.pct(c.tot.hit / c.tot.n, 0), c.tot.hit / c.tot.n > 0.5 ? 'good' : '', `${c.tot.n} matchs`) : ''}
+    const side = S().side1 || 'domicile';
+    const last = c.list.slice(-60);
+    const s0 = c.run.length > 80 ? 20 : 0;
+    const okOf = x => favOf(norm(x.pr.p)) === resultOf(x.m);
+    const oks = c.list.map(okOf);
+    let cur = 0;
+    for (let i = oks.length - 1; i >= 0 && oks[i] === oks[oks.length - 1]; i--) cur++;
+    let best = 0, run = 0;
+    for (const v of oks) { run = v ? run + 1 : 0; best = Math.max(best, run); }
+    const lastHit = last.filter(okOf).length;
+
+    // En gros : la réussite du site, face à « toujours le même côté ».
+    let html = head + `<section class="card pad b-hero">
+      <div class="bh-l">
+        <span class="kicker">Le favori du site a gagné</span>
+        <div class="hero-n">${U.pct(acc, 0)}</div>
+        <span>${a.hit.toLocaleString('fr-FR')} matchs sur ${a.n.toLocaleString('fr-FR')}</span>
+        <em>${a.live ? `dont ${a.live.toLocaleString('fr-FR')} enregistrés avant le match` : 'tous recalculés après coup pour l’instant'}</em>
+        <p class="lbl mt-s">Mieux que de miser toujours ${esc(side === 'domicile' ? 'à domicile' : `sur ${side}`)} ?</p>
+        <div class="bh-cmp">
+          <div><span>Le site</span>${C().meter(acc, { big: true, label: `yslaw Bet ${U.pct(acc, 0)}` })}<b>${U.pct(acc, 0)}</b></div>
+          <div><span>Toujours ${esc(side === 'domicile' ? 'domicile' : side.replace(/^le /, ''))}</span>${C().meter(home, { big: true, cls: 'x', label: `Toujours ${side} ${U.pct(home, 0)}` })}<b>${U.pct(home, 0)}</b></div>
+        </div>
+      </div>
+      <div class="tiles">
+        ${tile('Précision', gain > 0 ? `+${U.pct(gain, 0)}` : '0 %', 'mieux que des % au hasard', Math.max(0, gain))}
+        ${c.tot.n ? tile(S().id === 'rugby' ? '+/− points' : '+/− 2,5 buts', U.pct(c.tot.hit / c.tot.n, 0), `${c.tot.n} matchs`, c.tot.hit / c.tot.n) : ''}
+        ${tile('Matchs jugés', a.n.toLocaleString('fr-FR'), `${c.list.length ? `depuis le ${new Date(c.list[0].m.kickoff).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}`)}
+      </div>
+    </section>`;
+
+    // Les derniers pronostics, un carré chacun, et la dernière journée.
+    html += `<div class="bento">
+      <section class="card pad c7"><div class="sim-head"><h3>Les ${last.length} derniers pronostics</h3><span class="tag">${lastHit} justes</span></div>
+        <div class="hits">${last.map(hitSq).join('')}</div>
+        <div class="split-k"><span><i class="s-g"></i>favori gagnant</span><span>favori battu<i class="s-b"></i></span></div>
+        <div class="kt sm mt-s">
+          <div><span class="lbl">Sur ces ${last.length}</span><b>${U.pct(lastHit / last.length, 0)}</b>${C().meter(lastHit / last.length)}</div>
+          <div><span class="lbl">Série en cours</span><b>${cur} ${oks[oks.length - 1] ? '✓' : '✗'}</b><small>${oks[oks.length - 1] ? 'justes d’affilée' : 'ratés d’affilée'}</small></div>
+          <div><span class="lbl">Plus longue série</span><b>${best} ✓</b><small>depuis le début</small></div>
+        </div>
+      </section>
+      ${lastDay(c)}
     </div>`;
 
-    html += lastDay(c) + confCard(c) + betsCard(c);
-
-    // Réussite au fil des matchs + répartition des résultats.
-    html += `<div class="bgrid">
-      <section class="card pad"><div class="sim-head"><h3>Réussite au fil des matchs</h3><span class="kicker">Favori gagnant, cumulé</span></div>
-        ${C().lines([{ pts: c.run.map(v => v * 100), color: '#4ade80', label: 'yslaw Bet' }, { pts: c.run.map(() => home * 100), color: '#6b6b75', label: `toujours ${S().side1 || 'domicile'}`, dash: 1, width: 1.5 }],
-          { h: 200, half: 1, area: 1, yfmt: v => `${Math.round(v)} %`, xlabels: [[0, '1'], [c.run.length - 1, String(c.run.length)]], label: 'Taux de réussite cumulé' })}
+    // Courbe de réussite et répartition des résultats.
+    html += `<div class="bento">
+      <section class="card pad c7"><div class="sim-head"><h3>Réussite au fil des matchs</h3><span class="tag">cumulée</span></div>
+        ${C().lines([{ pts: c.run.slice(s0).map(v => v * 100), color: App.charts.COL.volt, label: 'yslaw Bet', tipLabel: 'Réussite' }],
+          { h: 220, half: 1, area: 1, legend: 1, fmt: 'pct', xname: 'Match', x0: s0 + 1, ref: { v: home * 100, label: `Toujours ${side} : ${U.pct(home, 0)}` }, yfmt: v => `${Math.round(v)} %`, xlabels: [[0, String(s0 + 1)], [c.run.length - s0 - 1, `${c.run.length} matchs`]], label: 'Taux de réussite cumulé' })}
       </section>
-      <section class="card pad"><div class="sim-head"><h3>Résultats des matchs jugés</h3><span class="kicker">${a.n} matchs</span></div>
-        ${C().donut([
-          { v: c.avg['1'], color: '#8b7ff6', label: S().win1 || 'Victoire à domicile', txt: U.pct(c.avg['1'], 0) },
-          ...(S().noDraw ? [] : [{ v: c.avg.X, color: '#6b6b75', label: 'Match nul', txt: U.pct(c.avg.X, 0) }]),
-          { v: c.avg['2'], color: '#5b86ff', label: S().win2 || 'Victoire à l’extérieur', txt: U.pct(c.avg['2'], 0) },
-        ])}
-        <p class="note">Ce sont ces moyennes qui servent de référence : un pronostic utile doit faire mieux que les deviner.</p>
-      </section></div>`;
+      <section class="card pad c5"><div class="sim-head"><h3>Résultats</h3><span class="tag">${a.n} matchs</span></div>
+        <div class="mh-pn"><b class="h">${U.pcts([c.avg['1'], S().noDraw ? 0 : c.avg.X, c.avg['2']])[0]}</b>${S().noDraw ? '<span></span>' : `<span><b>${U.pcts([c.avg['1'], c.avg.X, c.avg['2']])[1]}</b>nul</span>`}<b class="a">${U.pcts([c.avg['1'], S().noDraw ? 0 : c.avg.X, c.avg['2']])[2]}</b></div>
+        ${C().split([
+          { v: c.avg['1'], cls: 's-h', label: S().win1 || 'Victoire à domicile', txt: U.pct(c.avg['1'], 0) },
+          ...(S().noDraw ? [] : [{ v: c.avg.X, cls: 's-x', label: 'Match nul', txt: U.pct(c.avg.X, 0) }]),
+          { v: c.avg['2'], cls: 's-a', label: S().win2 || 'Victoire à l’extérieur', txt: U.pct(c.avg['2'], 0) },
+        ], { thin: true, focus: true })}
+        <div class="split-k"><span><i class="s-h"></i>${esc(S().noDraw ? (S().id === 'tennis' ? 'Joueur 1' : 'Domicile') : 'Domicile')}</span>${S().noDraw ? '' : '<span><i class="s-x"></i>Nul</span>'}<span>${esc(S().id === 'tennis' ? 'Joueur 2' : 'Extérieur')}<i class="s-a"></i></span></div>
+        <p class="note">La référence à battre : deviner avec ces moyennes.</p>
+        ${S().id === 'tennis' ? '' : `<p class="lbl mt-s">Le favori du site gagne…</p>${C().meters([
+          ['1', 'à domicile', 'h'], ['X', 'nul annoncé', 'x'], ['2', 'à l’extérieur', 'a']].filter(([k]) => c.bySide[k].n >= 5)
+          .map(([k, t, cl]) => ({ label: t, sub: `${c.bySide[k].n} matchs`, v: c.bySide[k].hit / c.bySide[k].n, txt: U.pct(c.bySide[k].hit / c.bySide[k].n, 0), cls: cl })))}`}
+      </section>
+    </div>`;
 
-    // Calibration.
+    // Confiance, calibration.
     const pts = c.bins.filter(b => b.n >= 8).map(b => ({ p: b.p / b.n, y: b.y / b.n, n: b.n }));
-    html += `<div class="bgrid"><section class="card pad"><div class="sim-head"><h3>Quand le site annonce X %, ça arrive ?</h3><span class="kicker">Calibration</span></div>
-      ${pts.length >= 2 ? C().calib(pts, { max: 300, label: 'Probabilité annoncée contre fréquence réelle' }) : '<p class="mute">Pas encore assez de matchs.</p>'}
-      <p class="note">Abscisse : probabilité annoncée (%). Ordonnée : fréquence réelle (%). Plus les points collent à la diagonale, plus les probabilités sont justes.
-      Taille d'un point : nombre d'issues.</p></section>`;
+    html += `<div class="bento"><div class="c6 stack">${confCard(c)}${betsCard(c, home)}</div>
+      <section class="card pad c6"><div class="sim-head"><h3>Les % sont-ils justes ?</h3><span class="tag">calibration</span></div>
+        ${pts.length >= 2 ? C().calib(pts, { max: 340, label: 'Probabilité annoncée contre fréquence réelle' }) : '<p class="mute">Pas encore assez de matchs.</p>'}
+        <p class="note">Quand le site annonce 70 %, ça arrive-t-il 7 fois sur 10 ? Point sur la diagonale = oui. Point plus gros = plus de matchs.</p>
+      </section>
+    </div>`;
+    const cmpH = cmpCard(c);
 
-    // Modèle, bookmakers, mélange.
-    const w = c.cmp;
-    if (S().noOdds) html += '<span></span>';
-    else html += `<section class="card pad"><div class="sim-head"><h3>Modèle, bookmakers ou mélange ?</h3><span class="kicker">${w.n} matchs avec cotes</span></div>`;
-    if (S().noOdds) { /* pas de cotes pour ce sport */ } else if (w.n) {
-      const names = [['model', 'Notre modèle seul'], ['market', 'Bookmakers'], ['mix', 'Mélange du site']];
-      const bestB = names.reduce((b, [k]) => (w[k].brier < w[b].brier ? k : b), 'mix');
-      const errs = names.map(([k]) => w[k].brier / w.n), lo = Math.min(...errs), hi = Math.max(...errs);
-      html += `<p class="lbl" style="margin:4px 0 10px">Favori gagnant</p><div class="cmp">${names.map(([k, t]) =>
-        `<div class="${k === bestB ? 'best' : ''}"><span>${t}</span><i><u style="width:${(w[k].hit / w.n) * 100}%"></u></i><b>${U.pct(w[k].hit / w.n, 0)}</b></div>`).join('')}</div>
-        <p class="lbl" style="margin:18px 0 10px">Erreur (plus court = mieux)</p><div class="cmp">${names.map(([k, t]) => {
-          const e = w[k].brier / w.n, wd = hi > lo ? 35 + 65 * (e - lo) / (hi - lo) : 60;
-          return `<div class="${k === bestB ? 'best' : ''}"><span>${t}</span><i><u style="width:${wd}%"></u></i><b>${U.fmt(e, 3)}</b></div>`;
-        }).join('')}</div>
-        <p class="note">Erreur = score de Brier sur 1 / N / 2. En vert : le plus précis. Le mélange affiché sur le site pèse 25 % modèle, 75 % bookmakers.</p>`;
-    } else {
-      html += `<p class="mute">Les cotes ne sont relevées que depuis peu : aucun match terminé n'en a encore. Ce tableau se remplira tout seul.</p>`;
-    }
-    html += `${S().noOdds ? '' : '</section>'}</div>`;
-
-    // Par championnat.
-    const lg = (P().allLeagues ? P().allLeagues() : P().leagues()).filter(L => c.leagues[L.id] && c.leagues[L.id].n >= 3);
-    if (lg.length) {
-      html += `<section class="card pad"><div class="sim-head"><h3>Par championnat</h3><span class="kicker">Favori gagnant</span></div>
-        ${C().bars(lg.map(L => ({ label: L.name, v: c.leagues[L.id].hit / c.leagues[L.id].n, txt: U.pct(c.leagues[L.id].hit / c.leagues[L.id].n, 0), on: 1 })), { h: 170, label: 'Réussite par championnat' })}
-        <div class="scroll"><table class="tbl small"><thead><tr><th>Championnat</th><th class="r">Matchs</th><th class="r">Favori gagnant</th></tr></thead><tbody>
-        ${lg.map(L => { const x = c.leagues[L.id]; return `<tr><td><span class="tcell">${h().lgIcon(L)} ${esc(L.name)}</span></td><td class="r">${x.n}</td><td class="r">${U.pct(x.hit / x.n, 0)}</td></tr>`; }).join('')}
-        </tbody></table></div></section>`;
-    }
-    html += `<section class="card pad tips"><div class="sim-head"><h3>Bien utiliser les pronostics</h3><span class="kicker">Conseils</span></div>
-      <ul>
-        <li><b>Un favori n'est pas un pari sûr.</b> À 80 %, il perd une fois sur cinq : c'est normal, pas une erreur.</li>
-        <li><b>Évite les matchs serrés</b> (badge orange) : parier sur le vainqueur y revient presque à pile ou face.</li>
-        <li><b>Ajoute ce que le site ne voit pas</b> : absences, rotation avant une coupe d'Europe, enjeu du match, météo.
-          ${S().id === 'rugby' ? 'La carte « Compositions : qui manque ? » sur chaque match t’aide pour les absences.' : ''}</li>
-        <li><b>Une cote faible ne rapporte presque rien</b> : gagner sur la durée, c'est trouver une cote meilleure que la vraie probabilité, pas trouver le favori.</li>
-        <li><b>Mise toujours le même petit montant</b>, fixé à l'avance, et ne cherche jamais à te refaire après une perte.</li>
-        <li><b>Juge sur la durée</b> : un week-end ne prouve rien, regarde ce bilan sur plus de 100 matchs.</li>
-      </ul></section>
-      <p class="note">Sur un ${unit}, même un très bon modèle se trompe souvent : ce qui compte pour gagner de l'argent,
-      c'est que les probabilités soient justes.</p>`;
+    // Par championnat, du plus réussi au moins réussi.
+    const lg = (P().allLeagues ? P().allLeagues() : P().leagues()).filter(L => c.leagues[L.id] && c.leagues[L.id].n >= 3)
+      .sort((x, y) => c.leagues[y.id].hit / c.leagues[y.id].n - c.leagues[x.id].hit / c.leagues[x.id].n);
+    const lgH = lg.length ? `<section class="card pad${cmpH ? ' c6' : ''}"><div class="sim-head"><h3>Par championnat</h3><span class="tag">favori gagnant</span></div>
+        ${C().hbars(lg.map(L => { const x = c.leagues[L.id]; return { label: `${h().lgIcon(L)}${esc(L.name)}`, v: x.hit / x.n, txt: U.pct(x.hit / x.n, 0), tip: `${U.pct(x.hit / x.n, 0)}|${L.name} · ${x.n} matchs` }; }), { wide: 1, xl: !cmpH, max: 1 })}
+      </section>` : '';
+    if (cmpH || lgH) html += `<div class="bento">${cmpH}${lgH}</div>`;
+    const tips = [
+      ['🎯', 'Favori ≠ pari sûr', 'À 80 %, il perd une fois sur cinq.'],
+      ['⚖️', 'Évite les matchs serrés', 'Badge orange : presque pile ou face.'],
+      ['🩹', 'Ajoute ce que le site ne voit pas', S().id === 'rugby' ? 'Compositions, enjeu, météo.' : 'Absences, rotation, enjeu, météo.'],
+      ['💶', 'Une cote faible rapporte peu', 'Gagner, c’est trouver une cote au-dessus de la vraie probabilité.'],
+      ['🧊', 'Mise petite et fixe', 'Jamais pour se refaire après une perte.'],
+      ['📈', 'Juge sur 100 matchs', 'Un week-end ne prouve rien.'],
+    ];
+    html += `<div class="sec-h"><h2>Bien utiliser les pronostics</h2></div>
+      <section class="tips"><ul>${tips.map(t => `<li><i aria-hidden="true">${t[0]}</i><div><b>${t[1]}</b>${t[2]}</div></li>`).join('')}</ul></section>
+      <p class="note">Sur un ${unit}, même un très bon modèle se trompe souvent : ce qui compte, ce sont des probabilités justes.</p>`;
     el.innerHTML = html;
   };
 })();
