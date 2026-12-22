@@ -59,7 +59,7 @@
     // Badge sous le nom : « 3e Est · 18-7 » (NBA) ou « 2e · 10-3 ».
     rankTxt: x => `${x.crank === 1 ? '1er' : x.crank + 'e'}${x.team.conf ? ' ' + (x.team.conf === 'est' ? 'Est' : 'Ouest') : ''} · ${x.w}-${x.l}`,
     conf: [0.75, 0.6],
-    tabs: [{ id: 'analyse', label: '★ Analyse' }, { id: 'score', label: 'Écart et total' }, { id: 'forme', label: 'Forme' }, { id: 'classement', label: 'Classement' }],
+    tabs: [{ id: 'analyse', label: '★ Analyse' }, { id: 'score', label: 'Points et lignes' }, { id: 'forme', label: 'Forme' }, { id: 'classement', label: 'Classement' }],
     credits: 'NBA : ESPN · Betclic Élite et Euroligue : TheSportsDB · modèle yslaw Bet',
   };
 })();

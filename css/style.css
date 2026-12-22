@@ -1044,3 +1044,17 @@ footer .cred { color: var(--ink3); opacity: .8; }
 .potm-n span.hl small, .potm-n span.hl b { color: var(--volt-ink); }
 .potm-why { margin: 10px 0 0; color: var(--ink2); font-size: 13px; }
 @media (max-width: 720px) { .potm h2 { font-size: 21px; } .potm-n span { min-width: 0; flex: 1; } }
+
+/* Basket : points et lignes */
+.bk-pts th.h, .bk-pts td.h, .bk-pts th.a, .bk-pts td.a { text-align: right; }
+.bk-pts thead th img { width: 18px; height: 18px; vertical-align: middle; }
+.bk-pts tr.hl td, .bk-pts tr.hl th { color: var(--volt); }
+.bk-lines th[scope="row"] { font-weight: 600; color: var(--ink); white-space: nowrap; }
+.bk-lines tr.good th[scope="row"], .bk-lines tr.good td b { color: var(--volt); }
+.bk-lines tr.good { background: var(--volt-bg); }
+.bk-lines .ptsb { min-width: 110px; }
+.bk-lines .ptsb { display: inline-flex; align-items: center; gap: 10px; }
+.bk-lines .ptsb i { width: 64px; height: 6px; border-radius: 99px; background: rgba(210, 255, 60, .12); overflow: hidden; display: inline-block; }
+.bk-lines .ptsb u { display: block; height: 100%; background: var(--ink3); border-radius: 99px; }
+.bk-lines tr.good .ptsb u { background: var(--volt); }
+.bk-lines .ptsb b { min-width: 36px; text-align: right; }

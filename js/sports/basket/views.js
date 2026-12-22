@@ -151,29 +151,81 @@
     return `<div class="sec-h"><h2>Blessés et absents</h2><span>ESPN</span></div><div class="bento">${col(H, m.home, 'h')}${col(A, m.away, 'a')}</div>`;
   }
 
-  // ---------- Onglet « Écart et total » ----------
+  // ---------- Onglet « Points et lignes » ----------
+  // Points marqués et encaissés en moyenne par chaque équipe, puis les lignes des bookmakers
+  // (plus / moins sur le total, points d'une équipe, handicaps +9,5…) : chance, cote juste et cote à viser.
+  const Phi = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)); const d = 0.3989423 * Math.exp(-x * x / 2); const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; };
   function scoreTab(m, H, A) {
     const an = B.analyse(m);
     if (!an.pred) return h().empty('Pas encore assez de matchs joués pour juger ces équipes.');
-    const C = App.charts;
+    const C = App.charts, badge = h().badge;
     const sc = P().score(m);
-    const ou = an.tl.map(x => `<div class="ou"><span>${U.fmt(x.t, 1)}</span>${C.split([
-      { v: x.p, cls: 's-v', label: `Plus de ${U.fmt(x.t, 1)}`, txt: U.pct(x.p, 0) },
-      { v: 1 - x.p, cls: 's-n', label: `Moins de ${U.fmt(x.t, 1)}`, txt: U.pct(1 - x.p, 0) }], { min: 0.12 })}</div>`).join('');
-    const nick = H.nick || H.short || H.name;
-    const hc = [-9.5, -5.5, -2.5, 2.5, 5.5, 9.5].map(l => {
-      const p = an.over(-l);
-      return { label: `${esc(nick)} ${l > 0 ? '+' : '−'}${U.fmt(Math.abs(l), 1)}`, v: p, txt: U.pct(p, 0), cls: 'h', extra: [U.fmt(1 / p)] };
+    const before = m.kickoff;
+    const nm = T => T.nick || T.short || T.name;
+    // Moyennes de points : saison, 10 derniers, à domicile (équipe qui reçoit) ou à l'extérieur.
+    const pts = (id, side) => {
+      const all = P().form(id, 200, before), f10 = all.slice(0, 10), loc = all.filter(x => (side === 'h' ? x.home : !x.home));
+      const avg = (l, f) => (l.length ? l.reduce((t, x) => t + f(x), 0) / l.length : null);
+      return { n: all.length, pf: avg(all, x => x.gf), pa: avg(all, x => x.ga), pf10: avg(f10, x => x.gf), pa10: avg(f10, x => x.ga),
+        loc: avg(loc, x => x.gf), locN: loc.length, tot: avg(all, x => x.gf + x.ga), tot10: avg(f10, x => x.gf + x.ga), f10 };
+    };
+    const sH = pts(m.home, 'h'), sA = pts(m.away, 'a');
+    const f1 = v => (v == null ? '—' : U.fmt(v, 1));
+    const rowP = (label, vh, va, tip) => `<tr${tip ? ` title="${esc(tip)}"` : ''}><th scope="row">${label}</th><td class="h">${f1(vh)}</td><td class="a">${f1(va)}</td></tr>`;
+    const avgCard = `<section class="card pad c6"><div class="sim-head"><h3>Points par match</h3><span class="tag">moyennes</span></div>
+      <div class="scroll"><table class="tbl small bk-pts"><thead><tr><th></th><th class="h">${badge(H)} ${esc(nm(H))}</th><th class="a">${badge(A)} ${esc(nm(A))}</th></tr></thead><tbody>
+        ${rowP('Marqués (saison)', sH.pf, sA.pf)}
+        ${rowP('Marqués (10 derniers)', sH.pf10, sA.pf10)}
+        ${rowP(`Marqués ${'à domicile'} / ${'à l’extérieur'}`, sH.loc, sA.loc, `${nm(H)} à domicile, ${nm(A)} à l’extérieur`)}
+        ${rowP('Encaissés (saison)', sH.pa, sA.pa)}
+        ${rowP('Encaissés (10 derniers)', sH.pa10, sA.pa10)}
+        ${rowP('Total de leurs matchs', sH.tot, sA.tot, 'Points des deux équipes réunies, en moyenne')}
+        <tr class="hl"><th scope="row">Prévu pour ce match</th><td class="h"><b>${Math.round(an.mu.h)}</b></td><td class="a"><b>${Math.round(an.mu.a)}</b></td></tr>
+      </tbody></table></div>
+      <p class="note">Total prévu : <b>${Math.round(an.total)} points</b>${sc ? ` · réel : <b>${sc.h + sc.a}</b>` : ''}. Le modèle tient compte de la force des adversaires et de l’avantage du terrain.</p>
+    </section>`;
+
+    // Lignes : chance, cote juste (1 / chance) et cote à viser (+5 %). Après le match : passé ou pas.
+    const sdTeam = an.sdt / Math.SQRT2;
+    const tOver = (mu, t) => 1 - Phi((t - mu) / sdTeam);
+    const half = x => Math.round(x - 0.5) + 0.5;
+    const lineRow = (label, p, ok) => {
+      const fair = 1 / p, good = p >= 0.6 && p <= 0.85;
+      return `<tr class="${good ? 'good' : ''}"><th scope="row">${label}${ok != null ? ` <i class="mc-ok ${ok ? 'y' : 'n'}">${ok ? '✓' : '✗'}</i>` : ''}</th>
+        <td><span class="ptsb"><i><u style="width:${(p * 100).toFixed(1)}%"></u></i><b>${U.pct(p, 0)}</b></span></td>
+        <td>${p > 0.02 ? U.fmt(fair) : '—'}</td><td><b>${p > 0.02 ? U.fmt(fair * 1.05) : '—'}</b></td></tr>`;
+    };
+    const head = `<thead><tr><th>Pari</th><th>Chance</th><th>Cote juste</th><th title="Joue le pari seulement si ton bookmaker paie au moins cette cote">À viser</th></tr></thead>`;
+    const tot = sc ? sc.h + sc.a : null;
+    const L = half(an.total);
+    const totals = [-10, -5, 0, 5, 10].flatMap(d => {
+      const t = L + d, p = an.tOver(t);
+      return [lineRow(`Plus de ${U.fmt(t, 1)}`, p, tot != null ? tot > t : null), lineRow(`Moins de ${U.fmt(t, 1)}`, 1 - p, tot != null ? tot < t : null)];
     });
+    const team = (T, mu, real) => {
+      const l = half(mu);
+      return [-5, 0, 5].flatMap(d => {
+        const t = l + d, p = tOver(mu, t);
+        return [lineRow(`${esc(nm(T))} plus de ${U.fmt(t, 1)}`, p, real != null ? real > t : null), lineRow(`${esc(nm(T))} moins de ${U.fmt(t, 1)}`, 1 - p, real != null ? real < t : null)];
+      });
+    };
+    const mg = sc ? sc.h - sc.a : null;
+    const hcap = [-9.5, -5.5, -2.5, 2.5, 5.5, 9.5];
+    const hcH = hcap.map(l => lineRow(`${esc(nm(H))} ${l > 0 ? '+' : '−'}${U.fmt(Math.abs(l), 1)}`, an.over(-l), mg != null ? mg + l > 0 : null));
+    const hcA = hcap.map(l => lineRow(`${esc(nm(A))} ${l > 0 ? '+' : '−'}${U.fmt(Math.abs(l), 1)}`, 1 - an.over(l), mg != null ? -mg + l > 0 : null));
+    const tbl = rows => `<div class="scroll"><table class="tbl small bk-lines">${head}<tbody>${rows.join('')}</tbody></table></div>`;
+
     return `<div class="bento">
-      <section class="card pad c7"><div class="sim-head"><h3>Écart final</h3><span class="tag">prévu ${sign(an.margin)} ${esc(nick)}</span></div>${marginCols(an, H, A, 150)}</section>
-      <section class="card pad c5"><div class="sim-head"><h3>Total de points</h3><span class="tag">prévu ${Math.round(an.total)}${sc ? ` · réel ${sc.h + sc.a}` : ''}</span></div>${totalCols(an, 150)}</section>
-      <section class="card pad c6"><h3>Plus / moins</h3>
-        <div class="ou-k split-k"><span><i class="s-v"></i>Plus de</span><span>Moins de<i class="s-n"></i></span></div>
-        <div class="ous">${ou}</div></section>
-      <section class="card pad c6"><h3>Handicaps</h3>
-        <div class="mlist-h c3"><span>Pari</span><span></span><span>Proba</span><span title="À partir de cette cote, le pari devient rentable">Juste</span></div>
-        ${C.meters(hc, { c3: true })}</section>
+      ${avgCard}
+      <section class="card pad c6"><div class="sim-head"><h3>Écart final</h3><span class="tag">prévu ${sign(an.margin)} ${esc(nm(H))}</span></div>${marginCols(an, H, A, 150)}
+        <div class="sp16"></div><h3>Total de points</h3>${totalCols(an, 130)}</section>
+    </div>
+    <p class="note">Lignes en vert : 60 % de chance ou plus. « Cote juste » = 1 ÷ la chance ; joue seulement si ton bookmaker paie au moins la cote « À viser ». Pas de cotes de bookmaker pour le basket sur le site : compare toi-même.</p>
+    <div class="bento">
+      <section class="card pad c6"><div class="sim-head"><h3>Total du match</h3><span class="tag">prévu ${Math.round(an.total)}</span></div>${tbl(totals)}</section>
+      <section class="card pad c6"><div class="sim-head"><h3>Handicaps</h3><span class="tag">écart prévu ${sign(an.margin)}</span></div>${tbl(hcH)}<div class="sp16"></div>${tbl(hcA)}</section>
+      <section class="card pad c6"><div class="sim-head"><h3>Points de ${esc(nm(H))}</h3><span class="tag">prévu ${Math.round(an.mu.h)}</span></div>${tbl(team(H, an.mu.h, sc ? sc.h : null))}</section>
+      <section class="card pad c6"><div class="sim-head"><h3>Points de ${esc(nm(A))}</h3><span class="tag">prévu ${Math.round(an.mu.a)}</span></div>${tbl(team(A, an.mu.a, sc ? sc.a : null))}</section>
     </div>`;
   }
 
