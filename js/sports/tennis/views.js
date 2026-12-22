@@ -138,13 +138,7 @@
     const need = m.bo === 5 ? 3 : 2;
 
     let html = `<div class="bento sim">
-      <section class="card pad c5 b-verdict">
-        <span class="kicker">Favori</span>
-        <div class="hero-t">${badge(favT)}${esc(favT.name)}</div>
-        <div class="hero-n">${h().favPct(favH ? '1' : '2', an.pred['1'], 0, an.pred['2'])}</div>
-        ${C.meter(pf, { big: true, cls: favH ? 'h' : 'a' })}
-        <span class="hero-s">${surfTag(L.surf)}${pr.elo != null && Math.abs(pr.p - pr.elo) >= 0.015 ? ` Elo seul : <b>${U.pct(favH ? pr.elo : 1 - pr.elo, 0)}</b>` : ''}</span>
-      </section>
+      ${h().potmMini(m, H, A)}
       ${top ? `<section class="card pad c3 b-score">
         <span class="kicker">Score en sets</span>
         <div class="hero-t">${badge(top.h > top.a ? H : A)}${esc((top.h > top.a ? H : A).nick || (top.h > top.a ? H : A).name)}</div>

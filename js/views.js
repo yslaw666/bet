@@ -117,54 +117,56 @@ App.views = (() => {
     el.innerHTML = html;
   }
 
-  // « À retenir » : petites tuiles en tête de page (favoris nets, matchs serrés, nuls possibles au foot).
-  // Tuile « le jour en un coup d'œil » : confiance des pronostics à venir (barre), favoris gagnants des matchs finis (carrés).
+  // Petite carte « Le pari du match » (onglets Analyse) : à la place du favori, qui n'intéresse pas le parieur.
+  function potmMini(m, H, A, now = Date.now()) {
+    let t = null;
+    const rec = topPick(m);
+    if (P().status(m, now).s !== 'upcoming' && rec) t = { label: rec.l, p: rec.p, target: rec.f, side: rec.s };
+    else if (App.spots) { try { const X = App.spots.build(m, now); if (X.top) t = { label: X.top.label, p: X.top.p, target: X.top.target, side: X.top.side }; } catch (e) { /* pas assez de données */ } }
+    const ok = t ? topOk(m, now) : null;
+    const go = `<a class="hero-s" href="${link('/match/' + m.id, { t: 'ia' })}">Voir tous les paris à repérer →</a>`;
+    if (!t) return `<section class="card pad c5 b-verdict"><span class="kicker">✦ Le pari du match</span><div class="hero-t">Rien à jouer</div><span class="hero-s">Les stats ne confirment aucun pari sur ce match.</span>${go}</section>`;
+    const T = t.side === 'a' ? A : t.side === 'h' ? H : null;
+    return `<section class="card pad c5 b-verdict"><span class="kicker">✦ Le pari du match${ok != null ? ` · ${ok ? 'passé ✓' : 'perdu ✗'}` : ''}</span>
+      <div class="hero-t">${T ? badge(T) : ''}${esc(t.label)}</div>
+      <div class="hero-n">${t.p != null ? U.pct(t.p, 0) : '–'}<small class="u"> de chance</small></div>
+      ${t.p != null ? C().meter(t.p, { big: true }) : ''}
+      <span class="hero-s">à jouer à partir de <b>${U.fmt(t.target)}</b></span>${go}</section>`;
+  }
+
+  // Le pari du match enregistré avant le match (scripts/preds.mjs), et s'il est passé une fois le match joué.
+  function topPick(m) {
+    const rec = P().pred ? P().pred(m.id) : null;
+    return rec && rec.sp ? rec.sp.find(x => x.top) || null : null;
+  }
+  function topOk(m, now) {
+    const t = topPick(m), sc = t ? P().score(m, now) : null;
+    if (!sc || P().status(m, now).s !== 'ft' || !App.spots) return null;
+    return App.spots.judge(t, sc, App.spots.scoredOf(m), m);
+  }
+
+  // « À retenir » : les paris du match du jour, et ceux des matchs finis passés ou non.
   function dayPulse(list, now) {
-    const withP = list.map(m => ({ m, st: P().status(m, now).s, p: (safeAnalyse(m) || {}).pred })).filter(x => x.p && x.p['1'] != null && x.p['2'] != null);
-    if (!withP.length) return '';
-    const up = withP.filter(x => x.st === 'upcoming');
-    const cnt = { hi: 0, mid: 0, low: 0 };
-    for (const x of up) cnt[App.confidence(x.p, S().id).k]++;
-    const done = withP.filter(x => x.st === 'ft').map(x => {
-      const sc = P().score(x.m, now);
-      if (!sc) return null;
-      const pX = x.p.X != null && !S().noDraw ? x.p.X : 0;
-      const fk = pX > Math.max(x.p['1'], x.p['2']) ? 'X' : x.p['1'] >= x.p['2'] ? '1' : '2';
-      const res = sc.h > sc.a ? '1' : sc.h < sc.a ? '2' : 'X';
-      return { m: x.m, ok: fk === res, sc };
-    }).filter(Boolean);
+    const up = list.filter(m => P().status(m, now).s === 'upcoming');
+    const withTop = up.filter(m => topPick(m)).length;
+    const done = list.filter(m => P().status(m, now).s === 'ft').map(m => ({ m, ok: topOk(m, now), t: topPick(m), sc: P().score(m, now) })).filter(x => x.ok != null);
+    if (!up.length && !done.length) return '';
     const ok = done.filter(x => x.ok).length;
-    const parts = [
-      { v: cnt.hi, cls: 's-v', label: 'Favori net', txt: String(cnt.hi) },
-      { v: cnt.mid, cls: 's-vm', label: 'Favori', txt: String(cnt.mid) },
-      { v: cnt.low, cls: 's-n', label: 'Serré', txt: String(cnt.low) },
-    ];
     return `<div class="story k-day">
-        ${up.length ? `<span class="st-n"><b>${up.length}</b><small>match${up.length > 1 ? 's' : ''} à venir</small></span>${C().split(parts, { min: 0.1, focus: true })}<div class="split-k">${parts.filter(x => x.v).map(x => `<span><i class="${x.cls}"></i>${x.label}</span>`).join('')}</div>` : ''}
-        ${done.length ? `<span class="st-n"><b>${ok}/${done.length}</b><small>favoris gagnants</small></span>
-          <span class="hits sm">${done.map(x => `<a class="${x.ok ? 'y' : 'n'}" href="${link('/match/' + x.m.id)}" data-tip="${x.sc.h}-${x.sc.a}|${esc(`${P().team(x.m.home).short || P().team(x.m.home).name} – ${P().team(x.m.away).short || P().team(x.m.away).name} · ${x.ok ? 'favori gagnant' : 'raté'}`)}" aria-label="${x.ok ? 'Pronostic juste' : 'Pronostic raté'}">${x.ok ? '✓' : '✗'}</a>`).join('')}</span>` : ''}
+        ${up.length ? `<span class="st-n"><b>${withTop}/${up.length}</b><small>match${up.length > 1 ? 's' : ''} avec un pari du match</small></span>` : ''}
+        ${done.length ? `<span class="st-n"><b>${ok}/${done.length}</b><small>paris du match passés</small></span>
+          <span class="hits sm">${done.map(x => `<a class="${x.ok ? 'y' : 'n'}" href="${link('/match/' + x.m.id, { t: 'ia' })}" data-tip="${esc(x.t.l)}|${esc(`${P().team(x.m.home).short || P().team(x.m.home).name} ${x.sc.h}-${x.sc.a} ${P().team(x.m.away).short || P().team(x.m.away).name}`)}" aria-label="${x.ok ? 'Pari passé' : 'Pari perdu'}">${x.ok ? '✓' : '✗'}</a>`).join('')}</span>` : ''}
       </div>`;
   }
 
   function dayRecap(list, now) {
     const pulse = dayPulse(list, now);
-    const up = list.filter(m => P().status(m, now).s === 'upcoming').map(m => ({ m, p: (safeAnalyse(m) || {}).pred })).filter(x => x.p && x.p['1'] != null);
-    if (up.length < 3) return pulse ? `<div class="stories" aria-label="À retenir">${pulse}</div>` : '';
-    const top = x => Math.max(x.p['1'], x.p['2']);
-    const fav = x => (x.p['1'] >= x.p['2'] ? x.m.home : x.m.away);
-    const strong = up.filter(x => App.confidence(x.p, S().id).k === 'hi').sort((a, b) => top(b) - top(a)).slice(0, 4);
-    const close = up.filter(x => App.confidence(x.p, S().id).k === 'low').sort((a, b) => top(a) - top(b)).slice(0, 2);
-    const draws = S().id === 'football' ? up.filter(x => x.p.X >= DRAW_HINT).sort((a, b) => b.p.X - a.p.X).slice(0, 2) : [];
-    const both = x => badge(P().team(x.m.home)) + badge(P().team(x.m.away));
-    const story = (x, k, tag, big, crests) => `<a class="story k-${k}" href="${link('/match/' + x.m.id)}">
-        <span><span class="cf cf-${k}">${tag}</span></span>
-        <span class="st-n">${crests}<b>${big}</b></span>
-        <span class="st-m">${esc(P().team(x.m.home).name)} – ${esc(P().team(x.m.away).name)}<small>${U.time(x.m.kickoff)}</small></span></a>`;
-    const items = [
-      ...strong.map(x => story(x, 'hi', 'Favori net', U.pct(top(x), 0), badge(P().team(fav(x))))),
-      ...close.map(x => story(x, 'low', 'Match serré', `${Math.round(x.p['1'] * 100)}–${Math.round(x.p['2'] * 100)}`, both(x))),
-      ...draws.map(x => story(x, 'draw', 'Nul possible', U.pct(x.p.X, 0), both(x))),
-    ];
+    const tops = list.filter(m => P().status(m, now).s === 'upcoming').map(m => ({ m, t: topPick(m) })).filter(x => x.t && x.t.p)
+      .sort((a, b) => b.t.p - a.t.p).slice(0, 5);
+    const items = tops.map(x => `<a class="story k-hi" href="${link('/match/' + x.m.id, { t: 'ia' })}">
+        <span><span class="cf cf-hi">✦ Pari du match</span></span>
+        <span class="st-n"><b>${esc(x.t.l)}</b></span>
+        <span class="st-m">${esc(P().team(x.m.home).name)} – ${esc(P().team(x.m.away).name)}<small>${U.pct(x.t.p, 0)} · à partir de ${U.fmt(x.t.f)} · ${U.time(x.m.kickoff)}</small></span></a>`);
     return items.length || pulse ? `<div class="stories" aria-label="À retenir">${pulse}${items.join('')}</div>` : '';
   }
   const DRAW_HINT = 0.29; // au-delà, le nul est presque aussi probable que la victoire d'une des deux équipes
@@ -232,9 +234,8 @@ App.views = (() => {
     const L = o.league ? P().league(m.league) : null;
     const conf = App.confidence(p, S().id);
     const tags = [
-      up && conf ? `<span class="cf cf-${conf.k}">${conf.k === 'hi' ? 'Favori net' : conf.k === 'low' ? 'Serré' : 'Favori'}</span>` : '',
-      up && p && p.X >= DRAW_HINT && S().id === 'football' ? '<span class="cf cf-draw" title="Nul presque aussi probable qu’une victoire">Nul possible</span>' : '',
-      res && favK ? `<span class="mc-ok ${res === favK ? 'y' : 'n'}" title="${res === favK ? 'Le favori du site a gagné' : 'Le favori du site n’a pas gagné'}" aria-label="${res === favK ? 'Pronostic juste' : 'Pronostic raté'}">${res === favK ? '✓' : '✗'}</span>` : '',
+      up && topPick(m) ? `<span class="cf cf-hi" title="${esc(topPick(m).l)}">✦ Pari du match</span>` : '',
+      (() => { const k = res ? topOk(m, now) : null; return k == null ? '' : `<span class="mc-ok ${k ? 'y' : 'n'}" title="Pari du match : ${esc(topPick(m).l)}" aria-label="${k ? 'Pari du match passé' : 'Pari du match perdu'}">${k ? '✓' : '✗'}</span>`; })(),
     ].join('');
     const o1 = odd('1'), oX = S().noDraw ? null : odd('X'), o2 = odd('2');
     const odds = up && (o1 || o2) ? `<div class="mc-odds"><span class="${favK === '1' ? 'top' : ''}"><i>1</i>${o1 || '–'}</span>${oX ? `<span class="${favK === 'X' ? 'top' : ''}"><i>N</i>${oX}</span>` : ''}<span class="${favK === '2' ? 'top' : ''}"><i>2</i>${o2 || '–'}</span></div>` : '';
@@ -335,7 +336,7 @@ App.views = (() => {
       return r ? (S().rankTxt ? S().rankTxt(r.x) : `${ord(r.rank)} · ${r.pts} pts`) : S().cardSub ? S().cardSub(T, m) : esc(L.name);
     };
     const team = (T, s) => `<div class="mh-team ${s}">${badge(T, true)}<span class="nm">${teamLink(T)}${favBtn(T)}</span>
-      <small>${sub(T)}${favSide === s && st.s === 'upcoming' ? ' · <span class="crown">Favori</span>' : ''}</small>${formPills(T.id, m.kickoff)}</div>`;
+      <small>${sub(T)}</small>${formPills(T.id, m.kickoff)}</div>`;
     const mid = sc
       ? `<div class="big">${sc.h}<i>-</i>${sc.a}</div><small>${statusLong(m, now)}</small>`
       : `<div class="mh-ko">${st.s === 'off' ? '–' : U.time(m.kickoff)}</div><small>${st.s === 'off' ? 'Reporté' : esc(U.dayLabel(U.dayKey(m.kickoff)))}</small>`;
@@ -355,7 +356,7 @@ App.views = (() => {
     const prob = p1 != null && p2 != null ? `<div class="mh-prob">
         <div class="mh-pn"><b class="h">${pct3(p1, pX, p2)[0]}</b>${pX > 0.005 ? `<span><b>${pct3(p1, pX, p2)[1]}</b>nul</span>` : '<span></span>'}<b class="a">${pct3(p1, pX, p2)[2]}</b></div>
         ${probSplit(H, A, p1, pX, p2, { thin: true, focus: true })}</div>` : '';
-    return `<div class="mh-tags"><span class="tag">${lgIcon(L)} ${esc(L.name)}</span>${rl ? `<span class="tag">${esc(rl)}</span>` : ''}${conf && st.s === 'upcoming' ? `<span class="cf cf-${conf.k}" title="${esc(confTip(conf))}">${conf.label}</span>` : ''}</div>
+    return `<div class="mh-tags"><span class="tag">${lgIcon(L)} ${esc(L.name)}</span>${rl ? `<span class="tag">${esc(rl)}</span>` : ''}</div>
       <div class="mh-board">${team(H, 'h')}<div class="mh-mid">${mid}</div>${team(A, 'a')}</div>
       ${prob}
       ${tiles.length ? `<div class="kt">${tiles.map(t => `<div><span class="lbl">${t[0]}</span><b>${t[1]}</b>${t[2] ? `<small>${esc(t[2])}</small>` : ''}${t[3] != null ? C().meter(t[3], { label: `${t[0]} ${t[1]}` }) : ''}</div>`).join('')}</div>` : ''}`;
@@ -402,13 +403,7 @@ App.views = (() => {
     const noGoal = Math.max(0, 1 - r.firstH - r.firstA);
     const ht = r.htft.slice(0, 4);
     return `<div class="bento sim">
-      <section class="card pad c5 b-verdict">
-        <span class="kicker">Issue la plus probable</span>
-        <div class="hero-t">${favT ? badge(favT) : ''}${favT ? esc(favT.name) : 'Match nul'}</div>
-        <div class="hero-n">${favPct(fav[0], q('1', r.p1), q('X', r.pX), q('2', r.p2))}</div>
-        ${C().meter(fav[1], { big: true, cls: fav[0] === '1' ? 'h' : fav[0] === '2' ? 'a' : 'x' })}
-        <span class="hero-s"><b>${n}</b> matchs simulés</span>
-      </section>
+      ${potmMini(m, H, A)}
       <section class="card pad c3 b-score">
         <span class="kicker">Score le plus probable</span>
         <div class="hero-n">${r.top[0].s.replace('-', '–')}</div>
@@ -1175,6 +1170,6 @@ App.views = (() => {
     // Petits composants partagés avec les autres pages (bilan.js, combo.js).
     aiCardFor: m => aiCard(m, Date.now()),
     h: { matchCard, matchPts, teamLink, link, badge, lgIcon, chips, leagueChips, empty, vclass, doubtTag, favBtn, matchRow, profit, avatar, aiCard, addBtn, formList,
-      formPills, probSplit, favPct, probList, formBlock, rankCtx, diffBars },
+      formPills, probSplit, favPct, potmMini, probList, formBlock, rankCtx, diffBars },
   };
 })();

@@ -117,13 +117,7 @@
     const bon = (lg && lg.bonus) || { tries: 4, def: 7 };
     const noTry = Math.max(0, 1 - r.firstH - r.firstA);
     return `<div class="bento sim">
-      <section class="card pad c5 b-verdict">
-        <span class="kicker">Issue la plus probable</span>
-        <div class="hero-t">${favT ? badge(favT) : ''}${favT ? esc(favT.name) : 'Match nul'}</div>
-        <div class="hero-n">${h().favPct(fav[0], r.p1, r.pX, r.p2)}</div>
-        ${C.meter(fav[1], { big: true, cls: fav[0] === '1' ? 'h' : fav[0] === '2' ? 'a' : 'x' })}
-        <span class="hero-s"><b>${r.n.toLocaleString('fr-FR')}</b> matchs simulés</span>
-      </section>
+      ${h().potmMini(m, H, A)}
       <section class="card pad c3 b-score">
         <span class="kicker">Écart le plus probable</span>
         <div class="hero-t">${badge(lmT)}${esc(lmT.short)}</div>
