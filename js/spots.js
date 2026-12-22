@@ -166,6 +166,8 @@ App.spots = (() => {
   }
 
   const half = x => Math.floor(x) + 0.5;
+  // Lignes de points d'un joueur de basket chez les bookmakers.
+  const PP_LINES = [4.5, 9.5, 14.5, 19.5, 24.5, 29.5, 34.5, 39.5];
   const f1 = x => U.fmt(x, 1);
   const Phi = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)); const d = 0.3989423 * Math.exp(-x * x / 2); const q = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - q : q; };
   const empty = (H, A, why) => ({ list: [], top: null, H, A, prof: [], faces: [], note: why || '' });
@@ -368,9 +370,11 @@ App.spots = (() => {
         const mu = 0.6 * p.m10 + 0.4 * p.mean, sd = Math.max(5, p.sd);
         const vs = p.g.filter(x => x.opp === (side === 'h' ? m.away : m.home));
         faces.push({ name: p.name, T, pid: p.pid, photo: P().playerPhoto(p.pid) });
-        // Près de sa moyenne : c'est là que les bookmakers placent leurs lignes (« plus de 20,5 » pour un joueur à 21).
-        for (const d of [-3, -1]) {
-          const t = half(mu + d), pr = 1 - Phi((t - mu) / sd);
+        // Seulement les lignes proposées par les bookmakers (paliers de 5 : 4,5, 9,5, 14,5…) :
+        // les deux plus proches sous sa moyenne.
+        const lines = PP_LINES.filter(t => t < mu + 1).slice(-2);
+        for (const t of lines) {
+          const pr = 1 - Phi((t - mu) / sd);
           const ev = [{ txt: '10 derniers matchs', ...freq(p.g.slice(0, 10), x => x.pts > t) }];
           if (p.n > 12) ev.push({ txt: 'cette saison', ...freq(p.g, x => x.pts > t) });
           if (vs.length) ev.push({ txt: `contre ${O.name}`, ...freq(vs, x => x.pts > t), vs: true });
