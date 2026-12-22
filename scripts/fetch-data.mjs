@@ -26,6 +26,8 @@ const ODDS_EVERY_MS = Number(process.env.ODDS_EVERY_HOURS || 12) * 3600e3;
 const DOWNLOAD_CRESTS = process.env.DOWNLOAD_CRESTS === '1';
 const ODDS_RESERVE = 20; // crédits The Odds API qu'on ne dépense jamais
 const ODDS_LOW = 150;
+const PROPS_MARKETS = 'btts,player_goal_scorer_anytime';
+const PROPS_PER_DAY = Number(process.env.PROPS_PER_DAY || 3); // matchs par jour avec cotes buteurs
 const SCORERS_EVERY_MS = 6 * 3600e3;    // en dessous, on relève les cotes deux fois moins souvent
 const PREVIOUS_URL = process.env.PREVIOUS_DATA_URL;
 const OUT_DIR = new URL('../data/', import.meta.url);
@@ -38,10 +40,9 @@ const LEAGUES = [
   { id: 'es1', fd: 'PD', odds: 'soccer_spain_la_liga', name: 'Liga', country: 'Espagne' },
   { id: 'it1', fd: 'SA', odds: 'soccer_italy_serie_a', name: 'Serie A', country: 'Italie' },
   { id: 'de1', fd: 'BL1', odds: 'soccer_germany_bundesliga', name: 'Bundesliga', country: 'Allemagne' },
-  // Sans cotes (crédits The Odds API trop justes) : pronostics du modèle seul.
-  { id: 'en2', fd: 'ELC', name: 'Championship', country: 'Angleterre' },
-  { id: 'nl1', fd: 'DED', name: 'Eredivisie', country: 'Pays-Bas' },
-  { id: 'pt1', fd: 'PPL', name: 'Liga Portugal', country: 'Portugal' },
+  { id: 'en2', fd: 'ELC', odds: 'soccer_efl_champ', slow: true, name: 'Championship', country: 'Angleterre' },
+  { id: 'nl1', fd: 'DED', odds: 'soccer_netherlands_eredivisie', slow: true, name: 'Eredivisie', country: 'Pays-Bas' },
+  { id: 'pt1', fd: 'PPL', odds: 'soccer_portugal_primeira_liga', slow: true, name: 'Liga Portugal', country: 'Portugal' },
   // En dernier : un club déjà vu dans son championnat y reste rattaché.
   { id: 'cl', fd: 'CL', odds: 'soccer_uefa_champs_league', name: 'Ligue des champions', country: 'Europe', cup: true },
 ];
@@ -256,10 +257,11 @@ function attachOdds(events, matches, teams, books) {
             else if (x.name === 'Draw') o.X = x.price;
           }
         } else if (mk.key === 'totals') {
+          // Ligne principale 2,5, et les autres lignes quand le bookmaker en donne (O15, U35…).
           for (const x of mk.outcomes) {
-            if (x.point !== 2.5) continue;
-            if (x.name === 'Over') o.O25 = x.price;
-            if (x.name === 'Under') o.U25 = x.price;
+            if (!Number.isFinite(x.point) || x.point % 1 !== 0.5 || x.point > 5.5) continue;
+            const k = (x.name === 'Over' ? 'O' : x.name === 'Under' ? 'U' : '') + String(x.point).replace('.', '');
+            if (k.length > 1) o[k] = x.price;
           }
         }
       }
@@ -268,7 +270,7 @@ function attachOdds(events, matches, teams, books) {
         books[bk.key] = bk.title;
       }
     }
-    if (Object.keys(odds).length) { best.m.odds = odds; linked++; }
+    if (Object.keys(odds).length) { best.m.odds = odds; best.m.oddsEv = ev.id; linked++; }
   }
   return linked;
 }
@@ -278,6 +280,35 @@ async function fetchOdds(L) {
     `&regions=${encodeURIComponent(ODDS_REGIONS)}&markets=${ODDS_MARKETS}&oddsFormat=decimal&dateFormat=iso`;
   const { body, headers } = await getJson(url);
   return { events: body || [], remaining: Number(headers.get('x-requests-remaining')) };
+}
+
+// Cotes d'un match : buteurs (« marque à tout moment ») et les deux équipes marquent.
+async function fetchProps(L, evId) {
+  const url = `https://api.the-odds-api.com/v4/sports/${L.odds}/events/${encodeURIComponent(evId)}/odds?apiKey=${encodeURIComponent(ODDS_KEY)}` +
+    `&regions=${encodeURIComponent(ODDS_REGIONS)}&markets=${PROPS_MARKETS}&oddsFormat=decimal&dateFormat=iso`;
+  const { body, headers } = await getJson(url);
+  return { event: body || {}, remaining: Number(headers.get('x-requests-remaining')) };
+}
+// { at, btts: { bookmaker: [oui, non] }, sc: { joueur: { bookmaker: cote } } }
+function parseProps(ev, books) {
+  const out = { at: Date.now(), btts: {}, sc: {}, bn: {} };
+  for (const bk of ev.bookmakers || []) {
+    out.bn[bk.key] = bk.title;
+    for (const mk of bk.markets || []) {
+      if (mk.key === 'btts') {
+        const y = mk.outcomes.find(x => x.name === 'Yes'), n = mk.outcomes.find(x => x.name === 'No');
+        if (y && n) { out.btts[bk.key] = [y.price, n.price]; books[bk.key] = bk.title; }
+      } else if (mk.key === 'player_goal_scorer_anytime') {
+        for (const x of mk.outcomes) {
+          const name = x.description || x.name;
+          if (!name || (x.description && x.name !== 'Yes')) continue;
+          (out.sc[name] || (out.sc[name] = {}))[bk.key] = x.price;
+          books[bk.key] = bk.title;
+        }
+      }
+    }
+  }
+  return out;
 }
 
 // ---------- Logos ----------
@@ -398,14 +429,18 @@ async function main() {
   for (const m of matches) {
     const old = prevMatches.get(m.id);
     if (old && old.odds && !m.odds) m.odds = old.odds;
+    if (old && old.oddsEv && !m.oddsEv) m.oddsEv = old.oddsEv;
+    if (old && old.props && !m.props) m.props = old.props;
   }
   const oddsFetched = { ...(prev && prev.oddsFetched) };
   let remaining = prev ? prev.oddsRemaining ?? null : null; // crédits The Odds API restants
+  let propsDay = (prev && prev.propsDay) || null;
   if (ODDS_KEY) {
     for (const L of LEAGUES) {
       if (!leaguesOk.has(L.id) || !L.odds) continue;
       const soon = matches.some(m => m.league === L.id && m.status === 'upcoming' && m.kickoff > now && m.kickoff < now + 3 * 864e5);
-      const every = remaining != null && remaining < ODDS_LOW ? 2 * ODDS_EVERY_MS : ODDS_EVERY_MS;
+      // slow : une fois par jour seulement (crédits The Odds API limités).
+      const every = (remaining != null && remaining < ODDS_LOW ? 2 : 1) * (L.slow ? 2 : 1) * ODDS_EVERY_MS;
       const due = !oddsFetched[L.id] || now - oddsFetched[L.id] >= every;
       if (!soon || !due) { log(`${L.name} : cotes non relevées (${!soon ? 'pas de match dans les 3 jours' : 'relevé récent'})`); continue; }
       if (remaining != null && remaining < ODDS_RESERVE) {
@@ -424,6 +459,25 @@ async function main() {
         log(`${L.name} : erreur cotes ${e.message}`);
       }
     }
+    // Cotes des buteurs et de « les deux équipes marquent » : une requête par match (2 crédits),
+    // seulement pour quelques matchs par jour, les plus proches, quand il reste assez de crédits.
+    const day = Math.floor(now / 864e5);
+    const pd = prev && prev.propsDay && prev.propsDay.day === day ? { ...prev.propsDay } : { day, n: 0 };
+    const cand = matches.filter(m => m.status === 'upcoming' && m.oddsEv && !m.props && m.kickoff > now && m.kickoff - now < 30 * 3600e3)
+      .sort((a, b) => a.kickoff - b.kickoff);
+    for (const m of cand) {
+      if (pd.n >= PROPS_PER_DAY || (remaining != null && remaining < ODDS_LOW)) break;
+      const L = LEAGUES.find(l => l.id === m.league);
+      if (!L || !L.odds) continue;
+      try {
+        const res = await fetchProps(L, m.oddsEv);
+        m.props = parseProps(res.event, books);
+        pd.n++;
+        if (Number.isFinite(res.remaining)) remaining = res.remaining;
+        log(`Cotes buteurs : ${teams[m.home].name} – ${teams[m.away].name}, ${Object.keys(m.props.sc).length} joueurs (crédits restants : ${remaining})`);
+      } catch (e) { errors.push(`Cotes buteurs : ${e.message}`); break; }
+    }
+    propsDay = pd;
   } else {
     log('ODDS_API_KEY absente : pas de nouvelles cotes.');
   }
@@ -436,6 +490,7 @@ async function main() {
     oddsUpdated: lastOdds || null,
     oddsFetched,
     oddsRemaining: remaining,
+    propsDay,
     errors,
     leagues: LEAGUES.map(({ id, name, country, emblem, cup }) => ({ id, name, country, emblem: emblem || null, ...(cup ? { cup } : {}) })),
     teams,

@@ -165,7 +165,9 @@ App.rugbyCore = data => {
   }
 
   // Marqueurs d'essais d'un club. Si la composition est connue, on ne garde que les joueurs retenus.
+  // Match joué : seulement les essais marqués avant ce match (pour un bilan honnête).
   function scorersFor(teamId, m) {
+    if (m && m.status === 'ft') return scorersBefore(teamId, m);
     const x = data.scorers && data.scorers[teamId];
     if (!x || !x.list.length) return null;
     const side = m && m.lineup ? (m.home === teamId ? 'home' : m.away === teamId ? 'away' : null) : null;
@@ -177,6 +179,37 @@ App.rugbyCore = data => {
       return { ...p, share: p.t / tot, sel: inLu ? (sel ? (sel.j <= 15 ? 'tit' : 'remp') : 'abs') : null, j: sel ? sel.j : null };
     });
     return { list, teamTries: x.tries, played: x.played, lineup: !!inLu };
+  }
+
+  const sbCache = {};
+  function scorersBefore(teamId, m) {
+    const key = teamId + '@' + m.kickoff;
+    if (sbCache[key] !== undefined) return sbCache[key];
+    const d = new Date(m.kickoff), y = d.getUTCMonth() >= 6 ? d.getUTCFullYear() : d.getUTCFullYear() - 1;
+    const from = Date.UTC(y, 6, 1);
+    const ms = matches.filter(x => (x.home === teamId || x.away === teamId) && x.status === 'ft' && x.kickoff >= from && x.kickoff < m.kickoff
+      && x.ev && x.ev.some(e => e.k === 'try' && e.p));
+    const by = new Map();
+    let tt = 0;
+    for (const x of ms) {
+      const side = x.home === teamId ? 'home' : 'away';
+      const lu = x.lineup && x.lineup[side];
+      for (const e of x.ev) {
+        if ((e.k !== 'try' && e.k !== 'ptry') || e.side !== side) continue;
+        tt++;
+        if (e.k !== 'try' || !e.p) continue;
+        if (!by.has(e.p)) by.set(e.p, { name: e.p, pid: e.pid, t: 0, set: new Set() });
+        const q = by.get(e.p); q.t++; q.set.add(x.id);
+      }
+      if (lu) for (const pl of lu) if (by.has(pl.n)) by.get(pl.n).seen = (by.get(pl.n).seen || 0) + 1;
+    }
+    if (!tt || !by.size) return (sbCache[key] = null);
+    const cur = (data.scorers && data.scorers[teamId] && data.scorers[teamId].list) || [];
+    const list = [...by.values()].sort((a, b) => b.t - a.t).slice(0, 15).map(q => {
+      const c = cur.find(p => p.name === q.name) || {};
+      return { ...c, name: q.name, pid: q.pid || c.pid, t: q.t, pm: Math.max(q.set.size, q.seen || ms.length), sm: q.set.size, share: q.t / (tt + 6), sel: null, j: null, before: true };
+    });
+    return (sbCache[key] = { list, teamTries: tt, played: ms.length, lineup: false, before: true });
   }
 
   // XV habituel d'un club avant un match : les 15 joueurs les plus souvent titulaires sur les compositions connues.

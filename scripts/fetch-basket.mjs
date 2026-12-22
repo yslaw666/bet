@@ -88,6 +88,8 @@ async function fetchNba(now, prev, teams) {
   for (const m of fresh) {
     const b = byId.get(m.id);
     if (b && b.status === 'ft' && m.status === 'upcoming') { alerts.push({ at: now, msg: `NBA : ${m.id} revenu « à venir » chez ESPN, résultat gardé` }); continue; }
+    // Lignes du bookmaker : on garde les dernières relevées avant le match.
+    if (!m.bl && b && b.bl) m.bl = b.bl;
     byId.set(m.id, m);
   }
   log(`NBA : ${days.length} jours relus, ${byId.size} matchs cette saison`);

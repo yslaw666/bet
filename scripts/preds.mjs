@@ -6,6 +6,7 @@ import { loadSite } from './ai.mjs';
 
 const AHEAD = 7 * 864e5;
 const SP_BACK_PER_RUN = Number(process.env.SP_BACK_PER_RUN ?? 400); // paris à repérer recalculés par passage
+const SP_BACK_DAYS = Number(process.env.SP_BACK_DAYS ?? 90); // paris recalculés sur les 90 derniers jours
 const MIN_GAMES = 3; // matchs joués par chaque équipe avant de juger le modèle
 // Version du modèle : quand elle change, les matchs passés « recalculés » (bf) le sont de nouveau.
 // Les pronostics vraiment enregistrés avant le match ne sont jamais touchés.
@@ -19,6 +20,8 @@ export async function addPreds(data, prev, now, log, sport = 'football') {
   const preds = {};
   const ver = MODEL_V[sport] || 1;
   for (const [id, v] of Object.entries(old)) if (ids.has(id) && !(v.bf && (v.v || 1) < ver)) preds[id] = v;
+  // Le site lit ces pronostics (correction des % d'après les paris déjà jugés).
+  data.preds = preds;
 
   const App = await loadSite(data, sport);
   const S = App.sport(), P = S.provider;
@@ -45,8 +48,6 @@ export async function addPreds(data, prev, now, log, sport = 'football') {
     if (m.status === 'upcoming' && m.kickoff > now) {
       if (m.kickoff - now > AHEAD) continue;
       preds[m.id] = snap(m, false);
-      const sp = spotsOf(m);
-      if (sp) preds[m.id].sp = sp;
       fresh++;
     } else if (!cur && m.status === 'ft' && m.fh != null) {
       if (played(m.home, m.kickoff) < MIN_GAMES || played(m.away, m.kickoff) < MIN_GAMES) continue;
@@ -58,13 +59,21 @@ export async function addPreds(data, prev, now, log, sport = 'football') {
   // avec une simulation plus courte pour rester rapide.
   if (App.spots) {
     App.footballSimN = 20000;
-    for (const m of P.matches()) {
+    // Du plus ancien au plus récent : la correction des % d'un match n'utilise que les paris déjà jugés avant lui.
+    for (const m of P.matches().slice().sort((a, b) => a.kickoff - b.kickoff)) {
       const cur = preds[m.id];
       if (spBack >= SP_BACK_PER_RUN) break;
-      if (!cur || cur.sp || m.status !== 'ft' || m.fh == null || now - m.kickoff > 60 * 864e5) continue;
-      try { cur.sp = spotsOf(m); cur.spBf = 1; spBack++; } catch (e) { /* match sans données suffisantes */ }
+      if (!cur || (cur.sp && !App.spots.stale(cur)) || m.status !== 'ft' || m.fh == null || now - m.kickoff > SP_BACK_DAYS * 864e5) continue;
+      try { cur.sp = spotsOf(m); cur.spBf = 1; cur.spv = App.spots.SPV; spBack++; } catch (e) { /* match sans données suffisantes */ }
+      if (spBack % 25 === 0) App.spots.resetCalib();
     }
     App.footballSimN = 0;
+    // Puis les matchs à venir, avec la correction des % à jour.
+    App.spots.resetCalib();
+    for (const m of P.matches()) {
+      if (m.status !== 'upcoming' || m.kickoff <= now || m.kickoff - now > AHEAD || !preds[m.id]) continue;
+      try { const sp = spotsOf(m); if (sp) preds[m.id].sp = sp; } catch (e) { /* données insuffisantes */ }
+    }
   }
   log(`Bilan : ${fresh} pronostics à venir enregistrés${back ? `, ${back} matchs passés recalculés` : ''}${spBack ? `, paris à repérer recalculés pour ${spBack} matchs joués` : ''} (${Object.keys(preds).length} au total)`);
   return preds;
@@ -79,14 +88,17 @@ export async function addSpots(data, prev, now, log, sport) {
   const preds = data.preds || (data.preds = {});
   let fresh = 0, back = 0;
   const spotsOf = m => App.spots.record(App.spots.build(m, Math.min(now, m.kickoff - 60e3)).list.slice(0, 7));
-  for (const m of P.matches()) {
+  // Du plus ancien au plus récent : la correction des % n'utilise que les paris déjà jugés avant chaque match.
+  for (const m of P.matches().slice().sort((a, b) => a.kickoff - b.kickoff)) {
     const cur = preds[m.id];
     if (!cur) continue;
     if (m.status === 'upcoming' && m.kickoff > now) {
       if (m.kickoff - now > AHEAD) continue;
-      try { cur.sp = spotsOf(m); delete cur.spBf; fresh++; } catch (e) { /* données insuffisantes */ }
-    } else if (!cur.sp && m.status === 'ft' && now - m.kickoff <= 60 * 864e5 && back < SP_BACK_PER_RUN) {
-      try { cur.sp = spotsOf(m); cur.spBf = 1; back++; } catch (e) { /* données insuffisantes */ }
+      if (!fresh) App.spots.resetCalib();
+      try { cur.sp = spotsOf(m); delete cur.spBf; delete cur.spv; fresh++; } catch (e) { /* données insuffisantes */ }
+    } else if ((!cur.sp || App.spots.stale(cur)) && m.status === 'ft' && now - m.kickoff <= SP_BACK_DAYS * 864e5 && back < SP_BACK_PER_RUN) {
+      try { cur.sp = spotsOf(m); cur.spBf = 1; cur.spv = App.spots.SPV; back++; } catch (e) { /* données insuffisantes */ }
+      if (back % 25 === 0) App.spots.resetCalib();
     }
   }
   log(`Paris à repérer : ${fresh} matchs à venir${back ? `, ${back} matchs joués recalculés` : ''}`);

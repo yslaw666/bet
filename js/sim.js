@@ -121,11 +121,13 @@ App.sim = (() => {
 
   // Simulation d'un match à partir des probabilités estimées par l'analyse (gardée en mémoire).
   function forMatch(m, est) {
-    const key = m.id + '|' + ['1', 'X', '2', 'O25'].map(k => est[k].toFixed(4)).join(',');
+    // Match joué : les buteurs tels qu'on les connaissait avant le coup d'envoi.
+    const before = m.status === 'ft' ? m.kickoff : null;
+    const key = m.id + '|' + ['1', 'X', '2', 'O25'].map(k => est[k].toFixed(4)).join(',') + (before ? '|b' : '');
     if (!cache.has(key)) {
       const { lh, la } = fitLambdas(est);
       const P = App.sport().provider;
-      const sH = P.scorersFor && P.scorersFor(m.home), sA = P.scorersFor && P.scorersFor(m.away);
+      const sH = P.scorersFor && P.scorersFor(m.home, before), sA = P.scorersFor && P.scorersFor(m.away, before);
       const sq = sH || sA ? { home: sH ? sH.list : [], away: sA ? sA.list : [] } : null;
       cache.set(key, run(lh, la, U.hash(m.id), App.footballSimN || N, sq));
     }

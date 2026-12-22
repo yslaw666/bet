@@ -14,13 +14,27 @@
   const Phi = x => 0.5 * (1 + erf(x / Math.SQRT2));
 
   const anCache = new Map();
+  const MARKET_W = 0.7; // poids des lignes du bookmaker quand on les a
   function analyse(m) {
     const key = m.id + '|' + (P().updated || 0);
     if (anCache.has(key)) return anCache.get(key);
     const saved = P().pred(m.id);
     const pr = m.pr || null;
-    const mu = pr ? { h: pr.h, a: pr.a } : saved && saved.mu ? { h: saved.mu[0], a: saved.mu[1] } : null;
-    const p1 = pr && pr.p != null ? pr.p : saved && saved.p ? saved.p['1'] : null;
+    let mu = pr ? { h: pr.h, a: pr.a } : saved && saved.mu ? { h: saved.mu[0], a: saved.mu[1] } : null;
+    let p1 = pr && pr.p != null ? pr.p : saved && saved.p ? saved.p['1'] : null;
+    // Lignes du bookmaker (NBA, via ESPN) : on part d'elles. Elles tiennent compte des absents et du marché,
+    // notre modèle ne fait que les décaler un peu (30 %). Points de chaque équipe déduits du total et du handicap.
+    const bl = m.bl;
+    let mkt = null;
+    if (mu && bl && bl.t != null && bl.s != null) {
+      const W = MARKET_W, mh = (bl.t - bl.s) / 2, ma = (bl.t + bl.s) / 2;
+      mkt = { h: mh, a: ma };
+      mu = { h: (1 - W) * mu.h + W * mh, a: (1 - W) * mu.a + W * ma };
+      if (p1 != null && bl.ml && bl.ml[0] > 1 && bl.ml[1] > 1) {
+        const q = (1 / bl.ml[0]) / (1 / bl.ml[0] + 1 / bl.ml[1]);
+        p1 = (1 - W) * p1 + W * q;
+      }
+    }
     let res;
     if (p1 == null || !mu) res = { pred: null, rows: [], model: null };
     else {
@@ -41,7 +55,7 @@
       const tl = [-10, -5, 0, 5, 10].map(d => ({ t: line + d, p: tOver(line + d) }));
       const pred = { 1: p1, 2: 1 - p1 };
       res = {
-        pred, model: pred, market: null, mu, sd, sdt, margin, total, mb, tl, over, tOver,
+        pred, model: pred, market: null, mu, sd, sdt, margin, total, mb, tl, over, tOver, mkt,
         rows: markets.map(mk => ({ mk, label: marketLabel(mk, m), p: pred[mk.k], model: pred[mk.k], market: null, fair: 1 / pred[mk.k], best: null, value: null, stake: 0 })),
       };
     }

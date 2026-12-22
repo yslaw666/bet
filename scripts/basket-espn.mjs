@@ -10,6 +10,26 @@ const STATUS = { pre: 'upcoming', in: 'live', post: 'ft' };
 
 export const ymd = t => new Date(t).toISOString().slice(0, 10).replace(/-/g, '');
 
+// Cote américaine (« -110 », « +135 ») en cote décimale.
+const dec = x => { const n = Number(String(x || '').replace('+', '')); return !n ? null : Math.round((n > 0 ? 1 + n / 100 : 1 + 100 / -n) * 100) / 100; };
+const num = x => { const n = Number(String(x || '').replace(/^[ou]/, '')); return Number.isFinite(n) ? n : null; };
+// Lignes du bookmaker affichées par ESPN (DraftKings) : total, handicap du club à domicile, vainqueur, avec leurs cotes.
+function lines(c) {
+  const o = c.odds && c.odds[0];
+  if (!o) return undefined;
+  const cl = (side, k) => side && (side.close || side.open || {})[k];
+  const tot = o.total || {}, sp = o.pointSpread || {}, ml = o.moneyline || {};
+  const out = {
+    bk: (o.provider && o.provider.name) || 'DraftKings',
+    t: num(cl(tot.over, 'line')) ?? (Number.isFinite(o.overUnder) ? o.overUnder : null),
+    to: [dec(cl(tot.over, 'odds')), dec(cl(tot.under, 'odds'))],
+    s: num(cl(sp.home, 'line')) ?? (Number.isFinite(o.spread) ? o.spread : null),
+    so: [dec(cl(sp.home, 'odds')), dec(cl(sp.away, 'odds'))],
+    ml: [dec(cl(ml.home, 'odds')), dec(cl(ml.away, 'odds'))],
+  };
+  return out.t == null && out.s == null ? undefined : out;
+}
+
 // Un jour de matchs. Renvoie { matches, teams }.
 export function parseDay(body, teams) {
   const out = [];
@@ -39,6 +59,7 @@ export function parseDay(body, teams) {
       ot: status === 'ft' && (e.status.period || 4) > 4 ? e.status.period - 4 : undefined,
       season: e.season ? e.season.year : null, stype: type || 2, neutral: c.neutralSite || undefined,
       note: (c.notes && c.notes[0] && c.notes[0].headline) || undefined,
+      bl: status === 'upcoming' ? lines(c) : undefined,
     });
   }
   return out;

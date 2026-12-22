@@ -121,17 +121,17 @@ App.views = (() => {
   function potmMini(m, H, A, now = Date.now()) {
     let t = null;
     const rec = topPick(m);
-    if (P().status(m, now).s !== 'upcoming' && rec) t = { label: rec.l, p: rec.p, target: rec.f, side: rec.s };
-    else if (App.spots) { try { const X = App.spots.build(m, now); if (X.top) t = { label: X.top.label, p: X.top.p, target: X.top.target, side: X.top.side }; } catch (e) { /* pas assez de données */ } }
+    if (P().status(m, now).s !== 'upcoming' && rec) t = { label: rec.l, p: rec.p, target: rec.f, side: rec.s, o: rec.o, b: rec.b };
+    else if (App.spots) { try { const X = App.spots.build(m, now); if (X.top) t = { label: X.top.label, p: X.top.p, target: X.top.target, side: X.top.side, o: X.top.best && X.top.best.o, b: X.top.best && X.top.best.book.name }; } catch (e) { /* pas assez de données */ } }
     const ok = t ? topOk(m, now) : null;
     const go = `<a class="hero-s" href="${link('/match/' + m.id, { t: 'ia' })}">Voir tous les paris à repérer →</a>`;
-    if (!t) return `<section class="card pad c5 b-verdict"><span class="kicker">✦ Le pari du match</span><div class="hero-t">Rien à jouer</div><span class="hero-s">Les stats ne confirment aucun pari sur ce match.</span>${go}</section>`;
+    if (!t) return `<section class="card pad c5 b-verdict"><span class="kicker">✦ Le pari du match</span><div class="hero-t">Rien à jouer</div><span class="hero-s">Aucun pari n'est payé plus cher que ce qu'il vaut, ou pas de cote de bookmaker.</span>${go}</section>`;
     const T = t.side === 'a' ? A : t.side === 'h' ? H : null;
     return `<section class="card pad c5 b-verdict"><span class="kicker">✦ Le pari du match${ok != null ? ` · ${ok ? 'passé ✓' : 'perdu ✗'}` : ''}</span>
       <div class="hero-t">${T ? badge(T) : ''}${esc(t.label)}</div>
       <div class="hero-n">${t.p != null ? U.pct(t.p, 0) : '–'}<small class="u"> de chance</small></div>
       ${t.p != null ? C().meter(t.p, { big: true }) : ''}
-      <span class="hero-s">à jouer à partir de <b>${U.fmt(t.target)}</b></span>${go}</section>`;
+      <span class="hero-s">${t.o ? `<b>${U.fmt(t.o)}</b> chez ${esc(t.b)}` : `à jouer à partir de <b>${U.fmt(t.target)}</b>`}</span>${go}</section>`;
   }
 
   // Le pari du match enregistré avant le match (scripts/preds.mjs), et s'il est passé une fois le match joué.
@@ -566,7 +566,7 @@ App.views = (() => {
     const scored = st === 'ft' ? App.spots.scoredOf(m) : null;
     const list = rec && rec.sp ? rec.sp.map(x => ({
       id: x.id, label: x.l, cat: x.c, side: x.s, p: x.p || 0, noProb: x.p == null, fair: x.p ? 1 / x.p : null, target: x.f,
-      best: x.o ? { o: x.o, book: { name: x.b } } : null, value: x.o && x.p ? x.p * x.o - 1 : null, ev: [],
+      best: x.o ? { o: x.o, book: { name: x.b } } : null, value: x.o && x.p ? x.p * x.o - 1 : null, ev: [], mkt: x.q,
       hist: x.hot ? { m: 2 } : null, top: !!x.top, player: /^(sc|tr|pp):/.test(x.id) ? { name: x.id.slice(3).split('>')[0] } : null, T: x.s === 'a' ? A : H,
     })) : X.list.slice(0, 7);
     const n = (k, nn) => `<span class="ev-n">${k}/${nn}</span>`;
@@ -578,7 +578,7 @@ App.views = (() => {
       const who = faceOf(s);
       const price = good
         ? `<span class="sp-odd"><b>${U.fmt(s.best.o)}</b><small>${esc(s.best.book.name)}</small></span><span class="tag good">cote intéressante ${U.signedPct(s.value, 0)}</span>`
-        : s.best ? `<span class="sp-odd"><b>${U.fmt(s.best.o)}</b><small>${esc(s.best.book.name)}</small></span><span class="tag">à partir de ${U.fmt(s.target)}</span>`
+        : s.best ? `<span class="sp-odd"><b>${U.fmt(s.best.o)}</b><small>${esc(s.best.book.name)}</small></span><span class="tag">pas de valeur à cette cote</span>`
         : `<span class="sp-odd"><b>${U.fmt(s.target)}</b><small>cote à viser</small></span>`;
       return `<div class="spot${good ? ' good' : ''}${s.hist && s.hist.m >= 2 ? ' hot' : ''}">
         <div class="sp-main">
@@ -588,7 +588,7 @@ App.views = (() => {
         </div>
         <div class="sp-side">
           <span class="sp-p">${s.noProb ? '–' : U.pct(s.p, 0)}<small>${s.noProb ? 'pas de proba' : 'chance'}</small></span>
-          ${s.noProb ? '' : `<small class="sp-fair">cote juste ${U.fmt(s.fair)}</small>`}
+          ${s.noProb ? '' : `<small class="sp-fair">cote juste ${U.fmt(s.fair)}${s.mkt != null ? ` · bookmaker ${U.pct(s.mkt, 0)}` : ''}</small>`}
           ${s.noProb ? '' : price}
         </div>
       </div>`;
@@ -602,7 +602,9 @@ App.views = (() => {
       if (!top) {
         return `<section class="card pad potm none"><span class="kicker">✦ Le pari du match</span>
           <h2>Rien à jouer sur ce match</h2>
-          <p>Aucun pari n'a à la fois une bonne chance de passer et des stats qui le confirment (forme, face-à-face${App.spots.PLAYER && S().id !== 'tennis' && S().id !== 'basket' ? ', joueur qui aime ce match' : ''}). Mieux vaut passer ton tour${list.length ? ' ; les pistes ci-dessous restent à surveiller' : ''}.</p></section>`;
+          <p>${list.some(x => x.best) || (m.odds && Object.keys(m.odds).length) || m.bl || m.props || (st === 'ft' && rec && rec.sp && rec.sp.some(x => x.o))
+            ? 'Les bookmakers ne paient aucun pari plus cher que ce qu’il vaut d’après nos stats : mieux vaut passer ton tour.'
+            : 'Pas de cote de bookmaker relevée pour ce match : sans elle, on ne peut pas savoir si un pari est bien payé, donc pas de pari du match.'}${list.length ? ' Les pistes ci-dessous restent à comparer avec la cote de ton bookmaker.' : ''}</p></section>`;
       }
       const ok = sc ? App.spots.judge(top, sc, scored, m) : null;
       const good = top.value != null && top.value >= App.spots.VALUE;
@@ -613,11 +615,11 @@ App.views = (() => {
           <div class="potm-n">
             <span><small>Chance</small><b>${U.pct(top.p, 0)}</b></span>
             <span><small>Cote juste</small><b>${U.fmt(top.fair)}</b></span>
-            ${good ? `<span class="hl"><small>${esc(top.best.book.name)}</small><b>${U.fmt(top.best.o)}</b></span>`
+            ${top.best ? `<span class="hl"><small>${esc(top.best.book.name)}</small><b>${U.fmt(top.best.o)}</b></span>`
               : `<span class="hl"><small>À jouer à partir de</small><b>${U.fmt(top.target)}</b></span>`}
           </div></div>
         ${top.ev.length ? `<ul class="sp-ev">${top.ev.map(evHtml).join('')}</ul>` : ''}
-        <p class="potm-why">${good ? `Les bookmakers le paient ${U.signedPct(top.value, 0)} au-dessus de sa vraie valeur : c'est la cote intéressante du match.`
+        <p class="potm-why">${top.best ? `${esc(top.best.book.name)} le paie ${U.fmt(top.best.o)}, soit ${U.signedPct(top.value, 0)} au-dessus de sa vraie valeur${top.mkt != null ? ` (notre chance mélange nos stats et celle du bookmaker, ${U.pct(top.mkt, 0)})` : ''}. Ne le joue pas en dessous de ${U.fmt(top.fair)}.`
           : `Joue-le seulement si ton bookmaker paie au moins ${U.fmt(top.target)}. En dessous, il ne vaut pas le coup.`}</p>
       </section>`;
     })();
@@ -627,7 +629,7 @@ App.views = (() => {
       <div class="sp-prof">${prof}</div>
       ${list.length ? `<div class="sp-list">${list.filter(x => !x.top).map(row).join('') || '<p class="mute">Pas d\'autre pari à signaler.</p>'}</div>`
         : '<p class="mute">Rien ne ressort sur ce match : aucun pari n\'a à la fois une bonne probabilité et des chiffres qui la confirment.</p>'}
-      <p class="sp-note">« Cote juste » : la cote qui correspond à notre probabilité. Un pari devient intéressant quand ton bookmaker paie plus que la « cote à viser ». ${esc(X.note || '')}</p>
+      <p class="sp-note">« Chance » : nos stats, corrigées d'après la réussite réelle de ce type de pari, et mélangées à celle du bookmaker quand on a sa cote. « Cote juste » : la cote qui correspond à cette chance. Un pari n'est intéressant que si un bookmaker paie plus ; sinon il n'y a rien à gagner à le jouer. ${esc(X.note || '')}</p>
     </section>`;
 
     // Les joueurs qui ont déjà marqué contre l'adversaire, et les derniers face-à-face.

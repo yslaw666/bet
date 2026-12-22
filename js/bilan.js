@@ -175,7 +175,7 @@
   }
 
   // Football : les « paris à repérer » enregistrés avant chaque match (buts, buteurs…) sont-ils passés ?
-  // « Rapport » : ce qu'aurait donné 1 € sur chaque pari, à la cote du bookmaker quand on l'a, sinon à la cote à viser.
+  // « Rapport » : ce qu'aurait donné 1 € sur chaque pari, seulement à une vraie cote de bookmaker.
   function spotsBilan(onlyLive) {
     if (!App.spots) return '';
     const all = App.spots.results(onlyLive);
@@ -183,10 +183,13 @@
     const sum = list => {
       const n = list.length, k = list.filter(x => x.ok).length;
       const p = list.filter(x => x.s.p != null);
-      return { n, k, p: p.length ? p.reduce((t, x) => t + x.s.p, 0) / p.length : null, pl: list.reduce((t, x) => t + (x.ok ? x.price - 1 : -1), 0) };
+      // Rapport : seulement les paris qui avaient une vraie cote de bookmaker.
+      const priced = list.filter(x => x.price);
+      return { n, k, p: p.length ? p.reduce((t, x) => t + x.s.p, 0) / p.length : null, np: priced.length, pl: priced.reduce((t, x) => t + (x.ok ? x.price - 1 : -1), 0) };
     };
     const T = sum(all);
-    const roi = x => (x.n ? x.pl / x.n : 0);
+    const roi = x => (x.np ? x.pl / x.np : 0);
+    const roiTxt = x => (x.np ? `<span class="${x.pl >= 0 ? 'pos' : 'neg'}">${U.signedPct(roi(x), 0)}</span>` : '<span class="mute">pas de cote</span>');
     const cn = {};
     for (const x of all) cn[x.s.c] = (cn[x.s.c] || 0) + 1;
     const cats = Object.keys(cn).sort((a, b) => cn[b] - cn[a]).map(c => [c, sum(all.filter(x => x.s.c === c))]);
@@ -195,7 +198,7 @@
     const tops = sum(all.filter(x => x.s.top));
     const live = all.filter(x => x.live).length;
     const row = (label, x) => `<tr><th scope="row">${label}</th><td>${x.n}</td><td><b>${U.pct(x.k / x.n, 0)}</b></td><td>${x.p != null ? U.pct(x.p, 0) : '–'}</td>
-      <td class="${x.pl >= 0 ? 'pos' : 'neg'}">${U.signedPct(roi(x), 0)}</td></tr>`;
+      <td>${roiTxt(x)}${x.np && x.np < x.n ? `<small class="mute"> (${x.np})</small>` : ''}</td></tr>`;
     const sc = all.filter(x => /^(sc|tr|pp):/.test(x.s.id)).slice(-14).reverse();
     const sid = S().id;
     const who = { football: ['Derniers buteurs conseillés', 'ont marqué'], rugby: ['Derniers marqueurs d’essais conseillés', 'ont marqué un essai'], basket: ['Derniers joueurs conseillés', 'ont passé leur ligne de points'] }[sid] || ['Derniers joueurs conseillés', 'passés'];
@@ -209,17 +212,16 @@
         <span>${T.k.toLocaleString('fr-FR')} sur ${T.n.toLocaleString('fr-FR')} paris · chance annoncée en moyenne ${T.p != null ? U.pct(T.p, 0) : '–'}</span>
         <em>${live ? `dont ${live.toLocaleString('fr-FR')} enregistrés avant le match` : 'recalculés après coup pour l’instant : les vrais enregistrements commencent maintenant'}</em>
         <div class="kt sm mt-s">
-          <div><span class="lbl">1 € sur chaque pari</span><b class="${T.pl >= 0 ? 'pos' : 'neg'}">${T.pl >= 0 ? '+' : '−'}${U.fmt(Math.abs(T.pl), 1)} €</b><small>${U.signedPct(roi(T), 0)} par pari</small></div>
-          ${tops.n ? `<div><span class="lbl">Pari du match</span><b>${U.pct(tops.k / tops.n, 0)}</b><small>${tops.k} sur ${tops.n} · <span class="${tops.pl >= 0 ? 'pos' : 'neg'}">${U.signedPct(roi(tops), 0)}</span></small></div>` : ''}
+          ${T.np ? `<div><span class="lbl">1 € sur chaque pari avec cote</span><b class="${T.pl >= 0 ? 'pos' : 'neg'}">${T.pl >= 0 ? '+' : '−'}${U.fmt(Math.abs(T.pl), 1)} €</b><small>${U.signedPct(roi(T), 0)} par pari · ${T.np} paris</small></div>` : ''}
+          ${tops.n ? `<div><span class="lbl">Pari du match</span><b>${U.pct(tops.k / tops.n, 0)}</b><small>${tops.k} sur ${tops.n}${tops.np ? ` · ${roiTxt(tops)}` : ''}</small></div>` : ''}
           ${hot.n ? `<div><span class="lbl">Joueurs « aime ce match »</span><b>${U.pct(hot.k / hot.n, 0)}</b><small>${hot.k} sur ${hot.n}</small></div>` : ''}
-          ${value.n ? `<div><span class="lbl">Avec cote bookmaker</span><b class="${value.pl >= 0 ? 'pos' : 'neg'}">${U.signedPct(roi(value), 0)}</b><small>${value.n} paris</small></div>` : ''}
         </div>
       </section>
       <section class="card pad c7">
         <div class="sim-head"><h3>Par type de pari</h3><span class="tag">annoncé contre réel</span></div>
         <div class="scroll"><table class="tbl sp-tbl"><thead><tr><th></th><th>Paris</th><th>Passés</th><th>Annoncé</th><th>Rapport</th></tr></thead>
           <tbody>${cats.map(([c, x]) => row(esc(c), x)).join('')}</tbody></table></div>
-        <p class="note">« Annoncé » : la chance moyenne donnée par le site. Si « Passés » est plus bas, le site est trop optimiste sur ce type de pari. « Rapport » : gain ou perte moyenne pour 1 € joué à la cote du bookmaker, ou à la cote à viser quand on n’a pas celle du bookmaker.</p>
+        <p class="note">« Annoncé » : la chance moyenne donnée par le site. Si « Passés » est plus bas, le site est trop optimiste sur ce type de pari. « Rapport » : gain ou perte moyenne pour 1 € joué à la vraie cote du bookmaker relevée avant le match (entre parenthèses, le nombre de paris qui en avaient une). Les % annoncés se corrigent tout seuls d’après ces résultats.</p>
       </section>
     </div>
     ${sc.length ? `<section class="card pad"><div class="sim-head"><h3>${who[0]}</h3><span class="tag">${sc.filter(x => x.ok).length} sur ${sc.length} ${who[1]}</span></div>
@@ -227,7 +229,7 @@
         const H = P_.team(x.m.home), A = P_.team(x.m.away), T_ = x.s.s === 'a' ? A : H;
         return `<a class="sp-h ${x.ok ? 'y' : 'n'}" href="${h().link('/match/' + x.m.id, { t: 'ia' })}"><i class="mc-ok ${x.ok ? 'y' : 'n'}">${x.ok ? '✓' : '✗'}</i>
           <span><b>${esc(x.s.id.startsWith('pp:') ? x.s.l : x.s.id.slice(3))}</b><small>${esc(T_.short)} · ${esc(H.short)} ${x.m.fh}–${x.m.fa} ${esc(A.short)} · ${esc(U.shortDate(x.m.kickoff))}</small></span>
-          <span class="sp-hp">${x.s.p != null ? U.pct(x.s.p, 0) : ''}<small>cote ${U.fmt(x.price)}</small></span></a>`;
+          <span class="sp-hp">${x.s.p != null ? U.pct(x.s.p, 0) : ''}<small>${x.price ? `cote ${U.fmt(x.price)}` : ''}</small></span></a>`;
       }).join('')}</div></section>` : ''}`;
   }
 

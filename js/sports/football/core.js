@@ -136,7 +136,10 @@ App.footballCore = data => {
   // Buteurs de la saison d'un club, avec leur part des buts de l'équipe dans la compétition d'où ils viennent.
   // share = buts du joueur / buts de l'équipe ; le reste (« autres ») couvre les autres joueurs et les csc.
   const scorerCache = {};
-  function scorersFor(teamId) {
+  // before : seulement les buts marqués avant cette date (feuilles de match ESPN), pour juger honnêtement
+  // un match déjà joué sans utiliser ce qu'on a appris ensuite.
+  function scorersFor(teamId, before) {
+    if (before != null) return scorersBefore(teamId, before);
     if (scorerCache[teamId]) return scorerCache[teamId];
     const x = data.scorers && data.scorers[teamId];
     if (!x || !x.list.length) return null;
@@ -149,6 +152,39 @@ App.footballCore = data => {
     if (!tot) return null;
     const list = x.list.map(p => ({ ...p, share: p.g / tot }));
     return (scorerCache[teamId] = { list, teamGoals: tot, league: x.league });
+  }
+
+  function scorersBefore(teamId, before) {
+    const key = teamId + '@' + before;
+    if (scorerCache[key] !== undefined) return scorerCache[key];
+    const sc = data.scored || {};
+    const same = (a, b) => (App.spots ? App.spots.samePlayer(a, b) : a === b);
+    // Saison en cours : depuis le 1er juillet qui précède le match.
+    const d = new Date(before), y = d.getUTCMonth() >= 6 ? d.getUTCFullYear() : d.getUTCFullYear() - 1;
+    const from = Date.UTC(y, 6, 1);
+    const ms = matches.filter(x => (x.home === teamId || x.away === teamId) && x.status === 'ft' && x.fh != null && x.kickoff >= from && x.kickoff < before && sc[x.id]);
+    let tg = 0;
+    const by = [];
+    for (const x of ms) {
+      const side = x.home === teamId ? 'h:' : 'a:';
+      tg += x.home === teamId ? x.fh : x.fa;
+      for (const e of sc[x.id]) {
+        if (!e.startsWith(side)) continue;
+        const n = e.slice(2);
+        let p = by.find(q => same(q.name, n));
+        if (!p) by.push(p = { name: n, g: 0, ms: new Set() });
+        p.g++; p.ms.add(x.id);
+      }
+    }
+    if (!tg || !by.length) return (scorerCache[key] = null);
+    // Photos et numéros : repris de la liste de la saison quand c'est le même joueur.
+    const cur = (data.scorers && data.scorers[teamId] && data.scorers[teamId].list) || [];
+    const list = by.sort((a, b) => b.g - a.g).slice(0, 12).map(p => {
+      const c = cur.find(q => same(q.name, p.name)) || {};
+      // Peu de matchs joués : part ramenée vers 0 (un joueur à 3 buts sur 6 ne marque pas la moitié des buts).
+      return { ...c, name: c.name || p.name, g: p.g, pm: ms.length, sm: p.ms.size, share: p.g / (tg + 8), before: true };
+    });
+    return (scorerCache[key] = { list, teamGoals: tg, before: true });
   }
 
   // « Journée 12 », « 8es de finale »…

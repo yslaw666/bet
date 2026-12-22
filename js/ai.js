@@ -8,7 +8,7 @@ App.ai = (() => {
   const pc = p => Math.round(p * 100) + ' %';
 
   // Version du format : quand elle change, le site GitHub réécrit les analyses (scripts/ai.mjs).
-  const VERSION = 5;
+  const VERSION = 6;
 
   // Consignes données à l'IA. Avec `search`, elle cherche d'abord sur le web les absents et les compositions.
   function instructions(search) {
@@ -30,9 +30,9 @@ Règles :
 - Cite des chiffres précis tirés des données (séries, buts marqués et encaissés, classement, pourcentages de la simulation, buts des joueurs). Ne change pas ces chiffres.
 - Les probabilités viennent d'un mélange de notre modèle statistique et de l'avis des bookmakers ; la simulation joue le match 100 000 fois. Elles ne tiennent pas compte des absents : à toi de dire s'ils changent la donne.
 - Le parieur ne s'intéresse pas au vainqueur du match : ne lui conseille jamais la victoire du favori et ne consacre pas de partie à savoir qui va gagner. Cherche les paris que le profil du match rend intéressants : nombre de buts, les deux équipes marquent, buts d'une équipe, buteurs (en priorité ceux qui ont déjà marqué plusieurs fois contre cet adversaire), et le nul ou l'outsider seulement si leur cote est trop généreuse.
-- « Notre idée de pari » reprend le « PARI DU MATCH » de la liste s'il y en a un (avec la cote minimale à viser) ; s'il n'y en a pas, dis qu'il n'y a rien à jouer sur ce match.
+- « Notre idée de pari » reprend le « PARI DU MATCH » de la liste s'il y en a un (avec la cote du bookmaker qui le paie) ; s'il n'y en a pas, dis qu'il n'y a rien à jouer sur ce match.
 - Appuie-toi sur la liste « Paris à repérer » des données : chaque pari y a sa probabilité, sa cote juste et les fréquences qui le confirment (forme, face-à-face).
-- Quand les bookmakers donnent une cote (1N2, plus ou moins de 2,5 buts), un pari n'est conseillé que si sa valeur est d'au moins 7 %. Pour les autres paris (buteurs, les deux marquent, plus de 1,5 ou 3,5 buts), donne la cote minimale à viser chez son bookmaker. S'il n'y a rien d'intéressant, dis-le clairement et propose au plus une piste à surveiller.
+- Un pari n'est conseillé que si un bookmaker le paie plus que sa cote juste. Sans cote de bookmaker, ce n'est qu'une piste : ne la présente jamais comme un pari sûr. S'il n'y a rien d'intéressant, dis-le clairement et propose au plus une piste à surveiller.
 - Un pari « à vérifier » (gros écart entre modèle et bookmakers) demande de la prudence : dis-le.
 - Ton journalistique, direct et concret, sans promesse de gain.
 
@@ -156,7 +156,7 @@ Règles :
 - Les probabilités viennent d'un mélange de notre modèle statistique et de l'avis des bookmakers ; la simulation joue le match 100 000 fois. Elles ne tiennent pas compte des absents : à toi de dire s'ils changent la donne.
 - Au rugby, les paris utiles sont souvent le handicap, l'écart (1 à 12 points, 13 et plus) et le total de points plutôt que le simple vainqueur.
 - Ne conseille jamais le simple vainqueur : le parieur veut des paris repérés selon le profil du match (handicap, total de points, essais, bonus, marqueurs d'essais). Appuie-toi sur la liste « Paris à repérer ».
-- La dernière partie, « Notre idée de pari », reprend le « PARI DU MATCH » s'il y en a un (avec sa cote à viser) ; s'il n'y en a pas, dis clairement qu'il n'y a rien à jouer. Un pari avec une cote bookmaker n'est conseillé que si sa valeur est d'au moins 7 %.
+- La dernière partie, « Notre idée de pari », reprend le « PARI DU MATCH » s'il y en a un (avec la cote du bookmaker qui le paie) ; s'il n'y en a pas, dis clairement qu'il n'y a rien à jouer. Un pari n'est conseillé que si un bookmaker le paie plus que sa cote juste.
 - Un pari « à vérifier » (gros écart entre modèle et bookmakers) demande de la prudence : dis-le.
 - Ton journalistique, direct et concret, sans promesse de gain.
 
