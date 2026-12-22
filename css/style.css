@@ -1058,3 +1058,19 @@ footer .cred { color: var(--ink3); opacity: .8; }
 .bk-lines .ptsb u { display: block; height: 100%; background: var(--ink3); border-radius: 99px; }
 .bk-lines tr.good .ptsb u { background: var(--volt); }
 .bk-lines .ptsb b { min-width: 36px; text-align: right; }
+
+/* Carte d'un match joué : nos paris passés ou non */
+.mc-bets { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line, rgba(255,255,255,.08)); display: grid; gap: 8px; }
+.mb-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 10px; border-radius: 10px; background: var(--s2); }
+.mb-top small { width: 100%; color: var(--volt); font-weight: 700; font-size: 11px; }
+.mb-top b { font-size: 14px; }
+.mb-top em { margin-left: auto; font-style: normal; color: var(--ink3); font-size: 12px; }
+.mb-top.y { background: rgba(60, 200, 110, .12); box-shadow: inset 0 0 0 1px rgba(60, 200, 110, .35); }
+.mb-top.n { background: rgba(240, 80, 80, .10); box-shadow: inset 0 0 0 1px rgba(240, 80, 80, .3); }
+.mb-top.none b { color: var(--ink3); font-weight: 600; }
+.mb-rest small { color: var(--ink3); font-size: 12px; }
+.mb-rest small b { color: var(--ink); }
+.mb-rest span { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.mb-d { font-style: normal; font-size: 11px; padding: 2px 7px; border-radius: 99px; background: var(--s2); color: var(--ink2); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.mb-d.y { color: var(--good-ink); background: rgba(60, 200, 110, .12); }
+.mb-d.n { color: var(--bad-ink); background: rgba(240, 80, 80, .10); }

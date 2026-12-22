@@ -145,6 +145,25 @@ App.views = (() => {
     return App.spots.judge(t, sc, App.spots.scoredOf(m), m);
   }
 
+  // Match joué : nos paris conseillés avant le match, passés ou non (le pari du match d'abord).
+  function betsDone(m, now) {
+    const rec = P().pred ? P().pred(m.id) : null;
+    const sc = P().score(m, now);
+    if (!rec || !rec.sp || !sc || !App.spots) return '';
+    const scored = App.spots.scoredOf(m);
+    const js = rec.sp.map(x => ({ x, ok: App.spots.judge(x, sc, scored, m) }));
+    const top = js.find(j => j.x.top);
+    const rest = js.filter(j => !j.x.top && j.ok != null);
+    const mark = ok => (ok == null ? '<i class="mc-ok">?</i>' : `<i class="mc-ok ${ok ? 'y' : 'n'}">${ok ? '✓' : '✗'}</i>`);
+    const k = rest.filter(j => j.ok).length;
+    return `<div class="mc-bets">
+      <div class="mb-top${top ? (top.ok ? ' y' : top.ok === false ? ' n' : '') : ' none'}"><small>✦ Pari du match</small>
+        ${top ? `<b>${esc(top.x.l)}</b>${mark(top.ok)}<em>${top.x.p != null ? U.pct(top.x.p, 0) + ' · ' : ''}cote ${U.fmt(top.x.o || top.x.f)}</em>` : '<b>Rien à jouer</b>'}</div>
+      ${rest.length ? `<div class="mb-rest"><small>Paris à repérer : <b>${k}/${rest.length}</b> passés</small>
+        <span>${rest.map(j => `<i class="mb-d ${j.ok ? 'y' : 'n'}" title="${esc(j.x.l)} : ${j.ok ? 'passé' : 'perdu'}">${esc(j.x.l)} ${j.ok ? '✓' : '✗'}</i>`).join('')}</span></div>` : ''}
+    </div>`;
+  }
+
   // « À retenir » : les paris du match du jour, et ceux des matchs finis passés ou non.
   function dayPulse(list, now) {
     const up = list.filter(m => P().status(m, now).s === 'upcoming');
@@ -152,9 +171,17 @@ App.views = (() => {
     const done = list.filter(m => P().status(m, now).s === 'ft').map(m => ({ m, ok: topOk(m, now), t: topPick(m), sc: P().score(m, now) })).filter(x => x.ok != null);
     if (!up.length && !done.length) return '';
     const ok = done.filter(x => x.ok).length;
+    // Tous les paris conseillés des matchs finis du jour.
+    let sk = 0, sn = 0;
+    for (const m of list) {
+      const rec = P().status(m, now).s === 'ft' && P().pred ? P().pred(m.id) : null, sc = rec ? P().score(m, now) : null;
+      if (!rec || !rec.sp || !sc) continue;
+      const scd = App.spots.scoredOf(m);
+      for (const x of rec.sp) { const j = App.spots.judge(x, sc, scd, m); if (j != null) { sn++; if (j) sk++; } }
+    }
     return `<div class="story k-day">
         ${up.length ? `<span class="st-n"><b>${withTop}/${up.length}</b><small>match${up.length > 1 ? 's' : ''} avec un pari du match</small></span>` : ''}
-        ${done.length ? `<span class="st-n"><b>${ok}/${done.length}</b><small>paris du match passés</small></span>
+        ${done.length ? `<span class="st-n"><b>${ok}/${done.length}</b><small>paris du match passés</small></span>${sn ? `<span class="st-n"><b>${sk}/${sn}</b><small>paris conseillés passés (${U.pct(sk / sn, 0)})</small></span>` : ''}
           <span class="hits sm">${done.map(x => `<a class="${x.ok ? 'y' : 'n'}" href="${link('/match/' + x.m.id, { t: 'ia' })}" data-tip="${esc(x.t.l)}|${esc(`${P().team(x.m.home).short || P().team(x.m.home).name} ${x.sc.h}-${x.sc.a} ${P().team(x.m.away).short || P().team(x.m.away).name}`)}" aria-label="${x.ok ? 'Pari passé' : 'Pari perdu'}">${x.ok ? '✓' : '✗'}</a>`).join('')}</span>` : ''}
       </div>`;
   }
@@ -235,7 +262,7 @@ App.views = (() => {
     const conf = App.confidence(p, S().id);
     const tags = [
       up && topPick(m) ? `<span class="cf cf-hi" title="${esc(topPick(m).l)}">✦ Pari du match</span>` : '',
-      (() => { const k = res ? topOk(m, now) : null; return k == null ? '' : `<span class="mc-ok ${k ? 'y' : 'n'}" title="Pari du match : ${esc(topPick(m).l)}" aria-label="${k ? 'Pari du match passé' : 'Pari du match perdu'}">${k ? '✓' : '✗'}</span>`; })(),
+
     ].join('');
     const o1 = odd('1'), oX = S().noDraw ? null : odd('X'), o2 = odd('2');
     const odds = up && (o1 || o2) ? `<div class="mc-odds"><span class="${favK === '1' ? 'top' : ''}"><i>1</i>${o1 || '–'}</span>${oX ? `<span class="${favK === 'X' ? 'top' : ''}"><i>N</i>${oX}</span>` : ''}<span class="${favK === '2' ? 'top' : ''}"><i>2</i>${o2 || '–'}</span></div>` : '';
@@ -244,6 +271,7 @@ App.views = (() => {
       <div class="mc-mid">${team(H, 'h')}<div class="mc-c">${center}</div>${team(A, 'a')}</div>
       ${p1 != null && p2 != null ? probSplit(H, A, p1, pX, p2) : ''}
       ${odds}
+      ${st.s === 'ft' ? betsDone(m, now) : ''}
     </a>`;
   }
 
