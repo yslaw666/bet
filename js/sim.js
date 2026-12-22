@@ -127,7 +127,7 @@ App.sim = (() => {
       const P = App.sport().provider;
       const sH = P.scorersFor && P.scorersFor(m.home), sA = P.scorersFor && P.scorersFor(m.away);
       const sq = sH || sA ? { home: sH ? sH.list : [], away: sA ? sA.list : [] } : null;
-      cache.set(key, run(lh, la, U.hash(m.id), N, sq));
+      cache.set(key, run(lh, la, U.hash(m.id), App.footballSimN || N, sq));
     }
     return cache.get(key);
   }

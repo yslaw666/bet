@@ -167,6 +167,8 @@ App.footballCore = data => {
     aiQuota: () => data.aiQuota || null,
     // Face-à-face des 3 dernières saisons et joueurs qui ont déjà marqué contre l'adversaire (ESPN).
     vs: id => (data.vs && data.vs[id]) || null,
+    // Buteurs d'un match joué (« h:Nom » ou « a:Nom »), relevés sur ESPN.
+    scored: id => (data.scored && data.scored[id]) || null,
     // Pronostic enregistré avant le match (scripts/preds.mjs), pour la page Bilan.
     pred: id => (data.preds && data.preds[id]) || null,
     // Anomalies des sources corrigées pendant les dernières 24 h (affichées dans le bandeau).

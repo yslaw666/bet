@@ -30,6 +30,7 @@ Règles :
 - Cite des chiffres précis tirés des données (séries, buts marqués et encaissés, classement, pourcentages de la simulation, buts des joueurs). Ne change pas ces chiffres.
 - Les probabilités viennent d'un mélange de notre modèle statistique et de l'avis des bookmakers ; la simulation joue le match 100 000 fois. Elles ne tiennent pas compte des absents : à toi de dire s'ils changent la donne.
 - Le parieur ne s'intéresse pas au vainqueur du match : ne lui conseille jamais la victoire du favori et ne consacre pas de partie à savoir qui va gagner. Cherche les paris que le profil du match rend intéressants : nombre de buts, les deux équipes marquent, buts d'une équipe, buteurs (en priorité ceux qui ont déjà marqué plusieurs fois contre cet adversaire), et le nul ou l'outsider seulement si leur cote est trop généreuse.
+- « Notre idée de pari » reprend le « PARI DU MATCH » de la liste s'il y en a un (avec la cote minimale à viser) ; s'il n'y en a pas, dis qu'il n'y a rien à jouer sur ce match.
 - Appuie-toi sur la liste « Paris à repérer » des données : chaque pari y a sa probabilité, sa cote juste et les fréquences qui le confirment (forme, face-à-face).
 - Quand les bookmakers donnent une cote (1N2, plus ou moins de 2,5 buts), un pari n'est conseillé que si sa valeur est d'au moins 7 %. Pour les autres paris (buteurs, les deux marquent, plus de 1,5 ou 3,5 buts), donne la cote minimale à viser chez son bookmaker. S'il n'y a rien d'intéressant, dis-le clairement et propose au plus une piste à surveiller.
 - Un pari « à vérifier » (gros écart entre modèle et bookmakers) demande de la prudence : dis-le.
@@ -111,7 +112,7 @@ Parties, dans cet ordre : ${parts}.`;
         for (const x of sp) {
           const ev = x.ev.map(e => `${e.k}/${e.n} ${e.txt}`).join(', ');
           const price = x.best ? `meilleure cote ${U.fmt(x.best.o)} chez ${x.best.book.name}, valeur ${U.signedPct(x.value, 0)}` : `pas de cote bookmaker, cote à viser ${U.fmt(x.target)}`;
-          out.push(`- ${x.label} : ${x.noProb ? 'probabilité non calculée' : `proba ${pc(x.p)}, cote juste ${U.fmt(x.fair)}`} ; ${price}${ev ? ` ; confirmé par : ${ev}` : ''}`);
+          out.push(`- ${x.top ? 'PARI DU MATCH : ' : ''}${x.label} : ${x.noProb ? 'probabilité non calculée' : `proba ${pc(x.p)}, cote juste ${U.fmt(x.fair)}`} ; ${price}${ev ? ` ; confirmé par : ${ev}` : ''}`);
         }
       } else out.push('Paris à repérer : aucun pari ne ressort nettement sur ce match.');
     }

@@ -451,12 +451,13 @@ async function main() {
   try { data.prevSeason = await fetchPrevSeason(now, prev); }
   catch (e) { errors.push(`Saison dernière : ${e.message}`); data.prevSeason = (prev && prev.prevSeason) || null; }
 
+  // Buteurs des face-à-face (ESPN) : qui marque souvent contre l'adversaire (voir scripts/goal-log.mjs).
+  // Avant les pronostics : les paris à repérer enregistrés s'en servent.
+  try { ({ goalLog: data.goalLog, vs: data.vs, scored: data.scored } = await addGoalLog(data, prev, now, log)); }
+  catch (e) { errors.push(`Buteurs ESPN : ${e.message}`); data.goalLog = prev && prev.goalLog; data.vs = (prev && prev.vs) || {}; data.scored = (prev && prev.scored) || {}; }
+
   try { data.preds = await addPreds(data, prev, now, log); }
   catch (e) { errors.push(`Bilan : ${e.message}`); data.preds = (prev && prev.preds) || {}; }
-
-  // Buteurs des face-à-face (ESPN) : qui marque souvent contre l'adversaire (voir scripts/goal-log.mjs).
-  try { ({ goalLog: data.goalLog, vs: data.vs } = await addGoalLog(data, prev, now, log)); }
-  catch (e) { errors.push(`Buteurs ESPN : ${e.message}`); data.goalLog = prev && prev.goalLog; data.vs = (prev && prev.vs) || {}; }
 
   // Analyses IA des prochains matchs (voir scripts/ai.mjs).
   try { ({ ai: data.ai, quota: data.aiQuota } = await addAi(data, prev, now, log, errors)); }

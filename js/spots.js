@@ -138,8 +138,86 @@ App.spots = (() => {
       if (opp[s.id] && pick.some(x => x.id === opp[s.id])) continue;
       pick.push(s);
     }
-    return { list: pick, H, A, r, an, vs, meets, fH, fA };
+    // Le pari du match : le premier de la liste, seulement si les stats le confirment vraiment.
+    const strong = s => s.fair >= 1.3 && (
+      (s.value != null && s.value >= VALUE && !(s.row && s.row.doubt)) ||
+      (s.cat === 'Buteur' ? !s.noProb && s.p >= 0.33 && s.hist && s.hist.m >= 2
+        : s.p >= 0.6 && s.agree != null && s.agree >= 0.65 && s.ev.length >= 2 && s.ev.every(e => e.n && e.k / e.n >= 0.5)));
+    const top = pick.find(strong) || null;
+    if (top) { pick.splice(pick.indexOf(top), 1); pick.unshift(top); top.top = true; }
+    return { list: pick, top, H, A, r, an, vs, meets, fH, fA };
   }
 
-  return { build, VALUE };
+  // Même joueur : même nom de famille et même initiale (les sources écrivent les noms différemment).
+  function samePlayer(a, b) {
+    const n = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]/g, ' ').trim().split(/\s+/);
+    const x = n(a), y = n(b);
+    if (x.join(' ') === y.join(' ')) return true;
+    return x[x.length - 1] === y[y.length - 1] && (x.length === 1 || y.length === 1 || x[0][0] === y[0][0]);
+  }
+
+  // Résultat d'un pari une fois le match joué : true (passé), false (perdu), null (on ne sait pas).
+  // sc = { h, a } score final ; scored = buteurs du match (« h:Nom », « a:Nom ») ou null.
+  function judge(s, sc, scored) {
+    if (!sc) return null;
+    const t = sc.h + sc.a;
+    switch (s.id) {
+      case 'o15': return t > 1;
+      case 'o25': return t > 2;
+      case 'o35': return t > 3;
+      case 'u25': return t < 3;
+      case 'btts': return sc.h > 0 && sc.a > 0;
+      case 'bttsn': return !(sc.h > 0 && sc.a > 0);
+      case 'twoh': return sc.h >= 2;
+      case 'twoa': return sc.a >= 2;
+      case 'csh': return sc.a === 0;
+      case 'csa': return sc.h === 0;
+      case 'wX': return sc.h === sc.a;
+      case 'w1': return sc.h > sc.a;
+      case 'w2': return sc.a > sc.h;
+    }
+    if (s.id.startsWith('sc:')) {
+      const side = s.side || s.s;
+      // Équipe sans but : le joueur n'a pas marqué, même sans la liste des buteurs.
+      if ((side === 'h' && sc.h === 0) || (side === 'a' && sc.a === 0)) return false;
+      if (!scored) return null;
+      const name = s.id.slice(3);
+      return scored.some(x => x.slice(0, 2) === side + ':' && samePlayer(x.slice(2), name));
+    }
+    return null;
+  }
+
+  // Version courte d'un pari, enregistrée avant le match (scripts/preds.mjs) pour la page Bilan.
+  const r2 = x => Math.round(x * 100) / 100;
+  const record = list => list.map(s => ({
+    id: s.id, l: s.label, c: s.cat, s: s.side || undefined,
+    p: s.noProb ? null : Math.round(s.p * 1000) / 1000, f: r2(s.target),
+    ...(s.best ? { o: s.best.o, b: s.best.book.name } : {}),
+    ...(s.hist && s.hist.m >= 2 ? { hot: 1 } : {}),
+    ...(s.top ? { top: 1 } : {}),
+  }));
+  // Cote retenue pour le bilan : celle du bookmaker quand on l'a, sinon la cote à viser.
+  const priceOf = s => s.o || s.f;
+
+  // Tous les paris enregistrés des matchs joués, avec leur résultat (pour la page Bilan).
+  // onlyLive : seulement ceux enregistrés avant le match (pas les recalculés).
+  function results(onlyLive) {
+    const out = [];
+    for (const m of P().matches()) {
+      if (m.status !== 'ft' || m.fh == null) continue;
+      const pr = P().pred && P().pred(m.id);
+      if (!pr || !pr.sp) continue;
+      if (onlyLive && (pr.spBf || pr.bf)) continue;
+      const sc = { h: m.fh, a: m.fa };
+      const scored = P().scored ? P().scored(m.id) : null;
+      for (const s of pr.sp) {
+        const ok = judge(s, sc, scored);
+        if (ok == null) continue;
+        out.push({ m, s, ok, price: priceOf(s), live: !(pr.spBf || pr.bf) });
+      }
+    }
+    return out.sort((a, b) => a.m.kickoff - b.m.kickoff);
+  }
+
+  return { build, VALUE, judge, record, priceOf, samePlayer, results };
 })();

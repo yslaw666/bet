@@ -370,13 +370,13 @@ App.views = (() => {
       const p = r.grid[h][a];
       const real = sc && sc.h === h && sc.a === a;
       const cls = [C().heat(p / max).cls, real ? 'real' : '', `${h}-${a}` === best ? 'top' : ''].filter(Boolean).join(' ');
-      return `<td class="${cls}" tabindex="0" data-tip="${esc(U.pct(p, 1))}|${esc(`${H.short} ${h} – ${a} ${A.short}`)}">${p >= 0.01 ? Math.round(p * 100) : ''}</td>`;
+      return `<td class="${cls}" tabindex="0" data-tip="${esc(U.pct(p, 1))}|${esc(`${H.short} ${h} – ${a} ${A.short}`)}">${p >= 0.0005 ? U.fmt(p * 100, 1) : '<0,1'}<small>%</small></td>`;
     };
     return `<div class="scroll"><table class="sgrid" aria-label="Probabilité de chaque score (en %)">
         <tbody>${[5, 4, 3, 2, 1, 0].map(h => `<tr><th scope="row">${h}</th>${[0, 1, 2, 3, 4, 5].map(a => cell(h, a)).join('')}</tr>`).join('')}</tbody>
         <tfoot><tr><th></th>${[0, 1, 2, 3, 4, 5].map(a => `<th>${a}</th>`).join('')}</tr></tfoot>
       </table></div>
-      <div class="sgrid-leg"><span><b class="hk"></b>↑ ${esc(H.short)}</span><span><b class="ak"></b>→ ${esc(A.short)}</span><span>%<i></i></span>${sc ? '<span><b class="rk"></b>score final</span>' : ''}</div>`;
+      <div class="sgrid-leg"><span><b class="hk"></b>↑ ${esc(H.short)}</span><span><b class="ak"></b>→ ${esc(A.short)}</span><span>% de chances<i></i></span>${sc ? '<span><b class="rk"></b>score final</span>' : ''}</div>`;
   }
 
   // Prédiction : le match simulé 100 000 fois (voir js/sim.js), en tuiles.
@@ -538,13 +538,20 @@ App.views = (() => {
     const st = P().status(m, now).s;
     const sc = st === 'ft' ? P().score(m, now) : null;
     const X = App.spots.build(m, now);
-    const list = X.list.slice(0, 7);
+    // Match joué : les paris tels qu'enregistrés avant le coup d'envoi (scripts/preds.mjs), vérifiés avec le score et les buteurs.
+    const rec = st === 'ft' && P().pred ? P().pred(m.id) : null;
+    const scored = P().scored ? P().scored(m.id) : null;
+    const list = rec && rec.sp ? rec.sp.map(x => ({
+      id: x.id, label: x.l, cat: x.c, side: x.s, p: x.p || 0, noProb: x.p == null, fair: x.p ? 1 / x.p : null, target: x.f,
+      best: x.o ? { o: x.o, book: { name: x.b } } : null, value: x.o && x.p ? x.p * x.o - 1 : null, ev: [],
+      hist: x.hot ? { m: 2 } : null, top: !!x.top, player: x.id.startsWith('sc:') ? { name: x.id.slice(3) } : null, T: x.s === 'a' ? A : H,
+    })) : X.list.slice(0, 7);
     const n = (k, nn) => `<span class="ev-n">${k}/${nn}</span>`;
     const evHtml = e => `<li${e.n && e.k / e.n >= 0.6 ? ' class="hi"' : ''}>${e.n ? n(e.k, e.n) : ''}<i style="--w:${e.n ? Math.round(e.k / e.n * 100) : 0}%"></i><span>${esc(e.txt)}${e.g && e.g > e.k ? ` (${e.g} buts)` : ''}</span></li>`;
     const row = s => {
       const good = s.value != null && s.value >= App.spots.VALUE;
-      const ok = sc && s.check ? s.check(sc) : null;
-      const who = s.player ? `${avatar(s.player, s.T)}` : s.side ? badge(s.side === 'h' ? H : A) : '';
+      const ok = sc ? App.spots.judge(s, sc, scored) : null;
+      const who = s.player ? `${avatar((X.r.scorers && [...X.r.scorers.home, ...X.r.scorers.away].find(x => App.spots.samePlayer(x.name, s.player.name))) || s.player, s.T)}` : s.side ? badge(s.side === 'h' ? H : A) : '';
       const price = good
         ? `<span class="sp-odd"><b>${U.fmt(s.best.o)}</b><small>${esc(s.best.book.name)}</small></span><span class="tag good">cote intéressante ${U.signedPct(s.value, 0)}</span>`
         : s.best ? `<span class="sp-odd"><b>${U.fmt(s.best.o)}</b><small>${esc(s.best.book.name)}</small></span><span class="tag">à partir de ${U.fmt(s.target)}</span>`
@@ -571,10 +578,37 @@ App.views = (() => {
       mt.length ? `<span><small>+2,5 buts</small><b>${mt.filter(x => x.tot > 2).length}/${mt.length}</b></span>` : '',
     ].join('');
 
-    let html = `<section class="card pad spots">
-      <div class="sim-head"><h3>Paris à repérer</h3><span class="tag">${st === 'upcoming' ? 'hors vainqueur · dernières cotes' : 'calculés avant le match'}</span></div>
+    // Le pari du match : un seul, mis en avant, ou « rien à jouer » si les stats ne confirment rien.
+    const top = list.find(x => x.top);
+    const potm = (() => {
+      if (!top) {
+        return `<section class="card pad potm none"><span class="kicker">✦ Le pari du match</span>
+          <h2>Rien à jouer sur ce match</h2>
+          <p>Aucun pari n'a à la fois une bonne chance de passer et des stats qui le confirment (forme, face-à-face, buteur qui aime ce match). Mieux vaut passer ton tour${list.length ? ' ; les pistes ci-dessous restent à surveiller' : ''}.</p></section>`;
+      }
+      const ok = sc ? App.spots.judge(top, sc, scored) : null;
+      const good = top.value != null && top.value >= App.spots.VALUE;
+      const T = top.side === 'a' ? A : H;
+      const face = top.player ? avatar((X.r.scorers && [...X.r.scorers.home, ...X.r.scorers.away].find(x => App.spots.samePlayer(x.name, top.player.name))) || top.player, T) : top.side ? badge(T) : '';
+      return `<section class="card pad potm${ok === true ? ' y' : ok === false ? ' n' : ''}">
+        <span class="kicker">✦ Le pari du match${ok != null ? ` · ${ok ? 'passé ✓' : 'perdu ✗'}` : ''}</span>
+        <div class="potm-b"><div class="potm-l">${face}<h2>${esc(top.label)}</h2></div>
+          <div class="potm-n">
+            <span><small>Chance</small><b>${U.pct(top.p, 0)}</b></span>
+            <span><small>Cote juste</small><b>${U.fmt(top.fair)}</b></span>
+            ${good ? `<span class="hl"><small>${esc(top.best.book.name)}</small><b>${U.fmt(top.best.o)}</b></span>`
+              : `<span class="hl"><small>À jouer à partir de</small><b>${U.fmt(top.target)}</b></span>`}
+          </div></div>
+        ${top.ev.length ? `<ul class="sp-ev">${top.ev.map(evHtml).join('')}</ul>` : ''}
+        <p class="potm-why">${good ? `Les bookmakers le paient ${U.signedPct(top.value, 0)} au-dessus de sa vraie valeur : c'est la cote intéressante du match.`
+          : `Joue-le seulement si ton bookmaker paie au moins ${U.fmt(top.target)}. En dessous, il ne vaut pas le coup.`}</p>
+      </section>`;
+    })();
+
+    let html = potm + `<section class="card pad spots">
+      <div class="sim-head"><h3>Paris à repérer</h3><span class="tag">${st === 'upcoming' ? 'hors vainqueur · dernières cotes' : rec && rec.sp ? (rec.spBf ? 'recalculés après coup' : 'enregistrés avant le match') : 'calculés avant le match'}</span></div>
       <div class="sp-prof">${prof}</div>
-      ${list.length ? `<div class="sp-list">${list.map(row).join('')}</div>`
+      ${list.length ? `<div class="sp-list">${list.filter(x => !x.top).map(row).join('') || '<p class="mute">Pas d\'autre pari à signaler.</p>'}</div>`
         : '<p class="mute">Rien ne ressort sur ce match : aucun pari n\'a à la fois une bonne probabilité et des chiffres qui la confirment.</p>'}
       <p class="sp-note">« Cote juste » : la cote qui correspond à notre probabilité. Un pari devient intéressant quand ton bookmaker paie plus que la « cote à viser ». Les bookmakers ne nous donnent que les cotes 1N2 et plus/moins de 2,5 buts : pour les buteurs, compare toi-même.</p>
     </section>`;

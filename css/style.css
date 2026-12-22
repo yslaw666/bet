@@ -419,6 +419,7 @@ details summary { cursor: pointer; color: var(--ink2); font-weight: 600; }
 .sgrid td { width: clamp(40px, 10.5vw, 62px); height: 38px; text-align: center; font: 600 12px/1 var(--font); border-radius: 6px;
   background: var(--q, var(--s2)); color: var(--ink); transition: transform .12s; cursor: default; }
 .sgrid td:hover { transform: scale(1.08); }
+.sgrid td small { font-size: 8.5px; margin-left: 1px; opacity: .7; }
 .q1 { --q: #2b3513; } .q2 { --q: #43530e; } .q3 { --q: #5d7310; } .q4 { --q: #789417; } .q5 { --q: #95b721; } .q6 { --q: #b3da2d; } .q7 { --q: #d2ff3c; }
 .sgrid td.hi, .mgrid > div.hi { color: var(--volt-ink); font-weight: 800; }
 .sgrid td.top { box-shadow: 0 0 0 2px var(--s1), 0 0 0 4px var(--volt); }
@@ -1006,3 +1007,40 @@ footer .cred { color: var(--ink3); opacity: .8; }
   .vs-cols { grid-template-columns: 1fr; }
   .sp-ev li { grid-template-columns: 34px 40px minmax(0, 1fr); font-size: 12px; }
 }
+
+/* Bilan : paris à repérer */
+.b-sp .hero-n { font: 800 64px/1 var(--font); margin: 6px 0; color: var(--volt); }
+.b-sp > span { display: block; color: var(--ink2); font-size: 13px; }
+.b-sp em { display: block; color: var(--ink3); font-size: 12px; font-style: normal; margin-top: 4px; }
+.sp-tbl { min-width: 0; }
+.sp-tbl td.pos, .b-sp .pos { color: var(--good-ink); }
+.sp-tbl td.neg, .b-sp .neg { color: var(--bad-ink); }
+.sp-hist { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px; }
+.sp-h { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 12px; border-radius: var(--r3); background: var(--s2); border: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+.sp-h:hover { border-color: var(--line2); }
+.sp-h > span { display: flex; flex-direction: column; min-width: 0; }
+.sp-h small { color: var(--ink3); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-hp { align-items: flex-end; font-weight: 700; }
+
+/* Onglet IA : le pari du match */
+.potm { border-color: var(--volt-line); background: linear-gradient(120deg, rgba(210, 255, 60, .12), var(--s1) 60%); margin-bottom: 16px; }
+.potm.none { border-color: var(--line); background: var(--s1); }
+.potm.y { border-color: rgba(10, 172, 35, .5); }
+.potm.n { border-color: rgba(229, 72, 77, .45); }
+.potm .kicker { color: var(--volt); font-weight: 700; }
+.potm.none .kicker { color: var(--ink3); }
+.potm h2 { margin: 0; font: 800 26px/1.15 var(--font); }
+.potm.none h2 { margin: 8px 0 6px; font-size: 22px; }
+.potm.none p { margin: 0; color: var(--ink2); max-width: 70ch; }
+.potm-b { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin: 12px 0; }
+.potm-l { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.potm-l .ava { width: 48px; height: 48px; }
+.potm-l > img:not(.ava) { width: 40px; height: 40px; object-fit: contain; }
+.potm-n { display: flex; gap: 8px; flex-wrap: wrap; }
+.potm-n span { display: flex; flex-direction: column; padding: 8px 14px; border-radius: var(--r3); background: var(--s2); border: 1px solid var(--line); min-width: 88px; }
+.potm-n small { color: var(--ink3); font-size: 11px; }
+.potm-n b { font: 800 22px/1.1 var(--font); }
+.potm-n span.hl { background: var(--volt); border-color: var(--volt); }
+.potm-n span.hl small, .potm-n span.hl b { color: var(--volt-ink); }
+.potm-why { margin: 10px 0 0; color: var(--ink2); font-size: 13px; }
+@media (max-width: 720px) { .potm h2 { font-size: 21px; } .potm-n span { min-width: 0; flex: 1; } }

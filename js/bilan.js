@@ -174,6 +174,58 @@
       <p class="note">Le site mélange 25 % modèle et 75 % bookmakers. En plein : le meilleur de chaque liste.</p></section>`;
   }
 
+  // Football : les « paris à repérer » enregistrés avant chaque match (buts, buteurs…) sont-ils passés ?
+  // « Rapport » : ce qu'aurait donné 1 € sur chaque pari, à la cote du bookmaker quand on l'a, sinon à la cote à viser.
+  function spotsBilan(onlyLive) {
+    if (S().id !== 'football' || !App.spots) return '';
+    const all = App.spots.results(onlyLive);
+    if (!all.length) return '';
+    const sum = list => {
+      const n = list.length, k = list.filter(x => x.ok).length;
+      const p = list.filter(x => x.s.p != null);
+      return { n, k, p: p.length ? p.reduce((t, x) => t + x.s.p, 0) / p.length : null, pl: list.reduce((t, x) => t + (x.ok ? x.price - 1 : -1), 0) };
+    };
+    const T = sum(all);
+    const roi = x => (x.n ? x.pl / x.n : 0);
+    const cats = ['Buts', 'Équipe', 'Buteur', 'Nul', 'Outsider'].map(c => [c, sum(all.filter(x => x.s.c === c))]).filter(([, x]) => x.n);
+    const hot = sum(all.filter(x => x.s.hot));
+    const value = sum(all.filter(x => x.s.o));
+    const tops = sum(all.filter(x => x.s.top));
+    const live = all.filter(x => x.live).length;
+    const row = (label, x) => `<tr><th scope="row">${label}</th><td>${x.n}</td><td><b>${U.pct(x.k / x.n, 0)}</b></td><td>${x.p != null ? U.pct(x.p, 0) : '–'}</td>
+      <td class="${x.pl >= 0 ? 'pos' : 'neg'}">${U.signedPct(roi(x), 0)}</td></tr>`;
+    const sc = all.filter(x => x.s.c === 'Buteur').slice(-14).reverse();
+    const P_ = P();
+    return `<div class="sec-h"><h2>Nos paris à repérer</h2><span>buts, buteurs… enregistrés avant le match, vérifiés après</span></div>
+    <div class="bento">
+      <section class="card pad c5 b-sp">
+        <span class="kicker">Paris passés</span>
+        <div class="hero-n">${U.pct(T.k / T.n, 0)}</div>
+        <span>${T.k.toLocaleString('fr-FR')} sur ${T.n.toLocaleString('fr-FR')} paris · chance annoncée en moyenne ${T.p != null ? U.pct(T.p, 0) : '–'}</span>
+        <em>${live ? `dont ${live.toLocaleString('fr-FR')} enregistrés avant le match` : 'recalculés après coup pour l’instant : les vrais enregistrements commencent maintenant'}</em>
+        <div class="kt sm mt-s">
+          <div><span class="lbl">1 € sur chaque pari</span><b class="${T.pl >= 0 ? 'pos' : 'neg'}">${T.pl >= 0 ? '+' : '−'}${U.fmt(Math.abs(T.pl), 1)} €</b><small>${U.signedPct(roi(T), 0)} par pari</small></div>
+          ${tops.n ? `<div><span class="lbl">Pari du match</span><b>${U.pct(tops.k / tops.n, 0)}</b><small>${tops.k} sur ${tops.n} · <span class="${tops.pl >= 0 ? 'pos' : 'neg'}">${U.signedPct(roi(tops), 0)}</span></small></div>` : ''}
+          ${hot.n ? `<div><span class="lbl">Buteurs « aime ce match »</span><b>${U.pct(hot.k / hot.n, 0)}</b><small>${hot.k} sur ${hot.n}</small></div>` : ''}
+          ${value.n ? `<div><span class="lbl">Avec cote bookmaker</span><b class="${value.pl >= 0 ? 'pos' : 'neg'}">${U.signedPct(roi(value), 0)}</b><small>${value.n} paris</small></div>` : ''}
+        </div>
+      </section>
+      <section class="card pad c7">
+        <div class="sim-head"><h3>Par type de pari</h3><span class="tag">annoncé contre réel</span></div>
+        <div class="scroll"><table class="tbl sp-tbl"><thead><tr><th></th><th>Paris</th><th>Passés</th><th>Annoncé</th><th>Rapport</th></tr></thead>
+          <tbody>${cats.map(([c, x]) => row(esc(c), x)).join('')}</tbody></table></div>
+        <p class="note">« Annoncé » : la chance moyenne donnée par le site. Si « Passés » est plus bas, le site est trop optimiste sur ce type de pari. « Rapport » : gain ou perte moyenne pour 1 € joué à la cote du bookmaker, ou à la cote à viser quand on n’a pas celle du bookmaker.</p>
+      </section>
+    </div>
+    ${sc.length ? `<section class="card pad"><div class="sim-head"><h3>Derniers buteurs conseillés</h3><span class="tag">${sc.filter(x => x.ok).length} sur ${sc.length} ont marqué</span></div>
+      <div class="sp-hist">${sc.map(x => {
+        const H = P_.team(x.m.home), A = P_.team(x.m.away), T_ = x.s.s === 'a' ? A : H;
+        return `<a class="sp-h ${x.ok ? 'y' : 'n'}" href="${h().link('/match/' + x.m.id, { t: 'ia' })}"><i class="mc-ok ${x.ok ? 'y' : 'n'}">${x.ok ? '✓' : '✗'}</i>
+          <span><b>${esc(x.s.id.slice(3))}</b><small>${esc(T_.short)} · ${esc(H.short)} ${x.m.fh}–${x.m.fa} ${esc(A.short)} · ${esc(U.shortDate(x.m.kickoff))}</small></span>
+          <span class="sp-hp">${x.s.p != null ? U.pct(x.s.p, 0) : ''}<small>cote ${U.fmt(x.price)}</small></span></a>`;
+      }).join('')}</div></section>` : ''}`;
+  }
+
   App.views.bilan = (el, r = { q: {} }) => {
     const onlyLive = r.q.v === 'live';
     const unit = S().unitOne || (S().id === 'rugby' ? 'match de rugby' : 'match de foot');
@@ -190,6 +242,7 @@
       return;
     }
     const c = compute(onlyLive), a = c.all;
+    const spotsH = spotsBilan(onlyLive);
     if (!a.n) {
       el.innerHTML = head + h().empty(onlyLive
         ? 'Aucun match terminé depuis le début de l’enregistrement. Reviens après la prochaine journée.'
@@ -210,7 +263,7 @@
     const lastHit = last.filter(okOf).length;
 
     // En gros : la réussite du site, face à « toujours le même côté ».
-    let html = head + `<section class="card pad b-hero">
+    let html = head + spotsH + (spotsH ? '<div class="sec-h"><h2>Le favori</h2><span>pour info : le vainqueur annoncé par le site</span></div>' : '') + `<section class="card pad b-hero">
       <div class="bh-l">
         <span class="kicker">Le favori du site a gagné</span>
         <div class="hero-n">${U.pct(acc, 0)}</div>

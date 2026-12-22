@@ -171,6 +171,17 @@ function summarize(goalLog, data, now) {
   const stillHere = (team, name) => (seasonScorers.get(team) && [...seasonScorers.get(team)].some(n => samePlayer(n, name)))
     || ((data.scorers[team] && data.scorers[team].list) || []).some(p => samePlayer(p.name, name));
 
+  // Buteurs de chaque match terminé du site (pour vérifier les buteurs conseillés).
+  const scored = {};
+  const byPair = new Map();
+  for (const g of games) { const k = g.h + '|' + g.a; (byPair.get(k) || byPair.set(k, []).get(k)).push(g); }
+  for (const m of data.matches) {
+    if (m.status !== 'ft' || m.kickoff < seasonStart - 365 * 864e5) continue;
+    const g = (byPair.get(m.home + '|' + m.away) || []).find(x => Math.abs(x.t - m.kickoff) < 36 * 3600e3);
+    if (!g) continue;
+    scored[m.id] = [...new Set(g.goals.map(([side, name]) => (side ? 'a:' : 'h:') + name))];
+  }
+
   const vs = {};
   for (const m of data.matches) {
     if (m.status !== 'upcoming' || m.kickoff < now - 3 * 3600e3 || m.kickoff > now + 10 * 864e5) continue;
@@ -199,12 +210,12 @@ function summarize(goalLog, data, now) {
     players.sort((a, b) => b.m - a.m || b.g - a.g || b.last - a.last);
     vs[m.id] = { meets: meets.map(g => [g.t, g.h === m.home ? 1 : 0, g.fh, g.fa]), players: players.slice(0, 8) };
   }
-  return vs;
+  return { vs, scored };
 }
 
 export async function addGoalLog(data, prev, now, log) {
   const goalLog = await updateLog(prev, now, log);
-  const vs = summarize(goalLog, data, now);
-  log(`Buteurs contre l'adversaire : ${Object.keys(vs).length} matchs à venir avec des face-à-face`);
-  return { goalLog, vs };
+  const { vs, scored } = summarize(goalLog, data, now);
+  log(`Buteurs contre l'adversaire : ${Object.keys(vs).length} matchs à venir avec des face-à-face ; buteurs connus pour ${Object.keys(scored).length} matchs joués`);
+  return { goalLog, vs, scored };
 }
