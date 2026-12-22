@@ -1139,3 +1139,93 @@ footer .cred { color: var(--ink3); opacity: .8; }
   .pills.sm { flex-wrap: nowrap; gap: 3px; justify-content: center; }
   .pills.sm .pill { width: 16px; height: 16px; font-size: 9px; border-radius: 5px; }
 }
+/* Mobile : chiffres d'un pari en tuiles alignées, en-tête de match en 3 colonnes. */
+@media (max-width: 720px) {
+  .sp-side { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; }
+  .sp-side > * { background: var(--s3); border-radius: var(--r3); padding: 7px 9px; margin: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; min-width: 0; }
+  .sp-p { font-size: 20px; flex-direction: column; align-items: flex-start; gap: 0; }
+  .sp-p small { order: -1; font-size: 10.5px; }
+  .sp-fair span { font-size: 10.5px; color: var(--ink3); }
+  .sp-fair b { font-size: 18px; color: var(--ink); }
+  .sp-fair em { font-style: normal; font-size: 10px; color: var(--ink3); }
+  .sp-odd { flex-direction: column-reverse; align-items: flex-start; gap: 0; background: var(--volt-bg) !important; box-shadow: inset 0 0 0 1px var(--volt-line); }
+  .sp-odd small { font-size: 10.5px; }
+  .sp-odd b { font-size: 18px; }
+  .sp-side > .tag { grid-column: 1 / -1; justify-self: start; background: none; padding: 0; }
+  .mhead .kt { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .mhead .kt > div { padding: 10px; }
+  .mhead .kt b { font-size: 18px; }
+  .mhead .kt .lbl { font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+.sp-fair b { font-weight: 600; }
+@media (max-width: 720px) { .spot > .sp-side { justify-self: stretch; } }
+/* Chiffres d'un pari : trois tuiles (chance, cote juste, cote bookmaker ou à viser), sur toutes les tailles. */
+.sp-side { display: grid; grid-template-columns: repeat(3, 92px); gap: 6px; align-items: stretch; text-align: left; min-width: 0; }
+.sp-side > * { background: var(--s3); border-radius: var(--r3); padding: 8px 10px; margin: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; min-width: 0; }
+.sp-p { font-size: 22px; flex-direction: column; align-items: flex-start; gap: 0; }
+.sp-p small { order: -1; font-size: 10.5px; }
+.sp-fair span { font-size: 10.5px; color: var(--ink3); }
+.sp-fair b { font-size: 18px; color: var(--ink); }
+.sp-fair em { font-style: normal; font-size: 10px; color: var(--ink3); }
+.sp-odd { flex-direction: column-reverse; align-items: flex-start; gap: 0; background: var(--volt-bg) !important; box-shadow: inset 0 0 0 1px var(--volt-line); }
+.spot.good .sp-odd { background: var(--volt) !important; }
+.spot.good .sp-odd b, .spot.good .sp-odd small { color: var(--volt-ink); }
+.sp-odd small { font-size: 10.5px; }
+.sp-odd b { font-size: 18px; }
+.sp-side > .tag { grid-column: 1 / -1; justify-self: end; background: none; padding: 0; box-shadow: none; }
+@media (max-width: 720px) { .sp-side { grid-template-columns: repeat(3, 1fr); width: 100%; } .sp-side > .tag { justify-self: start; } }
+.sp-fair b, .sp-odd b { font-weight: 800; }
+.sp-p, .sp-fair b, .sp-odd b { letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.sp-name .ava, .sp-name .badge { width: 36px; height: 36px; flex: none; }
+.sp-name > img.badge { width: 32px; height: 32px; }
+
+/* Bilan : réussite réelle contre chance annoncée, par type de pari. */
+.cal { display: grid; gap: 14px; margin: 6px 0 10px; }
+.cal-r { display: grid; grid-template-columns: 150px minmax(0, 1fr) 82px; gap: 14px; align-items: center; }
+.cal-l { display: flex; flex-direction: column; min-width: 0; }
+.cal-l b { font-size: 14px; }
+.cal-l small { font-size: 11.5px; color: var(--ink3); }
+.cal-bar { position: relative; height: 12px; border-radius: 99px; background: var(--s3); }
+.cal-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: var(--volt); }
+.cal-r.mid .cal-bar i { background: var(--warn); }
+.cal-r.bad .cal-bar i { background: var(--bad); }
+.cal-bar em { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 2px var(--s1); }
+.cal-n { display: flex; flex-direction: column; align-items: flex-end; }
+.cal-n b { font: 800 20px/1 var(--font); font-variant-numeric: tabular-nums; }
+.cal-n small { font-size: 11px; color: var(--ink3); }
+.cal-key { display: flex; gap: 16px; font-size: 11.5px; color: var(--ink3); margin: 4px 0 8px; }
+.cal-key span { display: inline-flex; align-items: center; gap: 6px; }
+.cal-key .k-bar { width: 18px; height: 8px; border-radius: 99px; background: var(--volt); }
+.cal-key .k-mk { width: 3px; height: 12px; border-radius: 2px; background: var(--ink); }
+.sp-hf { position: relative; flex: none; }
+.sp-hf .ava, .sp-hf .badge { width: 38px; height: 38px; }
+.sp-hf .mc-ok { position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; font-size: 10px; box-shadow: 0 0 0 2px var(--s1); }
+@media (max-width: 720px) { .cal-r { grid-template-columns: minmax(0, 1fr) 70px; gap: 6px 10px; } .cal-bar { grid-column: 1 / -1; grid-row: 2; } }
+
+.cal-r.c-mid .cal-bar i { background: var(--warn); }
+.cal-r.c-bad .cal-bar i { background: var(--bad); }
+.cal-r.c-bad .cal-n b { color: var(--bad-ink); }
+.cal-r.c-mid .cal-n b { color: var(--warn-ink); }
+.wk { margin: 14px 0 4px; }
+.wk .lbl { font-size: 12px; color: var(--ink3); }
+.wk-bars { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; height: 120px; margin-top: 8px; align-items: end; }
+.wk-b { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
+.wk-b i { width: 100%; max-width: 34px; border-radius: 6px 6px 3px 3px; background: linear-gradient(180deg, var(--volt), rgba(210, 255, 60, .45)); }
+.wk-b small { font-size: 10.5px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+
+/* Classements : zones et version mobile compacte. */
+.stand tr.z-top td:first-child { box-shadow: inset 3px 0 0 var(--home); }
+.stand tr.z-bot td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+.zones { display: flex; gap: 16px; padding: 10px 18px 14px; margin: 0; font-size: 11.5px; color: var(--ink3); }
+.zones span { display: inline-flex; align-items: center; gap: 6px; }
+.zones i { width: 3px; height: 12px; border-radius: 2px; }
+.zones .z1 { background: var(--home); } .zones .z2 { background: var(--bad); }
+@media (max-width: 720px) {
+  .stand { min-width: 0; width: 100%; }
+  .stand th:nth-child(5), .stand td:nth-child(5), .stand th:nth-child(6), .stand td:nth-child(6),
+  .stand th:nth-child(7), .stand td:nth-child(7), .stand th:nth-child(9), .stand td:nth-child(9) { display: none; }
+  .stand .ptsb i { display: none; }
+  .stand .tcell .fav { display: none; }
+  .stand td, .stand th { padding-left: 8px; padding-right: 8px; }
+}

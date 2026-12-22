@@ -197,8 +197,20 @@
     const value = sum(all.filter(x => x.s.o));
     const tops = sum(all.filter(x => x.s.top));
     const live = all.filter(x => x.live).length;
-    const row = (label, x) => `<tr><th scope="row">${label}</th><td>${x.n}</td><td><b>${U.pct(x.k / x.n, 0)}</b></td><td>${x.p != null ? U.pct(x.p, 0) : '–'}</td>
-      <td>${roiTxt(x)}${x.np && x.np < x.n ? `<small class="mute"> (${x.np})</small>` : ''}</td></tr>`;
+    // Réussite semaine par semaine (8 dernières semaines avec des paris).
+    const wk = {};
+    for (const x of all) { const k = Math.floor((x.m.kickoff - 4 * 864e5) / (7 * 864e5)); (wk[k] || (wk[k] = { n: 0, k: 0, t: x.m.kickoff })).n++; if (x.ok) wk[k].k++; }
+    const weeks = Object.keys(wk).map(Number).sort((a, b) => a - b).slice(-8).map(k => ({ ...wk[k], r: wk[k].k / wk[k].n }));
+    const weekChart = weeks.length >= 2 ? `<div class="wk"><span class="lbl">Semaine par semaine</span><div class="wk-bars">${weeks.map(w =>
+      `<span class="wk-b" title="Semaine du ${esc(U.shortDate(w.t))} : ${w.k} sur ${w.n}"><i style="height:${Math.max(4, w.r * 100).toFixed(0)}%"></i><small>${U.pct(w.r, 0)}</small></span>`).join('')}</div></div>` : '';
+    // Une ligne par type : barre de réussite réelle, trait à la chance annoncée.
+    const row = (label, x) => {
+      const r = x.k / x.n, gap = x.p != null ? r - x.p : 0;
+      const cls = x.p == null ? '' : gap >= -0.03 ? 'c-ok' : gap >= -0.08 ? 'c-mid' : 'c-bad';
+      return `<div class="cal-r ${cls}"><div class="cal-l"><b>${label}</b><small>${x.n.toLocaleString('fr-FR')} paris${x.np ? ` · rapport ${roiTxt(x)}` : ''}</small></div>
+        <div class="cal-bar" role="img" aria-label="${label} : ${U.pct(r, 0)} passés, ${x.p != null ? U.pct(x.p, 0) : '–'} annoncés"><i style="width:${(r * 100).toFixed(1)}%"></i>${x.p != null ? `<em style="left:${(x.p * 100).toFixed(1)}%"></em>` : ''}</div>
+        <div class="cal-n"><b>${U.pct(r, 0)}</b><small>annoncé ${x.p != null ? U.pct(x.p, 0) : '–'}</small></div></div>`;
+    };
     const sc = all.filter(x => /^(sc|tr|pp):/.test(x.s.id)).slice(-14).reverse();
     const sid = S().id;
     const who = { football: ['Derniers buteurs conseillés', 'ont marqué'], rugby: ['Derniers marqueurs d’essais conseillés', 'ont marqué un essai'], basket: ['Derniers joueurs conseillés', 'ont passé leur ligne de points'] }[sid] || ['Derniers joueurs conseillés', 'passés'];
@@ -211,6 +223,7 @@
         <div class="hero-n">${U.pct(T.k / T.n, 0)}</div>
         <span>${T.k.toLocaleString('fr-FR')} sur ${T.n.toLocaleString('fr-FR')} paris · chance annoncée en moyenne ${T.p != null ? U.pct(T.p, 0) : '–'}</span>
         <em>${live ? `dont ${live.toLocaleString('fr-FR')} enregistrés avant le match` : 'recalculés après coup pour l’instant : les vrais enregistrements commencent maintenant'}</em>
+        ${weekChart}
         <div class="kt sm mt-s">
           ${T.np ? `<div><span class="lbl">1 € sur chaque pari avec cote</span><b class="${T.pl >= 0 ? 'pos' : 'neg'}">${T.pl >= 0 ? '+' : '−'}${U.fmt(Math.abs(T.pl), 1)} €</b><small>${U.signedPct(roi(T), 0)} par pari · ${T.np} paris</small></div>` : ''}
           ${tops.n ? `<div><span class="lbl">Pari du match</span><b>${U.pct(tops.k / tops.n, 0)}</b><small>${tops.k} sur ${tops.n}${tops.np ? ` · ${roiTxt(tops)}` : ''}</small></div>` : ''}
@@ -219,15 +232,15 @@
       </section>
       <section class="card pad c7">
         <div class="sim-head"><h3>Par type de pari</h3><span class="tag">annoncé contre réel</span></div>
-        <div class="scroll"><table class="tbl sp-tbl"><thead><tr><th></th><th>Paris</th><th>Passés</th><th>Annoncé</th><th>Rapport</th></tr></thead>
-          <tbody>${cats.map(([c, x]) => row(esc(c), x)).join('')}</tbody></table></div>
-        <p class="note">« Annoncé » : la chance moyenne donnée par le site. Si « Passés » est plus bas, le site est trop optimiste sur ce type de pari. « Rapport » : gain ou perte moyenne pour 1 € joué à la vraie cote du bookmaker relevée avant le match (entre parenthèses, le nombre de paris qui en avaient une). Les % annoncés se corrigent tout seuls d’après ces résultats.</p>
+        <div class="cal">${cats.map(([c, x]) => row(esc(c), x)).join('')}</div>
+        <div class="cal-key"><span><i class="k-bar"></i>réussite réelle</span><span><i class="k-mk"></i>chance annoncée</span></div>
+        <p class="note">Le trait blanc : la chance moyenne donnée par le site. Si la barre s'arrête avant, le site est trop optimiste sur ce type de pari (barre orange ou rouge). « Rapport » : gain ou perte moyenne pour 1 € joué à la vraie cote du bookmaker relevée avant le match (entre parenthèses, le nombre de paris qui en avaient une). Les % annoncés se corrigent tout seuls d’après ces résultats.</p>
       </section>
     </div>
     ${sc.length ? `<section class="card pad"><div class="sim-head"><h3>${who[0]}</h3><span class="tag">${sc.filter(x => x.ok).length} sur ${sc.length} ${who[1]}</span></div>
       <div class="sp-hist">${sc.map(x => {
         const H = P_.team(x.m.home), A = P_.team(x.m.away), T_ = x.s.s === 'a' ? A : H;
-        return `<a class="sp-h ${x.ok ? 'y' : 'n'}" href="${h().link('/match/' + x.m.id, { t: 'ia' })}"><i class="mc-ok ${x.ok ? 'y' : 'n'}">${x.ok ? '✓' : '✗'}</i>
+        return `<a class="sp-h ${x.ok ? 'y' : 'n'}" href="${h().link('/match/' + x.m.id, { t: 'ia' })}"><span class="sp-hf">${h().pickFace(x.m, x.s)}<i class="mc-ok ${x.ok ? 'y' : 'n'}">${x.ok ? '✓' : '✗'}</i></span>
           <span><b>${esc(x.s.id.startsWith('pp:') ? x.s.l : x.s.id.slice(3))}</b><small>${esc(T_.short)} · ${esc(H.short)} ${x.m.fh}–${x.m.fa} ${esc(A.short)} · ${esc(U.shortDate(x.m.kickoff))}</small></span>
           <span class="sp-hp">${x.s.p != null ? U.pct(x.s.p, 0) : ''}<small>${x.price ? `cote ${U.fmt(x.price)}` : ''}</small></span></a>`;
       }).join('')}</div></section>` : ''}`;

@@ -612,7 +612,7 @@ App.views = (() => {
         </div>
         <div class="sp-side">
           <span class="sp-p">${s.noProb ? '–' : U.pct(s.p, 0)}<small>${s.noProb ? 'pas de proba' : 'chance'}</small></span>
-          ${s.noProb ? '' : `<small class="sp-fair">cote juste ${U.fmt(s.fair)}${s.mkt != null ? ` · bookmaker ${U.pct(s.mkt, 0)}` : ''}</small>`}
+          ${s.noProb ? '' : `<small class="sp-fair"><span>cote juste </span><b>${U.fmt(s.fair)}</b>${s.mkt != null ? `<em> · bookmaker ${U.pct(s.mkt, 0)}</em>` : ''}</small>`}
           ${s.noProb ? '' : price}
         </div>
       </div>`;
@@ -907,13 +907,13 @@ App.views = (() => {
     const top = Math.max(1, ...rows.map(x => x.pts));
     return `<section class="card"><div class="scroll"><table class="tbl stand">
       <thead><tr><th class="r">#</th><th>Équipe</th><th class="r">Pts</th><th class="r">J</th><th class="r">V</th><th class="r">N</th><th class="r">D</th><th class="r">Diff</th><th>Forme</th></tr></thead>
-      <tbody>${rows.map((x, i) => `<tr class="${highlight.includes(x.team.id) ? 'hl' : ''}">
+      <tbody>${rows.map((x, i) => `<tr class="${highlight.includes(x.team.id) ? 'hl' : ''}${rows.length >= 10 ? (i < 4 ? ' z-top' : i >= rows.length - 3 ? ' z-bot' : '') : ''}">
         <td class="r mute">${i + 1}</td><td><span class="tcell">${badge(x.team)} ${teamLink(x.team)} ${favBtn(x.team)}</span></td>
         <td class="r"><span class="ptsb"><i><u style="width:${((Math.max(0, x.pts) / top) * 100).toFixed(1)}%"></u></i><b>${x.pts}</b></span></td>
         <td class="r">${x.p}</td><td class="r">${x.w}</td><td class="r">${x.d}</td><td class="r">${x.l}</td>
         <td class="r" title="${x.gf} pour, ${x.ga} contre">${x.gf - x.ga > 0 ? '+' : ''}${x.gf - x.ga}</td>
         <td><span class="pills sm">${P().form(x.team.id, 5).reverse().map(f => `<span class="pill ${f.res}">${f.res}</span>`).join('')}</span></td></tr>`).join('')}
-      </tbody></table></div></section>`;
+      </tbody></table></div>${rows.length >= 10 ? '<p class="zones"><span><i class="z1"></i>4 premières places</span><span><i class="z2"></i>3 dernières places</span></p>' : ''}</section>`;
   }
 
   // ---------- Page équipe ----------

@@ -19,11 +19,11 @@ App.spots = (() => {
   // Pour chaque type de pari, on compare la chance annoncée (brute) à la réussite réelle des paris déjà joués
   // AVANT le match en cours, et on décale les % (en échelle logit) d'autant, moins quand il y a peu de paris.
   // Version des paris recalculés après coup : avant la 2, ils utilisaient des données d'après le match (buteurs de la saison).
-  const SPV = 3;
+  const SPV = 5;
   const stale = pr => !!pr.spBf && (pr.spv || 1) < SPV;
   let calBust = 0, calCache = null;
   const deltaCache = new Map();
-  const CAL_K = 40, CAL_MIN = 20;
+  const CAL_K = 15, CAL_MIN = 20;
   const logit = p => Math.log(p / (1 - p)), sig = x => 1 / (1 + Math.exp(-x));
   const clip = p => Math.min(0.97, Math.max(0.03, p));
   function calItems() {
