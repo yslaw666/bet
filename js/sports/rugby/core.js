@@ -203,6 +203,7 @@ App.rugbyCore = data => {
   return {
     sport: 'rugby', roundLabel, scorersFor, regulars, bonus, events,
     ai: id => (data.ai && data.ai[id]) || null,
+    aiQuota: () => data.aiQuota || null,
     // Pronostic enregistré avant le match (scripts/preds.mjs), pour la page Bilan.
     pred: id => (data.preds && data.preds[id]) || null,
     // Anomalies des sources corrigées pendant les dernières 24 h (affichées dans le bandeau).

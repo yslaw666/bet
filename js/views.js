@@ -508,27 +508,31 @@ App.views = (() => {
     ];
   }
 
-  // Analyse IA : texte écrit à l'avance par Claude (site GitHub, voir scripts/ai.mjs),
+  // Analyse IA : texte écrit à l'avance (site GitHub, voir scripts/ai.mjs),
   // ou demandé à la volée dans l'artifact (bouton « Demander à l'IA », géré dans app.js).
-  function aiHtml(text) {
-    const lines = String(text).split('\n').map(l => l.trim()).filter(Boolean);
-    let html = '', list = [];
-    const flush = () => { if (list.length) { html += `<ul>${list.join('')}</ul>`; list = []; } };
-    for (const raw of lines) {
-      const l = raw.replace(/\*\*/g, '');
+  // Le texte arrive en parties « ## Titre » suivies d'un paragraphe ; la dernière est « Notre idée de pari ».
+  function aiParts(text) {
+    const parts = [];
+    for (const raw of String(text).split('\n')) {
+      const l = raw.trim().replace(/\*\*/g, '');
+      if (!l) continue;
       const head = l.match(/^#{1,4}\s*(.*)$/);
-      if (head) { flush(); html += `<h4${/idée de pari/i.test(head[1]) ? ' class="ai-bet-h"' : ''}>${esc(head[1])}</h4>`; continue; }
-      const bullet = l.match(/^[•\-*]\s*(.*)$/);
-      if (bullet) { list.push(`<li>${esc(bullet[1])}</li>`); continue; }
-      flush();
-      const lab = l.match(/^(Verdict|Pari)\s*:\s*(.*)$/i);
-      html += lab ? `<p><b>${esc(lab[1])}</b> ${esc(lab[2])}</p>` : `<p>${esc(l)}</p>`;
+      if (head) { parts.push({ title: head[1].trim(), lines: [] }); continue; }
+      if (!parts.length) parts.push({ title: '', lines: [] });
+      parts[parts.length - 1].lines.push(l.replace(/^[•*-]\s+/, '• '));
     }
-    flush();
-    return html;
+    return parts.filter(p => p.title || p.lines.length);
+  }
+  // Les chiffres du texte ressortent : pourcentages, scores, décimales (« 47 % », « 2-1 », « 1,6 »).
+  const NUM = /(\d+(?:[,.]\d+)?\s?%|\d+\s?[-–]\s?\d+|\d+,\d+)/;
+  const hl = s => String(s).split(NUM).map((x, i) => (i % 2 ? `<b>${esc(x)}</b>` : esc(x))).join('');
+  // Première phrase d'un paragraphe, et la suite (qu'on lit en dépliant).
+  function lead(s) {
+    const x = s.match(/^(.{40,}?[.!?…])\s+(?=[A-ZÀ-ÖØ-Þ«"])/);
+    return x ? [x[1], s.slice(x[0].length)] : [s, ''];
   }
 
-  // Onglet IA : pronostic chiffré, grille des scores, puis l'analyse rédigée par Claude.
+  // Onglet IA : le pronostic en tuiles, puis l'avis rédigé par l'IA (ou pourquoi il n'est pas encore là).
   function iaTab(m, H, A, now) {
     const an = S().analyse(m);
     const r = App.sim.forMatch(m, an.pred);
@@ -549,27 +553,23 @@ App.views = (() => {
         ${p != null ? `${C().meter(p, { cls: o.m || '', label: `${k} ${U.pct(p, 0)}` })}<small>${o.sub || U.pct(p, 0)}</small>` : `<small>${o.sub || ''}</small>`}
       </div>`;
     const favT = fav[0] === '1' ? H : fav[0] === '2' ? A : null;
+    // Grille de 3 colonnes : les deux grandes tuiles (vainqueur, buteur) dans la 1re, une par ligne.
     const picks = [
       pick('Vainqueur', favT ? favT.name : 'Match nul', fav[1], res ? res === fav[0] : null, { pre: favT ? badge(favT) : '', cls: 'wide', m: fav[0] === '1' ? 'h' : fav[0] === '2' ? 'a' : 'x', sub: favPct(fav[0], q('1', r.p1), q('X', r.pX), q('2', r.p2)) }),
       pick('Score', r.top[0].s.replace('-', '–'), r.top[0].p, sc ? sc.h === tH && sc.a === tA : null),
       pick('Les deux marquent', yes(btts >= 0.5), Math.max(btts, 1 - btts), sc ? (sc.h > 0 && sc.a > 0) === (btts >= 0.5) : null),
+      all.length ? pick('Buteur', all[0].name, all[0].any, null, { pre: avatar(all[0], all[0].T), cls: 'wide', m: all[0].T === H ? 'h' : 'a' }) : '',
       pick('Plus de 2,5 buts', yes(o25 >= 0.5), Math.max(o25, 1 - o25), sc ? (sc.h + sc.a > 2) === (o25 >= 0.5) : null),
       pick('Buts attendus', U.fmt(r.lh + r.la, 1), null, null, { sub: `${esc(H.short)} ${U.fmt(r.lh, 1)} · ${esc(A.short)} ${U.fmt(r.la, 1)}` }),
-    ];
-    if (all.length) picks.push(pick('Buteur', all[0].name, all[0].any, null, { pre: avatar(all[0], all[0].T), cls: 'wide', m: all[0].T === H ? 'h' : 'a' }));
+    ].filter(Boolean);
     const verdict = sc ? `<div class="aicheck ${res === fav[0] ? 'y' : 'n'}"><i class="mc-ok ${res === fav[0] ? 'y' : 'n'}">${res === fav[0] ? '✓' : '✗'}</i>
         <b>${res === fav[0] ? 'Pronostic juste' : 'Pronostic raté'}</b><span>${esc(H.short)} ${sc.h}–${sc.a} ${esc(A.short)}</span></div>` : '';
 
-    let html = `<section class="card pad aipro">
+    return `<section class="card pad aipro">
       <div class="sim-head"><h3>Pronostic</h3><span class="tag">${st === 'upcoming' ? 'dernières cotes' : 'avant le match'}</span></div>
       ${verdict}
       <div class="pkg">${picks.join('')}</div>
-    </section>
-    <section class="card pad aigrid"><h3>Chaque score</h3>${scoreGrid(r, H, A, sc)}</section>`;
-
-    html += aiCard(m, now) || `<section class="card pad ai"><div class="sim-head"><h3>Analyse IA</h3></div>
-      <p class="mute">${st === 'upcoming' ? "Arrive dans les 36 h avant le coup d'envoi." : "Pas d'analyse rédigée pour ce match."}</p></section>`;
-    return html;
+    </section>${aiCard(m, now)}`;
   }
 
   // Pages web utilisées par l'IA (seulement des liens https).
@@ -579,22 +579,86 @@ App.views = (() => {
     return `<div class="ai-src"><small>Sources</small>${ok.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title || new URL(x.url).hostname)}</a>`).join('')}</div>`;
   }
 
+  // Carte « Analyse IA » (foot et rugby). Toujours une seule <section class="card ai"> :
+  // app.js la remplace en direct pendant que Claude écrit, dans l'artifact.
+  // L'idée de pari vient en premier, puis une carte par partie (titre + 1re phrase ; la suite en dépliant).
   function aiCard(m, now) {
     const live = App.aiAnswers && App.aiAnswers.get(m.id);
     const saved = P().ai && P().ai(m.id);
-    const can = P().status(m, now).s !== 'ft';
-    if (!live && !saved && !(can && App.aiSample !== undefined)) return '';
+    const st = P().status(m, now).s;
     const text = live ? live.text : saved ? saved.text : '';
-    const when = live ? (live.done ? "Demandée à l'instant" : 'Claude écrit…')
-      : saved ? `Écrite ${App.ago(saved.at)}${P().status(m, now).s !== 'upcoming' ? ', avant le match' : ''}` : '';
-    const btn = can ? `<button class="btn ghost" type="button" data-ai-ask="${esc(m.id)}"${App.aiSample ? '' : ' hidden'}${live && !live.done ? ' disabled' : ''}>${text ? 'Nouvelle analyse' : "Demander à l'IA"}</button>` : '';
-    return `<section class="card pad ai" aria-live="polite">
-      <div class="sim-head"><h3>Analyse IA</h3><span class="mute small">${esc(when)}</span></div>
-      <div class="ai-text">${text ? aiHtml(text) : `<p class="mute">Claude lit les chiffres du match (classement, forme, simulation, cotes) et donne son avis.</p>`}</div>
+    const web = live ? live.web : saved && saved.web;
+    const writing = !!(live && !live.done);
+    const btn = st !== 'ft' && App.aiSample !== undefined
+      ? `<button class="btn ghost" type="button" data-ai-ask="${esc(m.id)}"${App.aiSample ? '' : ' hidden'}${writing ? ' disabled' : ''}>${text ? 'Nouvelle analyse' : "Demander à l'IA"}</button>` : '';
+    const meta = live ? (writing ? 'Claude écrit…' : "Claude · demandée à l'instant")
+      : saved ? `${saved.by || 'IA'} · écrite ${App.ago(saved.at)}${st !== 'upcoming' ? ', avant le match' : ''}${web ? ' · avec recherche web' : ''}`
+      : 'pas encore écrite';
+    const top = `<div class="ai-top"><span class="ai-orb" aria-hidden="true">✦</span>
+      <div class="ai-meta"><h3>Analyse IA</h3><span>${esc(meta)}</span></div>${btn}</div>`;
+    if (!text) return `<section class="card ai" aria-live="polite">${top}${aiWait(m, now, st, live)}</section>`;
+
+    const parts = aiParts(text);
+    const isBet = p => /idée de pari/i.test(p.title);
+    const bet = parts.find(isBet);
+    const card = (p, i) => {
+      const [first, more] = lead(p.lines[0] || '');
+      const rest = [more, ...p.lines.slice(1)].filter(Boolean).map(l => `<p>${hl(l)}</p>`).join('');
+      const head = `<i class="n">${i + 1}</i><b class="t">${esc(p.title || 'Analyse')}</b><span class="lead">${hl(first)}</span>`;
+      return rest
+        ? `<details class="ai-part"${writing ? ' open' : ''}><summary>${head}<em class="more"></em></summary><div class="rest">${rest}</div></details>`
+        : `<div class="ai-part"><div class="ai-ph">${head}</div></div>`;
+    };
+    const others = parts.filter(p => !isBet(p));
+    return `<section class="card ai" aria-live="polite">${top}
+      ${bet ? `<div class="ai-bet"><span class="kicker">✦ Notre idée de pari</span>${bet.lines.map(l => `<p>${hl(l)}</p>`).join('')}</div>` : ''}
+      ${others.length ? `<div class="ai-parts">${others.map(card).join('')}</div>` : ''}
       ${sourcesHtml(live ? live.sources : saved && !live ? saved.sources : null)}
       ${live && live.error ? `<p class="note">${esc(live.error)}</p>` : ''}
-      <div class="ai-foot">${btn}<span class="mute small">Avis écrit par ${esc(live ? 'Claude' : (saved && saved.by) || 'une IA')} à partir des chiffres du site${(live ? live.web : saved && saved.web) ? ' et de recherches sur le web (absents, compositions probables) : vérifie les infos de dernière minute avant de parier' : '. Il ne connaît ni les blessés ni les compositions'}.</span></div>
+      <p class="ai-note">Avis écrit par ${esc(live ? 'Claude' : (saved && saved.by) || 'une IA')} à partir des chiffres du site${web ? ' et de recherches sur le web (absents, compositions probables) : vérifie les infos de dernière minute avant de parier' : '. Il ne connaît ni les blessés ni les compositions'}.</p>
     </section>`;
+  }
+
+  // Pas encore d'analyse : pourquoi, et quand elle arrive, en 3 étapes.
+  function aiWait(m, now, st, live) {
+    if (live && live.error) return `<p class="note">${esc(live.error)}</p>`;
+    if (st !== 'upcoming') {
+      return `<div class="ai-wait solo"><div><b class="ai-wait-t">Pas d'analyse pour ce match</b>
+        <p>L'IA n'a pas écrit d'avis avant le coup d'envoi. Le pronostic chiffré ci-dessus, lui, a bien été fait avant le match.</p></div></div>`;
+    }
+    const q = (P().aiQuota && P().aiQuota()) || {};
+    const foot = S().id === 'football';
+    const left = m.kickoff - now;
+    const H = 3600e3;
+    // Quotas gratuits de Gemini : ils repartent à minuit, heure du Pacifique (9 h à Paris).
+    const pday = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
+    let reset = now;
+    while (pday(reset) === pday(now) && reset - now < 26 * H) reset += 15 * 60e3;
+    const limited = q.limit && q.stopAt && q.stopAt > (q.ok || 0) && now - q.stopAt < 3 * H;
+    const step = (cls, ic, label, at) => `<li class="${cls}"><i>${ic}</i><span>${esc(label)}</span>${at ? `<small>${esc(at)}</small>` : ''}</li>`;
+    const odds = !foot ? '' : m.odds ? step('ok', '✓', 'Cotes publiées', '') : step(left > 6 * H ? 'now' : '', '…', 'Cotes', left > 6 * H ? 'en attente' : 'pas de cotes');
+    const ko = step('', esc(S().icon || '●'), "Coup d'envoi", U.dayTime(m.kickoff));
+    let t, p, ai;
+    if (left > 36 * H) {
+      t = "L'analyse arrive la veille du match";
+      p = "L'IA écrit son avis dans les 36 h avant le coup d'envoi" + (foot ? ', une fois les cotes publiées.' : '.');
+      ai = step('', '✦', 'Analyse IA', 'dès ' + U.dayTime(m.kickoff - 36 * H).toLowerCase());
+    } else if (limited) {
+      t = "Limite gratuite de l'IA atteinte";
+      p = `L'IA gratuite (Gemini) a écrit toutes les analyses que son quota du jour permet. Elle reprend toute seule ${reset < m.kickoff ? 'avant ce match' : 'après ce match, trop tard pour lui'}. Le pronostic chiffré ci-dessus reste à jour.`;
+      ai = step('off', '⏸', 'Analyse IA', 'reprise ' + U.dayTime(reset).toLowerCase());
+    } else if (foot && !m.odds && left > 6 * H) {
+      t = 'En attente des cotes';
+      p = "L'IA écrit son avis dès que les bookmakers publient leurs cotes, au plus tard 6 h avant le match.";
+      ai = step('', '✦', 'Analyse IA', 'au plus tard ' + U.dayTime(m.kickoff - 6 * H).toLowerCase());
+    } else {
+      t = 'Analyse en préparation';
+      p = "Elle sera écrite lors d'une des prochaines mises à jour du site (environ toutes les heures).";
+      ai = step('now', '✦', 'Analyse IA', 'bientôt');
+    }
+    if (App.aiSample !== undefined) p += " Tu peux aussi la demander tout de suite à Claude avec le bouton.";
+    return `<div class="ai-wait"><div><b class="ai-wait-t">${esc(t)}</b><p>${esc(p)}</p></div>
+      <ol class="ai-steps">${odds}${ai}${ko}</ol></div>`;
   }
 
   // Probabilité de chaque pari en jauge, avec la cote juste et la meilleure cote relevée.
@@ -1048,7 +1112,7 @@ App.views = (() => {
     matchs, match, classements, equipe, paris, reglages,
     // Petits composants partagés avec les autres pages (bilan.js, combo.js).
     aiCardFor: m => aiCard(m, Date.now()),
-    h: { matchCard, matchPts, teamLink, aiHtml, link, badge, lgIcon, chips, leagueChips, empty, vclass, doubtTag, favBtn, matchRow, profit, avatar, aiCard, addBtn, formList,
+    h: { matchCard, matchPts, teamLink, link, badge, lgIcon, chips, leagueChips, empty, vclass, doubtTag, favBtn, matchRow, profit, avatar, aiCard, addBtn, formList,
       formPills, probSplit, favPct, probList, formBlock, rankCtx, diffBars },
   };
 })();

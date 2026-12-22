@@ -163,6 +163,8 @@ App.footballCore = data => {
     roundLabel, scorersFor,
     // Analyse IA écrite à l'avance pour ce match (scripts/ai.mjs), s'il y en a une.
     ai: id => (data.ai && data.ai[id]) || null,
+    // État de l'écriture des analyses (limite gratuite atteinte…), pour expliquer une analyse manquante.
+    aiQuota: () => data.aiQuota || null,
     // Pronostic enregistré avant le match (scripts/preds.mjs), pour la page Bilan.
     pred: id => (data.preds && data.preds[id]) || null,
     // Anomalies des sources corrigées pendant les dernières 24 h (affichées dans le bandeau).

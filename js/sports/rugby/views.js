@@ -194,14 +194,15 @@
         <b>${o.pre || ''}${esc(v)}</b>
         ${p != null ? `${C.meter(p, { cls: o.m || '', label: `${k} ${U.pct(p, 0)}` })}<small>${o.sub || U.pct(p, 0)}</small>` : `<small>${o.sub || ''}</small>`}
       </div>`;
+    // Grille de 3 colonnes : les deux grandes tuiles (vainqueur, marqueur d'essai) dans la 1re, une par ligne.
     const picks = [
       pick('Vainqueur', favT ? favT.name : 'Match nul', fav[1], res ? res === fav[0] : null, { pre: favT ? badge(favT) : '', cls: 'wide', m: fav[0] === '1' ? 'h' : fav[0] === '2' ? 'a' : 'x', sub: h().favPct(fav[0], r.p1, r.pX, r.p2) }),
       pick('Écart', `${lmT.short} ${hi > 900 ? `${lo}+` : `${lo}–${hi}`} pts`, lm.p, sc ? mg >= lm.lo && mg <= lm.hi : null, { m: lmT === H ? 'h' : 'a' }),
       pick('Plus de 45,5 pts', o45 >= 0.5 ? 'Oui' : 'Non', Math.max(o45, 1 - o45), sc ? (sc.h + sc.a > 45.5) === (o45 >= 0.5) : null),
+      all.length ? pick('Essai', all[0].name, all[0].any, null, { pre: h().avatar(all[0], all[0].T), cls: 'wide', m: all[0].T === H ? 'h' : 'a' }) : '',
       pick('Points attendus', `${Math.round(r.lh)} – ${Math.round(r.la)}`, null, null, { sub: `${U.fmt(r.triesH, 1)} – ${U.fmt(r.triesA, 1)} essais` }),
       pick('Bonus offensif', bonusFav[0].short, bonusFav[1], null, { m: bonusFav[2] }),
-    ];
-    if (all.length) picks.push(pick('Essai', all[0].name, all[0].any, null, { pre: h().avatar(all[0], all[0].T), cls: 'wide', m: all[0].T === H ? 'h' : 'a' }));
+    ].filter(Boolean);
     const verdict = sc ? `<div class="aicheck ${res === fav[0] ? 'y' : 'n'}"><i class="mc-ok ${res === fav[0] ? 'y' : 'n'}">${res === fav[0] ? '✓' : '✗'}</i>
         <b>${res === fav[0] ? 'Pronostic juste' : 'Pronostic raté'}</b><span>${esc(H.short)} ${sc.h}–${sc.a} ${esc(A.short)}</span></div>` : '';
     let html = `<section class="card pad aipro">
@@ -213,15 +214,11 @@
     const bk = buckets(r, H, A);
     const real = sc ? (mg >= 13 ? 0 : mg >= 1 ? 1 : mg === 0 ? 2 : mg >= -12 ? 3 : 4) : -1;
     const max = Math.max(...bk.map(x => x[1]));
-    html += `<section class="card pad aigrid"><h3>Chaque écart</h3>
+    // (Le détail de l'écart et des points est dans l'onglet Analyse.)
+    html += `<section class="card pad aigrid"><div class="sim-head"><h3>Écart final, par tranche</h3><span class="tag">comme chez les bookmakers</span></div>
       <div class="mgrid">${bk.map(([t, p], i) => `<div class="${C.heat(p / max).cls}${i === real ? ' real' : ''}" tabindex="0" data-tip="${esc(U.pct(p, 1))}|${esc(t)}"><b>${U.fmt(p * 100, 0)} %</b><small>${esc(t)}</small></div>`).join('')}</div>
-      <div class="bento in">
-        <div class="c6"><h4 class="lbl">Écart (détail)</h4>${marginCols(r, H, A, 110)}</div>
-        <div class="c6"><h4 class="lbl">Points dans le match</h4>${totalCols(r, 110)}</div>
-      </div>
     </section>`;
-    html += h().aiCard(m, now) || `<section class="card pad ai"><div class="sim-head"><h3>Analyse IA</h3></div>
-      <p class="mute">${st === 'upcoming' ? "Arrive dans les 36 h avant le coup d'envoi." : "Pas d'analyse rédigée pour ce match."}</p></section>`;
+    html += h().aiCard(m, now);
     return html;
   }
 

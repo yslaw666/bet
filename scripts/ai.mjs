@@ -36,13 +36,26 @@ export async function loadSite(data, sport = 'football') {
 // - Claude (payant) si le secret ANTHROPIC_API_KEY existe : il passe en premier.
 // Modèles essayés dans l'ordre : d'abord les plus rapides (peu ou pas de réflexion avant d'écrire).
 // `search` : le modèle cherche sur Google (blessés, compositions probables…) avant d'écrire.
-// Les derniers de la liste, sans recherche, ne servent que si la recherche est refusée.
+// Chaque modèle a son propre quota gratuit, et la recherche Google aussi : quand l'un est épuisé,
+// on passe au suivant. Les derniers, sans recherche, servent quand la recherche n'est plus possible.
 const GEMINI_MODELS = process.env.AI_GEMINI_MODEL ? [{ model: process.env.AI_GEMINI_MODEL, search: true }] : [
   { model: 'gemini-flash-lite-latest', search: true },
-  { model: 'gemini-2.5-flash', thinking: { thinkingBudget: 0 }, search: true },
   { model: 'gemini-flash-latest', search: true },
+  { model: 'gemini-2.5-flash-lite', search: true },
+  { model: 'gemini-2.5-flash', thinking: { thinkingBudget: 0 }, search: true },
   { model: 'gemini-flash-lite-latest' },
+  { model: 'gemini-flash-latest' },
+  { model: 'gemini-2.5-flash-lite' },
+  { model: 'gemini-2.5-flash', thinking: { thinkingBudget: 0 } },
 ];
+const keyOf = c => c.model + (c.search ? '+web' : '');
+// Les quotas gratuits de Gemini repartent à minuit, heure du Pacifique (9 h à Paris).
+const pacificDay = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
+// Nom du quota dépassé dans une réponse 429 (ex. « GenerateRequestsPerDayPerProjectPerModel-FreeTier »).
+function quotaId(j) {
+  try { for (const d of j.error.details || []) for (const v of d.violations || []) if (v.quotaId) return v.quotaId; } catch { /* autre format */ }
+  return '';
+}
 const GEMINI_PER_DAY = Number(process.env.AI_GEMINI_PER_DAY || 200); // sous la limite gratuite
 const GEMINI_PER_RUN = 3;
 const AI_TIME_BUDGET = 200e3; // au plus 2 min 30 d'IA par mise à jour, pour que le site reste à jour
@@ -69,14 +82,18 @@ async function claudeWriter() {
         return { text: res.content.filter(b => b.type === 'text').map(b => b.text).join('').trim() };
       } catch (e) {
         if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return { stop: 'clé ANTHROPIC_API_KEY refusée', error: true };
-        if (e instanceof Anthropic.RateLimitError) return { stop: 'limite de requêtes atteinte' };
+        if (e instanceof Anthropic.RateLimitError) return { stop: 'limite de requêtes atteinte', limit: true };
         return { skip: e instanceof Anthropic.APIError ? `erreur ${e.status}` : e.message, error: true };
       }
     },
   };
 }
 
-function geminiWriter(key, log) {
+// `out` : modèles épuisés pour la journée (jour du Pacifique), gardé d'une mise à jour à l'autre.
+function geminiWriter(key, log, out, now) {
+  const day = pacificDay(now);
+  const gone = new Set(); // modèles inconnus ou réglage refusé, pour ce passage
+  const usable = c => out[keyOf(c)] !== day && !gone.has(keyOf(c));
   let k = 0; // modèle qui a marché la dernière fois
   async function call(c, system, user) {
     const generationConfig = { maxOutputTokens: 4000, ...(c.thinking ? { thinkingConfig: c.thinking } : {}) };
@@ -99,20 +116,30 @@ function geminiWriter(key, log) {
   return {
     by: 'Gemini (Google)', perRun: GEMINI_PER_RUN, perDay: GEMINI_PER_DAY,
     async write(system, user) {
+      let hit = false; // au moins un « 429 » pendant cette analyse
       for (; k < GEMINI_MODELS.length; k++) {
         const c = GEMINI_MODELS[k];
+        if (!usable(c)) continue;
         let r;
         const t = Date.now();
         try { r = await call(c, system, user); } catch (e) {
           if (e.name === 'TimeoutError') return { stop: `Gemini (${c.model}) trop lent, on reprend au prochain passage` };
           return { stop: `Gemini injoignable (${e.message})`, error: true };
         }
-        if (r.status === 429) return { stop: 'limite gratuite de Gemini atteinte' };
+        // Quota dépassé : celui du jour est noté jusqu'à minuit (Pacifique), et on essaie le modèle suivant.
+        if (r.status === 429) {
+          const id = quotaId(r.j);
+          const daily = /PerDay/i.test(id) || (!id && /per day|daily/i.test(r.body));
+          if (daily) out[keyOf(c)] = day;
+          hit = true;
+          log(`IA : ${keyOf(c)} : limite ${daily ? 'du jour' : 'à la minute'} atteinte${id ? ` (${id})` : ''}, modèle suivant`);
+          continue;
+        }
         if (r.status === 503 || r.status === 500) return { stop: 'Gemini surchargé, on reprend au prochain passage' };
         if (/API_KEY_INVALID|API key not valid/i.test(r.body)) return { stop: 'clé GEMINI_API_KEY refusée', error: true };
         if (r.status === 401 || r.status === 403) return { stop: `Gemini refuse l'accès (${r.status})`, error: true };
         // Modèle inconnu ou réglage refusé : on passe au modèle suivant de la liste.
-        if (r.status === 404 || r.status === 400) { log(`IA : ${c.model} indisponible (${r.status}), modèle suivant`); continue; }
+        if (r.status === 404 || r.status === 400) { gone.add(keyOf(c)); log(`IA : ${keyOf(c)} indisponible (${r.status}), modèle suivant`); continue; }
         if (!r.j || r.status !== 200) return { skip: `Gemini : erreur ${r.status} ${r.body.replace(/\s+/g, ' ').slice(0, 160)}`, error: true };
         const cand = r.j.candidates && r.j.candidates[0];
         if (!cand || !cand.content) return { skip: `refusé (${(cand && cand.finishReason) || (r.j.promptFeedback && r.j.promptFeedback.blockReason) || 'sans réponse'})` };
@@ -126,6 +153,7 @@ function geminiWriter(key, log) {
         return { text: (cand.content.parts || []).map(x => x.text || '').join('').trim(), sources, web: !!c.search };
       }
       k = 0;
+      if (hit || GEMINI_MODELS.some(c => out[keyOf(c)] === day)) return { stop: 'limite gratuite de Gemini atteinte sur tous les modèles', limit: true };
       return { stop: 'aucun modèle Gemini disponible', error: true };
     },
   };
@@ -140,10 +168,13 @@ export async function addAi(data, prev, now, log, errors, { sport = 'football' }
   for (const [id, v] of Object.entries(prevAi)) if (ids.has(id)) ai[id] = v;
   const day = new Date(now).toISOString().slice(0, 10);
   const quota = prev && prev.aiQuota && prev.aiQuota.day === day ? { ...prev.aiQuota } : { day, n: 0 };
+  // Modèles Gemini épuisés aujourd'hui : gardés jusqu'à ce que leur quota reparte (minuit, heure du Pacifique).
+  const pday = pacificDay(now);
+  quota.out = Object.fromEntries(Object.entries((prev && prev.aiQuota && prev.aiQuota.out) || {}).filter(([, d]) => d === pday));
 
   let writer;
   if (process.env.ANTHROPIC_API_KEY) writer = await claudeWriter();
-  else if (process.env.GEMINI_API_KEY) writer = geminiWriter(process.env.GEMINI_API_KEY, log);
+  else if (process.env.GEMINI_API_KEY) writer = geminiWriter(process.env.GEMINI_API_KEY, log, quota.out, now);
   else { log('Pas de nouvelle analyse IA : ajoute le secret GEMINI_API_KEY (gratuit) pour les activer.'); return { ai, quota }; }
 
   let room = sport === 'rugby' ? Math.min(writer.perRun, 2) : writer.perRun;
@@ -168,9 +199,15 @@ export async function addAi(data, prev, now, log, errors, { sport = 'football' }
     const name = `${P.team(m.home).name} – ${P.team(m.away).name}`;
     const r = await writer.write({ plain: App.ai.instructions(false), web: App.ai.instructions(true) }, `Données du match :\n${App.ai.facts(m)}`);
     quota.n++;
-    if (r.stop) { (r.error ? errors : { push: log }).push(`Analyse IA${sport === 'rugby' ? ' (rugby)' : ''} : ${r.stop}`); break; }
+    // La page dit pourquoi une analyse manque (limite gratuite atteinte…) tant qu'aucune n'a été écrite depuis.
+    if (r.stop) {
+      Object.assign(quota, { stop: r.stop, stopAt: now, limit: !!r.limit });
+      (r.error ? errors : { push: log }).push(`Analyse IA${sport === 'rugby' ? ' (rugby)' : ''} : ${r.stop}`);
+      break;
+    }
     if (r.skip) { (r.error ? errors : { push: log }).push(`Analyse IA (${name}) : ${r.skip}`); continue; }
     if (!r.text) continue;
+    quota.ok = now;
     ai[m.id] = { text: r.text, at: now, odds: !!m.odds, v: AI_VERSION, by: writer.by, ...(r.sources && r.sources.length ? { sources: r.sources } : {}), ...(r.web ? { web: true } : {}) };
     log(`IA (${writer.by}) : analyse de ${name}`);
   }
