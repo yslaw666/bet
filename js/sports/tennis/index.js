@@ -65,7 +65,7 @@
     noDraw: true, noOdds: true, side1: 'le joueur cité en premier', win1: 'Victoire du joueur cité en premier', win2: 'Victoire de l’autre joueur',
     // Seuils des badges de confiance (probabilité du favori).
     conf: [0.72, 0.6],
-    tabs: [{ id: 'analyse', label: '★ Facteurs clés' }, { id: 'style', label: 'Style de jeu' }, { id: 'forme', label: 'Forme' }, { id: 'h2h', label: 'H2H' }, { id: 'bilan', label: 'Bilan' }, { id: 'tournoi', label: 'Tournoi' }, { id: 'sets', label: 'Score en sets' }],
+    tabs: [{ id: 'analyse', label: '★ Facteurs clés' }, { id: 'ia', label: '✦ Paris' }, { id: 'style', label: 'Style de jeu' }, { id: 'forme', label: 'Forme' }, { id: 'h2h', label: 'H2H' }, { id: 'bilan', label: 'Bilan' }, { id: 'tournoi', label: 'Tournoi' }, { id: 'sets', label: 'Score en sets' }],
     credits: 'résultats et tableaux ESPN · modèle Elo yslaw Bet',
   };
 })();

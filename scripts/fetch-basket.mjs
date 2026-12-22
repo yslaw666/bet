@@ -7,7 +7,8 @@
 // Variables : PREVIOUS_BASKET_URL (basket.json déjà publié : matchs déjà relevés, saison dernière, pronostics).
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { ESPN, parseDay, ymd } from './basket-espn.mjs';
+import { ESPN, parseDay, ymd, addBoxes } from './basket-espn.mjs';
+import { addSpots } from './preds.mjs';
 import * as BM from './basket-model.mjs';
 
 const PREVIOUS_URL = process.env.PREVIOUS_BASKET_URL;
@@ -261,7 +262,10 @@ async function main() {
     const snap = { at: now, p: { 1: r3(p.p1), 2: r3(1 - p.p1) }, mu: [r1(p.ph), r1(p.pa)] };
     if (upcoming) { if (m.kickoff - now <= AHEAD) { preds[m.id] = snap; fresh++; } }
     else if (oldPreds[m.id] && !oldPreds[m.id].bf) preds[m.id] = oldPreds[m.id];
-    else if (m.status === 'ft') { preds[m.id] = { ...snap, at: m.kickoff, bf: 1 }; back++; }
+    else if (m.status === 'ft') {
+      const o = oldPreds[m.id];
+      preds[m.id] = { ...snap, at: m.kickoff, bf: 1, ...(o && o.sp ? { sp: o.sp, spBf: 1 } : {}) }; back++;
+    }
   }
   log(`Bilan : ${fresh} pronostics à venir, ${back} matchs passés recalculés`);
 
@@ -289,6 +293,10 @@ async function main() {
     leagues: LEAGUES.map(({ id, name, country, emblem }) => ({ id, name, country, ...(emblem ? { emblem } : {}) })),
     teams, matches, preds, injuries, h2h, prevSeason, full: state.full, model,
   };
+  // Points des joueurs NBA (feuilles de match ESPN), puis les paris à repérer enregistrés avant chaque match.
+  try { Object.assign(data, await addBoxes(matches, prev, getJson, { log, overBudget, perRun: +(process.env.BOX_PER_RUN || 150) })); }
+  catch (e) { errors.push(`Feuilles de match NBA : ${e.message}`); data.box = (prev && prev.box) || {}; data.pn = (prev && prev.pn) || {}; }
+  try { await addSpots(data, prev, now, log, 'basket'); } catch (e) { errors.push(`Paris à repérer : ${e.message}`); }
   await mkdir(OUT_DIR, { recursive: true });
   // La saison dernière ne sert qu'au script : elle reste dans basket.json (relu au passage suivant), pas dans basket.js.
   const json = JSON.stringify(data);

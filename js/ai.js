@@ -8,7 +8,7 @@ App.ai = (() => {
   const pc = p => Math.round(p * 100) + ' %';
 
   // Version du format : quand elle change, le site GitHub réécrit les analyses (scripts/ai.mjs).
-  const VERSION = 4;
+  const VERSION = 5;
 
   // Consignes données à l'IA. Avec `search`, elle cherche d'abord sur le web les absents et les compositions.
   function instructions(search) {
@@ -63,6 +63,23 @@ Parties, dans cet ordre : ${parts}.`;
   }
 
   // Les chiffres du match, en texte. `m` est un match du fournisseur de données.
+  // Les « paris à repérer » du site (hors vainqueur), avec le pari du match s'il y en a un.
+  function spotsFacts(m) {
+    const out = [];
+    if (App.spots) {
+      const sp = App.spots.build(m).list.slice(0, 7);
+      if (sp.length) {
+        out.push('Paris à repérer (hors vainqueur), du plus intéressant au moins intéressant :');
+        for (const x of sp) {
+          const ev = x.ev.map(e => `${e.k}/${e.n} ${e.txt}`).join(', ');
+          const price = x.best ? `meilleure cote ${U.fmt(x.best.o)} chez ${x.best.book.name}, valeur ${U.signedPct(x.value, 0)}` : `pas de cote bookmaker, cote à viser ${U.fmt(x.target)}`;
+          out.push(`- ${x.top ? 'PARI DU MATCH : ' : ''}${x.label} : ${x.noProb ? 'probabilité non calculée' : `proba ${pc(x.p)}, cote juste ${U.fmt(x.fair)}`} ; ${price}${ev ? ` ; confirmé par : ${ev}` : ''}`);
+        }
+      } else out.push('Paris à repérer : aucun pari ne ressort nettement sur ce match.');
+    }
+    return out;
+  }
+
   function facts(m) {
     const H = P().team(m.home), A = P().team(m.away);
     const L = P().league(m.league);
@@ -105,17 +122,7 @@ Parties, dans cet ordre : ${parts}.`;
       const ps = vs.players.map(x => `${x.n} (${x.t === 'h' ? H.name : A.name}) : ${x.g} but${x.g > 1 ? 's' : ''}, a marqué dans ${x.m} des ${vs.meets.length} face-à-face`);
       out.push(ps.length ? `Joueurs actuels qui ont déjà marqué contre l'adversaire : ${ps.join(' ; ')}` : "Aucun joueur actuel n'a marqué dans ces face-à-face.");
     }
-    if (App.spots) {
-      const sp = App.spots.build(m).list.slice(0, 7);
-      if (sp.length) {
-        out.push('Paris à repérer (hors vainqueur), du plus intéressant au moins intéressant :');
-        for (const x of sp) {
-          const ev = x.ev.map(e => `${e.k}/${e.n} ${e.txt}`).join(', ');
-          const price = x.best ? `meilleure cote ${U.fmt(x.best.o)} chez ${x.best.book.name}, valeur ${U.signedPct(x.value, 0)}` : `pas de cote bookmaker, cote à viser ${U.fmt(x.target)}`;
-          out.push(`- ${x.top ? 'PARI DU MATCH : ' : ''}${x.label} : ${x.noProb ? 'probabilité non calculée' : `proba ${pc(x.p)}, cote juste ${U.fmt(x.fair)}`} ; ${price}${ev ? ` ; confirmé par : ${ev}` : ''}`);
-        }
-      } else out.push('Paris à repérer : aucun pari ne ressort nettement sur ce match.');
-    }
+    out.push(...spotsFacts(m));
     if (m.odds) {
       out.push('Paris (meilleure cote chez les bookmakers du parieur) :');
       for (const x of an.rows) {
@@ -139,8 +146,8 @@ Recherche sur le web, avant d'écrire :
 ` : `
 - N'invente rien : pas de blessés, de suspensions, d'arbitre, de météo ni d'actualité, car ces informations ne sont pas dans les données. Si une information manque, n'en parle pas.`;
     const parts = search
-      ? `le favori et pourquoi (avantage du terrain compris) ; « ## Absents et compositions » (absents, incertains, puis les XV annoncés ou probables s'ils sont connus) ; l'écart et le nombre de points attendus, avec les bonus probables ; les joueurs à suivre (marqueurs d'essai, buteur au pied) ; la forme récente des deux équipes ; le classement ou les confrontations directes ; la dernière s'appelle exactement « ## Notre idée de pari »`
-      : `le favori et pourquoi (avantage du terrain compris) ; l'écart et le nombre de points attendus, avec les bonus probables ; les joueurs à suivre (marqueurs d'essai) ; la forme récente des deux équipes ; le classement ou les confrontations directes ; la dernière s'appelle exactement « ## Notre idée de pari »`;
+      ? `le profil du match (serré ou déséquilibré, ouvert ou fermé, avantage du terrain compris) ; « ## Absents et compositions » (absents, incertains, puis les XV annoncés ou probables s'ils sont connus) ; l'écart et le nombre de points attendus, avec les bonus probables ; les joueurs à suivre (marqueurs d'essai, buteur au pied) ; la forme récente des deux équipes ; le classement ou les confrontations directes ; la dernière s'appelle exactement « ## Notre idée de pari »`
+      : `le profil du match (serré ou déséquilibré, ouvert ou fermé, avantage du terrain compris) ; l'écart et le nombre de points attendus, avec les bonus probables ; les joueurs à suivre (marqueurs d'essai) ; la forme récente des deux équipes ; le classement ou les confrontations directes ; la dernière s'appelle exactement « ## Notre idée de pari »`;
     return `Tu es l'analyste rugby du site yslaw Bet, qui aide un parieur français.
 Écris en français l'analyse d'avant-match du match de rugby à XV ci-dessous${search ? ', à partir des chiffres fournis et de ce que tu trouves sur le web' : ', à partir des seuls chiffres fournis'}.
 ${web}
@@ -148,7 +155,8 @@ Règles :
 - Cite des chiffres précis tirés des données (séries, points et essais marqués et encaissés, classement, pourcentages de la simulation, essais des joueurs). Ne change pas ces chiffres.
 - Les probabilités viennent d'un mélange de notre modèle statistique et de l'avis des bookmakers ; la simulation joue le match 100 000 fois. Elles ne tiennent pas compte des absents : à toi de dire s'ils changent la donne.
 - Au rugby, les paris utiles sont souvent le handicap, l'écart (1 à 12 points, 13 et plus) et le total de points plutôt que le simple vainqueur.
-- Un pari n'est conseillé que si sa valeur est d'au moins 7 % chez un bookmaker du parieur. Sinon, dis clairement qu'il n'y a pas de pari intéressant et propose au plus une piste à surveiller.
+- Ne conseille jamais le simple vainqueur : le parieur veut des paris repérés selon le profil du match (handicap, total de points, essais, bonus, marqueurs d'essais). Appuie-toi sur la liste « Paris à repérer ».
+- La dernière partie, « Notre idée de pari », reprend le « PARI DU MATCH » s'il y en a un (avec sa cote à viser) ; s'il n'y en a pas, dis clairement qu'il n'y a rien à jouer. Un pari avec une cote bookmaker n'est conseillé que si sa valeur est d'au moins 7 %.
 - Un pari « à vérifier » (gros écart entre modèle et bookmakers) demande de la prudence : dis-le.
 - Ton journalistique, direct et concret, sans promesse de gain.
 
@@ -222,6 +230,7 @@ Parties, dans cet ordre : ${parts}.`;
         out.push(`- ${x.label} : proba ${pc(x.p)}, cote ${U.fmt(x.best.o)} chez ${x.best.book.name}, valeur ${U.signedPct(x.value, 0)}${x.doubt ? ' (à vérifier : modèle et bookmakers en désaccord)' : ''}`);
       }
     } else out.push('Pas encore de cotes pour ce match : ne conseille pas de pari précis.');
+    out.push(...spotsFacts(m));
     return out.join('\n');
   }
 

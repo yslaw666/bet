@@ -8,10 +8,11 @@ import { readFile } from 'node:fs/promises';
 const MODEL = process.env.AI_MODEL || 'claude-opus-5-5';
 const HOURS_AHEAD = Number(process.env.AI_HOURS_AHEAD || 36);
 const PER_RUN = Number(process.env.AI_PER_RUN ?? 6); // analyses écrites au plus par passage (toutes les 5 min)
-const AI_VERSION = 4; // même valeur que App.ai.VERSION (js/ai.js)
+const AI_VERSION = 5; // même valeur que App.ai.VERSION (js/ai.js)
 const SITE_FILES = ['js/util.js', 'js/model.js', 'js/sim.js', 'js/store.js', 'js/sports/football/core.js',
   'js/sports/football/live.js', 'js/sports/football/index.js',
-  'js/sports/rugby/core.js', 'js/sports/rugby/model.js', 'js/sports/rugby/index.js', 'js/spots.js', 'js/ai.js'];
+  'js/sports/rugby/core.js', 'js/sports/rugby/model.js', 'js/sports/rugby/index.js',
+  'js/sports/basket/core.js', 'js/sports/basket/index.js', 'js/sports/tennis/core.js', 'js/sports/tennis/index.js', 'js/spots.js', 'js/ai.js'];
 
 // Le site tel qu'il tourne dans le navigateur, avec les données du jour.
 // sport : 'football' (par défaut) ou 'rugby'.
@@ -22,7 +23,7 @@ export async function loadSite(data, sport = 'football') {
   });
   ctx.window = ctx;
   vm.runInContext('window.App = {};', ctx);
-  if (sport === 'rugby') ctx.App.rugbyData = data; else ctx.App.footballData = data;
+  ctx.App[(sport || 'football') + 'Data'] = data;
   for (const f of SITE_FILES) {
     const code = await readFile(new URL('../' + f, import.meta.url), 'utf8');
     vm.runInContext(code, ctx, { filename: f });

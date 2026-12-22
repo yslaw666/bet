@@ -9,6 +9,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fetchSeason, parseSeason, roundFr, surfaceFr } from './tennis-espn.mjs';
 import * as TM from './tennis-model.mjs';
+import { addSpots } from './preds.mjs';
 
 Object.assign(TM.CFG, { K: 150, SHAPE: 0.4, SURF_W: 0.4 }); // réglages retenus après le backtest sur 2026
 
@@ -333,6 +334,10 @@ async function main() {
     leagues, teams, names, profOf, matches, bilan, h2h, preds, rankings, matrix, photos,
     counts: { matches: fin.length, players: st.pl.size },
   };
+  // Paris à repérer (sets) : enregistrés avant chaque match, recalculés une fois pour les matchs récents.
+  // Ceux déjà calculés sont repris des pronostics précédents.
+  for (const id in preds) { const o = oldPreds[id]; if (o && o.sp && !preds[id].sp && preds[id] !== o) { preds[id].sp = o.sp; if (o.spBf) preds[id].spBf = 1; } }
+  try { await addSpots(data, prev, now, log, 'tennis'); } catch (e) { errors.push(`Paris à repérer : ${e.message}`); }
   await mkdir(OUT_DIR, { recursive: true });
   const json = JSON.stringify(data);
   await writeFile(new URL('tennis.json', OUT_DIR), json);

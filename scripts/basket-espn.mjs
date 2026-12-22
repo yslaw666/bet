@@ -43,3 +43,41 @@ export function parseDay(body, teams) {
   }
   return out;
 }
+
+// Feuilles de match NBA (points de chaque joueur), relues une fois par match joué.
+// box[id du match] = [[0 domicile / 1 extérieur, id ESPN du joueur, minutes, points], …] ; pn[id joueur] = nom.
+export async function addBoxes(matches, prev, getJson, { perRun = 150, log = () => {}, overBudget = () => false } = {}) {
+  const ids = new Set(matches.filter(m => m.league === 'nba').map(m => m.id));
+  const box = {}, pn = { ...((prev && prev.pn) || {}) };
+  for (const [k, v] of Object.entries((prev && prev.box) || {})) if (ids.has(k)) box[k] = v;
+  const todo = matches.filter(m => m.league === 'nba' && m.status === 'ft' && !box[m.id]).sort((a, b) => b.kickoff - a.kickoff);
+  let done = 0, fail = 0;
+  for (const m of todo.slice(0, perRun)) {
+    if (overBudget()) break;
+    try {
+      const b = await getJson(`${ESPN}/summary?event=${m.id.replace(/^n/, '')}`);
+      const rows = [];
+      for (const t of (b.boxscore && b.boxscore.players) || []) {
+        const side = 'n' + t.team.id === m.home ? 0 : 'n' + t.team.id === m.away ? 1 : -1;
+        if (side < 0) continue;
+        const st = t.statistics && t.statistics[0];
+        if (!st) continue;
+        const iMin = (st.names || st.labels).indexOf('MIN'), iPts = (st.names || st.labels).indexOf('PTS');
+        for (const a of st.athletes || []) {
+          if (a.didNotPlay || !a.stats || !a.stats.length) continue;
+          const min = parseInt(a.stats[iMin], 10), pts = parseInt(a.stats[iPts], 10);
+          if (!(min > 0) || !Number.isFinite(pts)) continue;
+          pn[a.athlete.id] = a.athlete.displayName;
+          rows.push([side, a.athlete.id, min, pts]);
+        }
+      }
+      if (rows.length >= 10) { box[m.id] = rows; done++; } else fail++;
+    } catch { fail++; }
+  }
+  // Noms des joueurs encore utiles seulement.
+  const used = new Set();
+  for (const v of Object.values(box)) for (const r of v) used.add(r[1]);
+  for (const k of Object.keys(pn)) if (!used.has(k)) delete pn[k];
+  log(`Feuilles de match NBA : ${done} lues${fail ? `, ${fail} manquantes` : ''}, ${Math.max(0, todo.length - done - fail)} restent (${Object.keys(box).length} au total)`);
+  return { box, pn };
+}

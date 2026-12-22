@@ -237,7 +237,7 @@
       ${noTries ? `<p class="note">${lg && lg.id === 'prod2' ? 'Pro D2 : sans le nombre d\'essais, les bonus offensifs ne sont pas comptés.' : 'Détail des essais manquant pour quelques matchs : bonus offensif non compté.'}</p>` : ''}`;
   }
 
-  R.views = { headEvents, analyseTab, iaTab, standingsTable };
+  R.views = { headEvents, analyseTab, standingsTable };
   R.unit = 'points';
   R.standingsNote = L => `J = joués, V/N/D = victoires, nuls, défaites, PP/PC = points pour et contre, Ess. = essais marqués, BO/BD = bonus offensif et défensif. Victoire 4 pts, nul 2 pts, bonus 1 pt${L && L.bonus ? ` (offensif : ${L.bonus.tryDiff ? `victoire avec ${L.bonus.tryDiff} essais de plus que l'adversaire` : `${L.bonus.tries} essais marqués`} ; défensif : défaite de ${L.bonus.def} points ou moins)` : ''}.`;
 })();
