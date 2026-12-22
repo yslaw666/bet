@@ -642,6 +642,7 @@ App.views = (() => {
             ${top.best ? `<span class="hl"><small>${esc(top.best.book.name)}</small><b>${U.fmt(top.best.o)}</b></span>`
               : `<span class="hl"><small>À jouer à partir de</small><b>${U.fmt(top.target)}</b></span>`}
           </div></div>
+        ${!top.best && top.est ? `<p class="pj-est">Cote probable chez un bookmaker français : <b>≈ ${U.fmt(top.est)}</b> (estimée, pas relevée). Compare avec ton appli avant de jouer.</p>` : ''}
         ${top.ev.length ? `<ul class="sp-ev">${top.ev.map(evHtml).join('')}</ul>` : ''}
         <p class="potm-why">${top.best ? `${esc(top.best.book.name)} le paie ${U.fmt(top.best.o)}, soit ${U.signedPct(top.value, 0)} au-dessus de sa vraie valeur${top.mkt != null ? ` (notre chance mélange nos stats et celle du bookmaker, ${U.pct(top.mkt, 0)})` : ''}. Ne le joue pas en dessous de ${U.fmt(top.fair)}.`
           : `Choisi sur les stats : pas encore de cote de bookmaker relevée. Joue-le seulement si ton bookmaker paie au moins ${U.fmt(top.target)} ; en dessous, il ne vaut pas le coup.`}</p>

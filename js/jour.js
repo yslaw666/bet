@@ -72,6 +72,7 @@
         ${priced ? `<span class="hl"><small>${esc(t.b)}</small><b>${U.fmt(t.o)}</b><em>${U.signedPct(x.value, 0)}</em></span>`
           : `<span class="hl soft"><small>À partir de</small><b>${U.fmt(t.f)}</b></span>`}
       </div>
+      ${!priced && t.e ? `<p class="pj-est">Cote probable chez un bookmaker français : <b>≈ ${U.fmt(t.e)}</b>. Joue-le seulement si tu trouves ${U.fmt(t.f)} ou plus.</p>` : ''}
     </a>`;
   }
 

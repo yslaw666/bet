@@ -1241,3 +1241,6 @@ footer .cred { color: var(--ink3); opacity: .8; }
   .pj-kpi .mute { display: none; }
   .pj-head .sub { font-size: 14px; }
 }
+
+.pj-est { margin: 10px 0 0; font-size: 12.5px; color: var(--ink3); line-height: 1.4; }
+.pj-est b { color: var(--ink); }

@@ -19,7 +19,7 @@ App.spots = (() => {
   // Pour chaque type de pari, on compare la chance annoncée (brute) à la réussite réelle des paris déjà joués
   // AVANT le match en cours, et on décale les % (en échelle logit) d'autant, moins quand il y a peu de paris.
   // Version des paris recalculés après coup : avant la 2, ils utilisaient des données d'après le match (buteurs de la saison).
-  const SPV = 6;
+  const SPV = 7;
   const stale = pr => !!pr.spBf && (pr.spv || 1) < SPV;
   let calBust = 0, calCache = null;
   const deltaCache = new Map();
@@ -180,6 +180,14 @@ App.spots = (() => {
         const sc = o.id.startsWith('sc:');
         if (q > 0.01 && q < 0.99) { const w = sc ? MKT_W1 : MKT_W; o.mkt = q; o.p = (1 - w) * o.p + w * q; o.est = sc ? Math.max(1.01, Math.round(100 / (q * 1.2)) / 100) : estFR(q); }
       }
+      if (!best && !o.est && !o.noProb && (S().id === 'basket' || S().id === 'rugby')) {
+        // Basket et rugby : pas de cote pour ce pari. Cote probable chez un bookmaker français d'après notre chance
+        // (marge plus forte sur les joueurs et marqueurs). En basket, nos points sont calés sur les lignes du bookmaker
+        // quand on les a : l'estimation vaut alors comme celle du marché ; sinon c'est seulement un ordre d'idée.
+        const pl = o.id.startsWith('pp:') || o.id.startsWith('tr:');
+        o.est = pl ? Math.max(1.01, Math.round(100 / (o.p * 1.15)) / 100) : estFR(o.p);
+        o.estSelf = !(S().id === 'basket' && m && m.bl && !pl);
+      }
     }
     const fair = 1 / o.p;
     const value = best ? o.p * best.o - 1 : null;
@@ -205,7 +213,7 @@ App.spots = (() => {
     // On garde : les paris avec une vraie valeur, puis ceux que les données confirment (proba et fréquences ≥ 55 %),
     // et les joueurs. Les paris presque certains (cote juste < 1,25) ne rapportent rien : écartés.
     // Le bookmaker paie nettement moins que notre cote juste : pas une cote intéressante, on ne la montre pas.
-    const keep = out.filter(s => s.fair >= 1.25 && !(s.value != null && s.value < -0.04) && !(s.est && s.est < s.fair * 0.88) && (
+    const keep = out.filter(s => s.fair >= 1.25 && !(s.value != null && s.value < -0.04) && !(s.est && !s.estSelf && s.est < s.fair * 0.88) && !(s.estSelf && s.est < 1.2) && (
       (s.value != null && s.value >= VALUE) ||
       (PLAYER.has(s.cat) ? (s.p >= 0.3 || (s.hist && s.hist.m >= 2)) : s.p >= 0.55 && (s.agree == null || s.agree >= 0.55))));
     // Pas deux paris contraires (plus / moins, oui / non) : on garde le meilleur. opp = identifiant du contraire.
@@ -222,7 +230,7 @@ App.spots = (() => {
     const priced = s => s.fair >= 1.3 && !s.noProb && !s.weak && s.best && s.value >= TOP_VALUE && !(s.row && s.row.doubt) && (
       PLAYER.has(s.cat) ? s.p >= 0.3 && ((s.hist && s.hist.m >= 2) || (s.form && s.agree >= 0.5))
         : s.p >= 0.45 && (s.agree == null || s.agree >= 0.5));
-    const byStats = s => s.fair >= 1.3 && !s.noProb && !s.weak && !s.best && !(s.est && s.est < s.target) && (
+    const byStats = s => s.fair >= 1.3 && !s.noProb && !s.weak && !s.best && !(s.est && !s.estSelf && s.est < s.target) && !(s.est && s.est < 1.3) && (
       PLAYER.has(s.cat) ? s.p >= 0.33 && ((s.hist && s.hist.m >= 2) || (s.form && s.agree >= 0.6))
         : s.p >= 0.6 && s.agree != null && s.agree >= 0.65 && s.ev.length >= 2 && s.ev.every(e => e.n && e.k / e.n >= 0.5));
     const top = pick.filter(priced).sort((a, b) => b.value - a.value)[0] || pick.find(byStats) || null;
