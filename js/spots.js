@@ -157,10 +157,15 @@ App.spots = (() => {
     // Le pari du match : le premier de la liste, seulement si les stats le confirment vraiment.
     // Le pari du match : seulement avec une vraie cote de bookmaker qui paie plus que notre cote juste
     // (au moins +3 %), et des stats qui vont dans le même sens. Sans cote, pas de pari du match.
-    const strong = s => s.fair >= 1.3 && !s.noProb && !s.weak && s.best && s.value >= TOP_VALUE && !(s.row && s.row.doubt) && (
+    // Avec une cote : il faut qu'elle paie plus que ce qu'il vaut. Sans cote : choisi sur les stats seules
+    // (% corrigés), à jouer seulement à partir de la cote à viser.
+    const priced = s => s.fair >= 1.3 && !s.noProb && !s.weak && s.best && s.value >= TOP_VALUE && !(s.row && s.row.doubt) && (
       PLAYER.has(s.cat) ? s.p >= 0.3 && ((s.hist && s.hist.m >= 2) || (s.form && s.agree >= 0.5))
         : s.p >= 0.45 && (s.agree == null || s.agree >= 0.5));
-    const top = pick.filter(strong).sort((a, b) => b.value - a.value)[0] || null;
+    const byStats = s => s.fair >= 1.3 && !s.noProb && !s.weak && !s.best && (
+      PLAYER.has(s.cat) ? s.p >= 0.33 && ((s.hist && s.hist.m >= 2) || (s.form && s.agree >= 0.6))
+        : s.p >= 0.6 && s.agree != null && s.agree >= 0.65 && s.ev.length >= 2 && s.ev.every(e => e.n && e.k / e.n >= 0.5));
+    const top = pick.filter(priced).sort((a, b) => b.value - a.value)[0] || pick.find(byStats) || null;
     if (top) { pick.splice(pick.indexOf(top), 1); pick.unshift(top); top.top = true; }
     return { list: pick, top };
   }

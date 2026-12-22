@@ -604,7 +604,7 @@ App.views = (() => {
           <h2>Rien à jouer sur ce match</h2>
           <p>${list.some(x => x.best) || (m.odds && Object.keys(m.odds).length) || m.bl || m.props || (st === 'ft' && rec && rec.sp && rec.sp.some(x => x.o))
             ? 'Les bookmakers ne paient aucun pari plus cher que ce qu’il vaut d’après nos stats : mieux vaut passer ton tour.'
-            : 'Pas de cote de bookmaker relevée pour ce match : sans elle, on ne peut pas savoir si un pari est bien payé, donc pas de pari du match.'}${list.length ? ' Les pistes ci-dessous restent à comparer avec la cote de ton bookmaker.' : ''}</p></section>`;
+            : 'Aucun pari n’a à la fois une bonne chance de passer et des stats qui le confirment : mieux vaut passer ton tour.'}${list.length ? ' Les pistes ci-dessous restent à comparer avec la cote de ton bookmaker.' : ''}</p></section>`;
       }
       const ok = sc ? App.spots.judge(top, sc, scored, m) : null;
       const good = top.value != null && top.value >= App.spots.VALUE;
@@ -620,7 +620,7 @@ App.views = (() => {
           </div></div>
         ${top.ev.length ? `<ul class="sp-ev">${top.ev.map(evHtml).join('')}</ul>` : ''}
         <p class="potm-why">${top.best ? `${esc(top.best.book.name)} le paie ${U.fmt(top.best.o)}, soit ${U.signedPct(top.value, 0)} au-dessus de sa vraie valeur${top.mkt != null ? ` (notre chance mélange nos stats et celle du bookmaker, ${U.pct(top.mkt, 0)})` : ''}. Ne le joue pas en dessous de ${U.fmt(top.fair)}.`
-          : `Joue-le seulement si ton bookmaker paie au moins ${U.fmt(top.target)}. En dessous, il ne vaut pas le coup.`}</p>
+          : `Choisi sur les stats : pas encore de cote de bookmaker relevée. Joue-le seulement si ton bookmaker paie au moins ${U.fmt(top.target)} ; en dessous, il ne vaut pas le coup.`}</p>
       </section>`;
     })();
 
