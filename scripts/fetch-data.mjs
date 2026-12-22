@@ -16,6 +16,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { addAi } from './ai.mjs';
 import { addPreds } from './preds.mjs';
+import { addGoalLog } from './goal-log.mjs';
 
 const FD_KEY = process.env.FOOTBALL_DATA_KEY;
 const ODDS_KEY = process.env.ODDS_API_KEY;
@@ -453,6 +454,10 @@ async function main() {
   try { data.preds = await addPreds(data, prev, now, log); }
   catch (e) { errors.push(`Bilan : ${e.message}`); data.preds = (prev && prev.preds) || {}; }
 
+  // Buteurs des face-à-face (ESPN) : qui marque souvent contre l'adversaire (voir scripts/goal-log.mjs).
+  try { ({ goalLog: data.goalLog, vs: data.vs } = await addGoalLog(data, prev, now, log)); }
+  catch (e) { errors.push(`Buteurs ESPN : ${e.message}`); data.goalLog = prev && prev.goalLog; data.vs = (prev && prev.vs) || {}; }
+
   // Analyses IA des prochains matchs (voir scripts/ai.mjs).
   try { ({ ai: data.ai, quota: data.aiQuota } = await addAi(data, prev, now, log, errors)); }
   catch (e) { errors.push(`Analyse IA : ${e.message}`); data.ai = (prev && prev.ai) || {}; data.aiQuota = prev && prev.aiQuota; }
@@ -461,7 +466,9 @@ async function main() {
   if (DOWNLOAD_CRESTS) await downloadCrests(data);
   const json = JSON.stringify(data);
   await writeFile(new URL('football.json', OUT_DIR), json);
-  await writeFile(new URL('football.js', OUT_DIR), `window.App=window.App||{};App.footballData=${json};\n`);
+  // Le site n'a pas besoin du relevé complet des buteurs (gardé dans football.json pour le passage suivant).
+  const { goalLog, ...site } = data;
+  await writeFile(new URL('football.js', OUT_DIR), `window.App=window.App||{};App.footballData=${JSON.stringify(site)};\n`);
   log(`Écrit data/football.json (${matches.length} matchs, ${Object.keys(teams).length} équipes, ${data.books.length} bookmakers).`);
   if (errors.length) log('Avertissements :', errors.join(' | '));
 }

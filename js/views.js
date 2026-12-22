@@ -532,44 +532,78 @@ App.views = (() => {
     return x ? [x[1], s.slice(x[0].length)] : [s, ''];
   }
 
-  // Onglet IA : le pronostic en tuiles, puis l'avis rédigé par l'IA (ou pourquoi il n'est pas encore là).
+  // Onglet IA : les paris à repérer (pas le vainqueur : les buts, les buteurs, les cotes trop généreuses),
+  // les buteurs qui aiment marquer contre l'adversaire, puis l'avis rédigé par l'IA.
   function iaTab(m, H, A, now) {
-    const an = S().analyse(m);
-    const r = App.sim.forMatch(m, an.pred);
     const st = P().status(m, now).s;
     const sc = st === 'ft' ? P().score(m, now) : null;
-    const res = sc ? (sc.h > sc.a ? '1' : sc.h < sc.a ? '2' : 'X') : null;
-    const pr = an.pred || {};
-    const q = (k, alt) => (pr[k] != null ? pr[k] : alt);
-    const fav = [['1', q('1', r.p1), H.name], ['X', q('X', r.pX), 'Match nul'], ['2', q('2', r.p2), A.name]].sort((a, b) => b[1] - a[1])[0];
-    const o25 = q('O25', r.o25), btts = q('BTTS_Y', r.btts);
-    const [tH, tA] = r.top[0].s.split('-').map(Number);
-    const all = r.scorers ? [...r.scorers.home.map(p => ({ ...p, T: H })), ...r.scorers.away.map(p => ({ ...p, T: A }))].sort((a, b) => b.any - a.any) : [];
-    const yes = b => (b ? 'Oui' : 'Non');
-    // Une tuile par pronostic : la valeur en gros, sa probabilité en jauge, ✓ / ✗ une fois le match fini.
-    const pick = (k, v, p, ok, o = {}) => `<div class="pk${o.cls ? ' ' + o.cls : ''}">
-        <span class="lbl">${esc(k)}${sc && ok != null ? `<i class="mc-ok ${ok ? 'y' : 'n'}" aria-label="${ok ? 'juste' : 'raté'}">${ok ? '✓' : '✗'}</i>` : ''}</span>
-        <b>${o.pre || ''}${esc(v)}</b>
-        ${p != null ? `${C().meter(p, { cls: o.m || '', label: `${k} ${U.pct(p, 0)}` })}<small>${o.sub || U.pct(p, 0)}</small>` : `<small>${o.sub || ''}</small>`}
+    const X = App.spots.build(m, now);
+    const list = X.list.slice(0, 7);
+    const n = (k, nn) => `<span class="ev-n">${k}/${nn}</span>`;
+    const evHtml = e => `<li${e.n && e.k / e.n >= 0.6 ? ' class="hi"' : ''}>${e.n ? n(e.k, e.n) : ''}<i style="--w:${e.n ? Math.round(e.k / e.n * 100) : 0}%"></i><span>${esc(e.txt)}${e.g && e.g > e.k ? ` (${e.g} buts)` : ''}</span></li>`;
+    const row = s => {
+      const good = s.value != null && s.value >= App.spots.VALUE;
+      const ok = sc && s.check ? s.check(sc) : null;
+      const who = s.player ? `${avatar(s.player, s.T)}` : s.side ? badge(s.side === 'h' ? H : A) : '';
+      const price = good
+        ? `<span class="sp-odd"><b>${U.fmt(s.best.o)}</b><small>${esc(s.best.book.name)}</small></span><span class="tag good">cote intéressante ${U.signedPct(s.value, 0)}</span>`
+        : s.best ? `<span class="sp-odd"><b>${U.fmt(s.best.o)}</b><small>${esc(s.best.book.name)}</small></span><span class="tag">à partir de ${U.fmt(s.target)}</span>`
+        : `<span class="sp-odd"><b>${U.fmt(s.target)}</b><small>cote à viser</small></span>`;
+      return `<div class="spot${good ? ' good' : ''}${s.hist && s.hist.m >= 2 ? ' hot' : ''}">
+        <div class="sp-main">
+          <span class="sp-cat">${esc(s.cat)}${s.hist && s.hist.m >= 2 ? ' · aime ce match' : ''}</span>
+          <div class="sp-name">${who}<b>${esc(s.label)}</b>${ok != null ? `<i class="mc-ok ${ok ? 'y' : 'n'}" aria-label="${ok ? 'passé' : 'perdu'}">${ok ? '✓' : '✗'}</i>` : ''}</div>
+          ${s.ev.length ? `<ul class="sp-ev">${s.ev.map(evHtml).join('')}</ul>` : ''}
+        </div>
+        <div class="sp-side">
+          <span class="sp-p">${s.noProb ? '–' : U.pct(s.p, 0)}<small>${s.noProb ? 'pas de proba' : 'chance'}</small></span>
+          ${s.noProb ? '' : `<small class="sp-fair">cote juste ${U.fmt(s.fair)}</small>`}
+          ${s.noProb ? '' : price}
+        </div>
       </div>`;
-    const favT = fav[0] === '1' ? H : fav[0] === '2' ? A : null;
-    // Grille de 3 colonnes : les deux grandes tuiles (vainqueur, buteur) dans la 1re, une par ligne.
-    const picks = [
-      pick('Vainqueur', favT ? favT.name : 'Match nul', fav[1], res ? res === fav[0] : null, { pre: favT ? badge(favT) : '', cls: 'wide', m: fav[0] === '1' ? 'h' : fav[0] === '2' ? 'a' : 'x', sub: favPct(fav[0], q('1', r.p1), q('X', r.pX), q('2', r.p2)) }),
-      pick('Score', r.top[0].s.replace('-', '–'), r.top[0].p, sc ? sc.h === tH && sc.a === tA : null),
-      pick('Les deux marquent', yes(btts >= 0.5), Math.max(btts, 1 - btts), sc ? (sc.h > 0 && sc.a > 0) === (btts >= 0.5) : null),
-      all.length ? pick('Buteur', all[0].name, all[0].any, null, { pre: avatar(all[0], all[0].T), cls: 'wide', m: all[0].T === H ? 'h' : 'a' }) : '',
-      pick('Plus de 2,5 buts', yes(o25 >= 0.5), Math.max(o25, 1 - o25), sc ? (sc.h + sc.a > 2) === (o25 >= 0.5) : null),
-      pick('Buts attendus', U.fmt(r.lh + r.la, 1), null, null, { sub: `${esc(H.short)} ${U.fmt(r.lh, 1)} · ${esc(A.short)} ${U.fmt(r.la, 1)}` }),
-    ].filter(Boolean);
-    const verdict = sc ? `<div class="aicheck ${res === fav[0] ? 'y' : 'n'}"><i class="mc-ok ${res === fav[0] ? 'y' : 'n'}">${res === fav[0] ? '✓' : '✗'}</i>
-        <b>${res === fav[0] ? 'Pronostic juste' : 'Pronostic raté'}</b><span>${esc(H.short)} ${sc.h}–${sc.a} ${esc(A.short)}</span></div>` : '';
+    };
+    // Profil du match en une ligne : buts attendus, face-à-face.
+    const mt = X.meets;
+    const prof = [
+      `<span><small>Buts attendus</small><b>${U.fmt(X.r.lh + X.r.la, 1)}</b></span>`,
+      mt.length ? `<span><small>Face-à-face</small><b>${mt.length} match${mt.length > 1 ? 's' : ''}</b></span>` : '',
+      mt.length ? `<span><small>Buts par face-à-face</small><b>${U.fmt(mt.reduce((t, x) => t + x.tot, 0) / mt.length, 1)}</b></span>` : '',
+      mt.length ? `<span><small>+2,5 buts</small><b>${mt.filter(x => x.tot > 2).length}/${mt.length}</b></span>` : '',
+    ].join('');
 
-    return `<section class="card pad aipro">
-      <div class="sim-head"><h3>Pronostic</h3><span class="tag">${st === 'upcoming' ? 'dernières cotes' : 'avant le match'}</span></div>
-      ${verdict}
-      <div class="pkg">${picks.join('')}</div>
-    </section>${aiCard(m, now)}`;
+    let html = `<section class="card pad spots">
+      <div class="sim-head"><h3>Paris à repérer</h3><span class="tag">${st === 'upcoming' ? 'hors vainqueur · dernières cotes' : 'calculés avant le match'}</span></div>
+      <div class="sp-prof">${prof}</div>
+      ${list.length ? `<div class="sp-list">${list.map(row).join('')}</div>`
+        : '<p class="mute">Rien ne ressort sur ce match : aucun pari n\'a à la fois une bonne probabilité et des chiffres qui la confirment.</p>'}
+      <p class="sp-note">« Cote juste » : la cote qui correspond à notre probabilité. Un pari devient intéressant quand ton bookmaker paie plus que la « cote à viser ». Les bookmakers ne nous donnent que les cotes 1N2 et plus/moins de 2,5 buts : pour les buteurs, compare toi-même.</p>
+    </section>`;
+
+    // Les joueurs qui ont déjà marqué contre l'adversaire, et les derniers face-à-face.
+    const vs = X.vs;
+    if (vs && (vs.players.length || vs.meets.length)) {
+      const col = (T, O, s) => {
+        const ps = vs.players.filter(p => p.t === s);
+        const sims = X.r.scorers ? X.r.scorers[s === 'h' ? 'home' : 'away'] : [];
+        return `<div class="vs-col"><div class="scl-h">${badge(T)}<span>${esc(T.name)}</span><i class="${s === 'h' ? 's-h' : 's-a'}"></i></div>
+          ${ps.length ? ps.map(p => {
+            const sp = sims.find(x => x.name.split(' ').pop() === p.n.split(' ').pop()) || { name: p.n };
+            return `<div class="vs-p">${avatar(sp, T)}<span><b>${esc(p.n)}</b><small>${p.g} but${p.g > 1 ? 's' : ''} contre ${esc(O.name)}${p.pen ? ` (${p.pen} pen.)` : ''} · dernier ${esc(U.shortDate(p.last))}</small></span>
+              <span class="vs-m" title="Face-à-face où il a marqué">${p.m}/${vs.meets.length}</span></div>`;
+          }).join('') : `<p class="mute small">Aucun joueur actuel n'a marqué contre ${esc(O.name)} sur les 3 dernières saisons.</p>`}
+        </div>`;
+      };
+      const meetsHtml = vs.meets.map(([t, same, fh, fa]) => {
+        const h = same ? H : A, a = same ? A : H;
+        return `<span class="vs-g"><small>${esc(U.shortDate(t))}</small><b>${esc(h.short)} ${fh}–${fa} ${esc(a.short)}</b></span>`;
+      }).join('');
+      html += `<section class="card pad vsc">
+        <div class="sim-head"><h3>Buteurs contre l'adversaire</h3><span class="tag">3 dernières saisons · ESPN</span></div>
+        <div class="vs-cols">${col(H, A, 'h')}${col(A, H, 'a')}</div>
+        ${meetsHtml ? `<div class="vs-meets"><small>Derniers face-à-face</small>${meetsHtml}</div>` : ''}
+      </section>`;
+    }
+    return html + aiCard(m, now);
   }
 
   // Pages web utilisées par l'IA (seulement des liens https).

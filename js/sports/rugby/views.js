@@ -194,20 +194,16 @@
         <b>${o.pre || ''}${esc(v)}</b>
         ${p != null ? `${C.meter(p, { cls: o.m || '', label: `${k} ${U.pct(p, 0)}` })}<small>${o.sub || U.pct(p, 0)}</small>` : `<small>${o.sub || ''}</small>`}
       </div>`;
-    // Grille de 3 colonnes : les deux grandes tuiles (vainqueur, marqueur d'essai) dans la 1re, une par ligne.
+    // Pas de vainqueur (le parieur ne s'y intéresse pas) : le marqueur d'essai en grand, puis écart, points et bonus.
     const picks = [
-      pick('Vainqueur', favT ? favT.name : 'Match nul', fav[1], res ? res === fav[0] : null, { pre: favT ? badge(favT) : '', cls: 'wide', m: fav[0] === '1' ? 'h' : fav[0] === '2' ? 'a' : 'x', sub: h().favPct(fav[0], r.p1, r.pX, r.p2) }),
+      all.length ? pick('Essai', all[0].name, all[0].any, null, { pre: h().avatar(all[0], all[0].T), cls: 'wide', m: all[0].T === H ? 'h' : 'a' }) : '',
       pick('Écart', `${lmT.short} ${hi > 900 ? `${lo}+` : `${lo}–${hi}`} pts`, lm.p, sc ? mg >= lm.lo && mg <= lm.hi : null, { m: lmT === H ? 'h' : 'a' }),
       pick('Plus de 45,5 pts', o45 >= 0.5 ? 'Oui' : 'Non', Math.max(o45, 1 - o45), sc ? (sc.h + sc.a > 45.5) === (o45 >= 0.5) : null),
-      all.length ? pick('Essai', all[0].name, all[0].any, null, { pre: h().avatar(all[0], all[0].T), cls: 'wide', m: all[0].T === H ? 'h' : 'a' }) : '',
       pick('Points attendus', `${Math.round(r.lh)} – ${Math.round(r.la)}`, null, null, { sub: `${U.fmt(r.triesH, 1)} – ${U.fmt(r.triesA, 1)} essais` }),
       pick('Bonus offensif', bonusFav[0].short, bonusFav[1], null, { m: bonusFav[2] }),
     ].filter(Boolean);
-    const verdict = sc ? `<div class="aicheck ${res === fav[0] ? 'y' : 'n'}"><i class="mc-ok ${res === fav[0] ? 'y' : 'n'}">${res === fav[0] ? '✓' : '✗'}</i>
-        <b>${res === fav[0] ? 'Pronostic juste' : 'Pronostic raté'}</b><span>${esc(H.short)} ${sc.h}–${sc.a} ${esc(A.short)}</span></div>` : '';
     let html = `<section class="card pad aipro">
-      <div class="sim-head"><h3>Pronostic</h3><span class="tag">${st === 'upcoming' ? 'dernières cotes' : 'avant le match'}</span></div>
-      ${verdict}
+      <div class="sim-head"><h3>Paris à repérer</h3><span class="tag">${st === 'upcoming' ? 'hors vainqueur · dernières cotes' : 'calculés avant le match'}</span></div>
       <div class="pkg">${picks.join('')}</div>
     </section>`;
     // Tranches d'écart comme chez les bookmakers (carte de chaleur), l'écart réel encadré après le match.

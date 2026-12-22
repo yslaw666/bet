@@ -11,7 +11,7 @@ const PER_RUN = Number(process.env.AI_PER_RUN ?? 6); // analyses écrites au plu
 const AI_VERSION = 3; // même valeur que App.ai.VERSION (js/ai.js)
 const SITE_FILES = ['js/util.js', 'js/model.js', 'js/sim.js', 'js/store.js', 'js/sports/football/core.js',
   'js/sports/football/live.js', 'js/sports/football/index.js',
-  'js/sports/rugby/core.js', 'js/sports/rugby/model.js', 'js/sports/rugby/index.js', 'js/ai.js'];
+  'js/sports/rugby/core.js', 'js/sports/rugby/model.js', 'js/sports/rugby/index.js', 'js/spots.js', 'js/ai.js'];
 
 // Le site tel qu'il tourne dans le navigateur, avec les données du jour.
 // sport : 'football' (par défaut) ou 'rugby'.

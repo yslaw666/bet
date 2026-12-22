@@ -165,6 +165,8 @@ App.footballCore = data => {
     ai: id => (data.ai && data.ai[id]) || null,
     // État de l'écriture des analyses (limite gratuite atteinte…), pour expliquer une analyse manquante.
     aiQuota: () => data.aiQuota || null,
+    // Face-à-face des 3 dernières saisons et joueurs qui ont déjà marqué contre l'adversaire (ESPN).
+    vs: id => (data.vs && data.vs[id]) || null,
     // Pronostic enregistré avant le match (scripts/preds.mjs), pour la page Bilan.
     pred: id => (data.preds && data.preds[id]) || null,
     // Anomalies des sources corrigées pendant les dernières 24 h (affichées dans le bandeau).

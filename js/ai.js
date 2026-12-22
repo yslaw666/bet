@@ -8,7 +8,7 @@ App.ai = (() => {
   const pc = p => Math.round(p * 100) + ' %';
 
   // Version du format : quand elle change, le site GitHub réécrit les analyses (scripts/ai.mjs).
-  const VERSION = 3;
+  const VERSION = 4;
 
   // Consignes données à l'IA. Avec `search`, elle cherche d'abord sur le web les absents et les compositions.
   function instructions(search) {
@@ -21,19 +21,21 @@ Recherche sur le web, avant d'écrire :
 ` : `
 - N'invente rien : pas de blessés, de suspensions, de compositions, d'arbitre, de cartons, de corners ni d'actualité, car ces informations ne sont pas dans les données. Si une information manque, n'en parle pas.`;
     const parts = search
-      ? `le favori et pourquoi ; « ## Absents et compositions probables » (absents, incertains, puis les onze probables de chaque équipe s'ils sont connus) ; les scores les plus probables ; les joueurs à suivre (buteurs, en tenant compte des absents) ; la forme récente des deux équipes ; le classement ou les confrontations directes ; la dernière s'appelle exactement « ## Notre idée de pari »`
-      : `le favori et pourquoi ; les scores les plus probables ; les joueurs à suivre (buteurs) ; la forme récente des deux équipes ; le classement ou les confrontations directes ; la dernière s'appelle exactement « ## Notre idée de pari »`;
+      ? `le profil du match (ouvert ou fermé, buts attendus, enjeu) ; « ## Absents et compositions probables » (absents, incertains, puis les onze probables de chaque équipe s'ils sont connus) ; les paris sur les buts (plus ou moins de buts, les deux équipes marquent) ; les buteurs à suivre, surtout ceux qui marquent souvent contre cet adversaire (en tenant compte des absents) ; la forme récente des deux équipes ; les confrontations directes ; la dernière s'appelle exactement « ## Notre idée de pari »`
+      : `le profil du match (ouvert ou fermé, buts attendus) ; les paris sur les buts (plus ou moins de buts, les deux équipes marquent) ; les buteurs à suivre, surtout ceux qui marquent souvent contre cet adversaire ; la forme récente des deux équipes ; les confrontations directes ; la dernière s'appelle exactement « ## Notre idée de pari »`;
     return `Tu es l'analyste foot du site yslaw Bet, qui aide un parieur français.
 Écris en français l'analyse d'avant-match du match ci-dessous${search ? ', à partir des chiffres fournis et de ce que tu trouves sur le web' : ', à partir des seuls chiffres fournis'}.
 ${web}
 Règles :
 - Cite des chiffres précis tirés des données (séries, buts marqués et encaissés, classement, pourcentages de la simulation, buts des joueurs). Ne change pas ces chiffres.
 - Les probabilités viennent d'un mélange de notre modèle statistique et de l'avis des bookmakers ; la simulation joue le match 100 000 fois. Elles ne tiennent pas compte des absents : à toi de dire s'ils changent la donne.
-- Un pari n'est conseillé que si sa valeur est d'au moins 7 % chez un bookmaker du parieur. Sinon, dis clairement qu'il n'y a pas de pari intéressant et propose au plus une piste à surveiller.
+- Le parieur ne s'intéresse pas au vainqueur du match : ne lui conseille jamais la victoire du favori et ne consacre pas de partie à savoir qui va gagner. Cherche les paris que le profil du match rend intéressants : nombre de buts, les deux équipes marquent, buts d'une équipe, buteurs (en priorité ceux qui ont déjà marqué plusieurs fois contre cet adversaire), et le nul ou l'outsider seulement si leur cote est trop généreuse.
+- Appuie-toi sur la liste « Paris à repérer » des données : chaque pari y a sa probabilité, sa cote juste et les fréquences qui le confirment (forme, face-à-face).
+- Quand les bookmakers donnent une cote (1N2, plus ou moins de 2,5 buts), un pari n'est conseillé que si sa valeur est d'au moins 7 %. Pour les autres paris (buteurs, les deux marquent, plus de 1,5 ou 3,5 buts), donne la cote minimale à viser chez son bookmaker. S'il n'y a rien d'intéressant, dis-le clairement et propose au plus une piste à surveiller.
 - Un pari « à vérifier » (gros écart entre modèle et bookmakers) demande de la prudence : dis-le.
 - Ton journalistique, direct et concret, sans promesse de gain.
 
-Format : ${search ? '6 ou 7 parties, 380 à 560 mots' : '5 ou 6 parties, 300 à 420 mots'} au total. Chaque partie commence par une ligne « ## » suivie d'un titre court qui résume l'idée (exemple : « ## Lyon favori à domicile »), puis un paragraphe de 2 à 4 phrases. Pas d'autre markdown (ni gras, ni listes, ni liens, ni numéros de sources entre crochets).
+Format : ${search ? '6 ou 7 parties, 380 à 560 mots' : '5 ou 6 parties, 300 à 420 mots'} au total. Chaque partie commence par une ligne « ## » suivie d'un titre court qui résume l'idée (exemple : « ## Un match fait pour les buts »), puis un paragraphe de 2 à 4 phrases. Pas d'autre markdown (ni gras, ni listes, ni liens, ni numéros de sources entre crochets).
 Parties, dans cet ordre : ${parts}.`;
   }
   const INSTRUCTIONS = instructions(false);
@@ -94,6 +96,24 @@ Parties, dans cet ordre : ${parts}.`;
         const top = list.slice().sort((a, b) => b.any - a.any).slice(0, 3);
         if (top.length) out.push(`Buteurs probables ${T.name} : ${top.map(x => `${x.name} ${pc(x.any)} (${x.g} buts cette saison)`).join(', ')}`);
       }
+    }
+    // Buteurs contre cet adversaire et face-à-face des 3 dernières saisons (ESPN).
+    const vs = P().vs ? P().vs(m.id) : null;
+    if (vs && vs.meets.length) {
+      out.push(`Face-à-face des 3 dernières saisons : ${vs.meets.map(([t, same, fh, fa]) => { const h = same ? H : A, a = same ? A : H; return `${U.shortDate(t)} ${h.name} ${fh}-${fa} ${a.name}`; }).join(' ; ')}`);
+      const ps = vs.players.map(x => `${x.n} (${x.t === 'h' ? H.name : A.name}) : ${x.g} but${x.g > 1 ? 's' : ''}, a marqué dans ${x.m} des ${vs.meets.length} face-à-face`);
+      out.push(ps.length ? `Joueurs actuels qui ont déjà marqué contre l'adversaire : ${ps.join(' ; ')}` : "Aucun joueur actuel n'a marqué dans ces face-à-face.");
+    }
+    if (App.spots) {
+      const sp = App.spots.build(m).list.slice(0, 7);
+      if (sp.length) {
+        out.push('Paris à repérer (hors vainqueur), du plus intéressant au moins intéressant :');
+        for (const x of sp) {
+          const ev = x.ev.map(e => `${e.k}/${e.n} ${e.txt}`).join(', ');
+          const price = x.best ? `meilleure cote ${U.fmt(x.best.o)} chez ${x.best.book.name}, valeur ${U.signedPct(x.value, 0)}` : `pas de cote bookmaker, cote à viser ${U.fmt(x.target)}`;
+          out.push(`- ${x.label} : ${x.noProb ? 'probabilité non calculée' : `proba ${pc(x.p)}, cote juste ${U.fmt(x.fair)}`} ; ${price}${ev ? ` ; confirmé par : ${ev}` : ''}`);
+        }
+      } else out.push('Paris à repérer : aucun pari ne ressort nettement sur ce match.');
     }
     if (m.odds) {
       out.push('Paris (meilleure cote chez les bookmakers du parieur) :');

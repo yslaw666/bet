@@ -954,3 +954,55 @@ footer .cred { color: var(--ink3); opacity: .8; }
 .toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translate(-50%, 30px); opacity: 0; pointer-events: none;
   background: var(--s3); color: var(--ink); border: 1px solid var(--line2); border-left: 3px solid var(--volt); padding: 12px 16px; border-radius: 12px; font-size: 14px; transition: .25s; max-width: 92vw; z-index: 20; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- Onglet IA : paris à repérer ---------- */
+.spots .sp-prof { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.sp-prof span { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: var(--r3); background: var(--s2); border: 1px solid var(--line); min-width: 92px; }
+.sp-prof small { color: var(--ink3); font-size: 11px; }
+.sp-prof b { font-size: 17px; }
+.sp-list { display: grid; gap: 10px; }
+.spot { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 14px 16px; border-radius: var(--r2); background: var(--s2); border: 1px solid var(--line); }
+.spot.good { border-color: var(--volt-line); background: linear-gradient(90deg, var(--volt-bg), var(--s2) 70%); }
+.spot.hot { border-color: rgba(185, 166, 255, .35); }
+.sp-cat { font: 600 11px/1 var(--font); color: var(--ink3); text-transform: uppercase; letter-spacing: .06em; }
+.spot.hot .sp-cat { color: var(--violet); }
+.sp-name { display: flex; align-items: center; gap: 10px; margin: 6px 0 8px; font-size: 17px; }
+.sp-name .ava { width: 32px; height: 32px; }
+.sp-name > img:not(.ava) { width: 26px; height: 26px; object-fit: contain; }
+.sp-name .mc-ok { margin-left: 4px; }
+.sp-ev { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.sp-ev li { display: grid; grid-template-columns: 38px 56px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink2); }
+.sp-ev .ev-n { font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.sp-ev li > i { height: 6px; border-radius: 3px; background: var(--s4); position: relative; overflow: hidden; }
+.sp-ev li > i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--w); background: var(--ink3); border-radius: 3px; }
+.sp-ev li.hi > i::after { background: var(--volt); }
+.sp-ev li > span { min-width: 0; }
+.sp-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; text-align: right; min-width: 132px; }
+.sp-p { font: 800 26px/1 var(--font); display: flex; flex-direction: column; align-items: flex-end; }
+.sp-p small { font: 500 11px/1.4 var(--font); color: var(--ink3); }
+.sp-fair { color: var(--ink2); font-size: 12px; }
+.sp-odd { display: flex; align-items: baseline; gap: 6px; }
+.sp-odd b { font-size: 18px; color: var(--ink); }
+.spot.good .sp-odd b { color: var(--volt); }
+.sp-odd small { color: var(--ink3); font-size: 11.5px; }
+.sp-note { margin: 14px 0 0; font-size: 12px; color: var(--ink3); }
+
+.vs-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.vs-col { padding: 12px; border-radius: var(--r2); background: var(--s2); border: 1px solid var(--line); display: grid; gap: 10px; align-content: start; }
+.vs-p { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.vs-p .ava { width: 34px; height: 34px; }
+.vs-p > span:not(.vs-m):not(.ava) { display: flex; flex-direction: column; min-width: 0; }
+.vs-p small { color: var(--ink3); font-size: 11.5px; }
+.vs-m { font: 800 15px/1 var(--font); padding: 6px 9px; border-radius: 99px; background: rgba(185, 166, 255, .14); color: var(--violet); }
+.vs-meets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; }
+.vs-meets > small { color: var(--ink3); font-size: 11.5px; margin-right: 4px; }
+.vs-g { display: flex; flex-direction: column; padding: 6px 10px; border-radius: var(--r3); background: var(--s2); border: 1px solid var(--line); }
+.vs-g small { color: var(--ink3); font-size: 10.5px; }
+.vs-g b { font-size: 13px; white-space: nowrap; }
+@media (max-width: 720px) {
+  .spot { grid-template-columns: 1fr; gap: 10px; }
+  .sp-side { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; text-align: left; min-width: 0; gap: 10px; }
+  .sp-p { flex-direction: row; align-items: baseline; gap: 6px; font-size: 22px; }
+  .vs-cols { grid-template-columns: 1fr; }
+  .sp-ev li { grid-template-columns: 34px 40px minmax(0, 1fr); font-size: 12px; }
+}
