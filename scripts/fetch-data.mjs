@@ -175,7 +175,7 @@ async function findPhoto(p, team) {
   const img = best && (best.strCutout || best.strThumb);
   return img ? img + '/small' : null;
 }
-async function updatePhotos(scorers, teams, old, now) {
+async function updatePhotos(scorers, teams, old, now, soon = new Set()) {
   const photos = { ...old };
   const key = p => p.name + '|' + (p.dob || '');
   // Les joueurs affichés d'abord : les 6 meilleurs buteurs de chaque équipe.
@@ -183,10 +183,11 @@ async function updatePhotos(scorers, teams, old, now) {
   for (const [id, x] of Object.entries(scorers)) {
     x.list.slice(0, 6).forEach((p, i) => {
       const o = photos[key(p)];
-      if (!o || (!o.url && now - o.t > PHOTO_RETRY_MS)) todo.push({ p, team: teams[id], rank: i });
+      if (!o || (!o.url && now - o.t > PHOTO_RETRY_MS)) todo.push({ p, team: teams[id], rank: i, id });
     });
   }
-  todo.sort((a, b) => a.rank - b.rank || b.p.g - a.p.g);
+  // Les clubs qui jouent dans les 3 jours d'abord (leurs buteurs peuvent être conseillés), puis les meilleurs buteurs.
+  todo.sort((a, b) => (soon.has(b.id) ? 1 : 0) - (soon.has(a.id) ? 1 : 0) || a.rank - b.rank || b.p.g - a.p.g);
   let n = 0;
   let blocked = 0;
   for (const { p, team } of todo.slice(0, PHOTOS_PER_RUN)) {
@@ -419,7 +420,8 @@ async function main() {
   try { seed = JSON.parse(await readFile(new URL('./photos-seed.json', import.meta.url), 'utf8')); } catch { /* pas de fichier */ }
   const known = { ...seed };
   for (const [k, v] of Object.entries((prev && prev.photos) || {})) if (v.url || !known[k]) known[k] = v;
-  const photos = await updatePhotos(scorers, teams, known, now);
+  const soon = new Set(matches.filter(m => m.status === 'upcoming' && m.kickoff > now && m.kickoff - now < 3 * 864e5).flatMap(m => [m.home, m.away]));
+  const photos = await updatePhotos(scorers, teams, known, now, soon);
   for (const x of Object.values(scorers)) {
     for (const p of x.list) { const ph = photos[p.name + '|' + (p.dob || '')]; if (ph && ph.url) p.photo = ph.url; }
   }
