@@ -1229,3 +1229,15 @@ footer .cred { color: var(--ink3); opacity: .8; }
   .stand .tcell .fav { display: none; }
   .stand td, .stand th { padding-left: 8px; padding-right: 8px; }
 }
+@media (max-width: 420px) {
+  .tabs { gap: 2px; }
+  .tabs a { padding: 8px 10px; font-size: 13px; }
+}
+@media (max-width: 720px) {
+  .pj-kpi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .pj-kpi > .card { grid-column: auto !important; padding: 10px 12px; }
+  .pj-kpi .kicker { font-size: 10.5px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pj-kpi .hero-n { font-size: 28px; }
+  .pj-kpi .mute { display: none; }
+  .pj-head .sub { font-size: 14px; }
+}
