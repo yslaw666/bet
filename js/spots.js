@@ -19,7 +19,7 @@ App.spots = (() => {
   // Pour chaque type de pari, on compare la chance annoncée (brute) à la réussite réelle des paris déjà joués
   // AVANT le match en cours, et on décale les % (en échelle logit) d'autant, moins quand il y a peu de paris.
   // Version des paris recalculés après coup : avant la 2, ils utilisaient des données d'après le match (buteurs de la saison).
-  const SPV = 5;
+  const SPV = 6;
   const stale = pr => !!pr.spBf && (pr.spv || 1) < SPV;
   let calBust = 0, calCache = null;
   const deltaCache = new Map();
@@ -99,6 +99,61 @@ App.spots = (() => {
     }
     return best;
   }
+  // ---- Foot : chances « du marché » pour les paris sans cote relevée (1,5 but, 2 buts d'une équipe, deux équipes marquent…).
+  // On retrouve les buts attendus de chaque équipe qui collent le mieux aux cotes 1N2 et plus/moins 2,5 (ou 3,5) des bookmakers,
+  // puis on en déduit la chance de chaque pari. Médiane des bookmakers, marge retirée.
+  const mktCache = new Map();
+  const med = a => { const b = a.filter(x => x > 0 && x < 1).sort((x, y) => x - y); return b.length ? b[b.length >> 1] : null; };
+  const pois = (l, k) => { let f = Math.exp(-l); for (let i = 1; i <= k; i++) f *= l / i; return f; };
+  function mktModel(m) {
+    if (!m || !m.odds) return null;
+    const key = m.id + '|' + JSON.stringify(m.odds).length;
+    if (mktCache.has(key)) return mktCache.get(key);
+    const qs = { h: [], a: [], o: [], line: null };
+    const lines = [['O25', 'U25', 2.5], ['O35', 'U35', 3.5]];
+    for (const x of Object.values(m.odds)) {
+      if (x['1'] > 1 && x['2'] > 1 && x.X > 1) { const t = 1 / x['1'] + 1 / x['2'] + 1 / x.X; qs.h.push(1 / x['1'] / t); qs.a.push(1 / x['2'] / t); }
+    }
+    for (const [ko, ku, ln] of lines) {
+      const v = Object.values(m.odds).filter(x => x[ko] > 1 && x[ku] > 1).map(x => (1 / x[ko]) / (1 / x[ko] + 1 / x[ku]));
+      if (v.length) { qs.o = v; qs.line = ln; break; }
+    }
+    const qh = med(qs.h), qa = med(qs.a), qo = med(qs.o);
+    let res = null;
+    if (qh && qa && qo) {
+      let bestErr = 1e9;
+      for (let lh = 0.15; lh <= 4.2; lh += 0.05) for (let la = 0.1; la <= 3.5; la += 0.05) {
+        const ph = [], pa = [];
+        for (let k = 0; k <= 10; k++) { ph.push(pois(lh, k)); pa.push(pois(la, k)); }
+        let hw = 0, aw = 0, ov = 0;
+        for (let i = 0; i <= 10; i++) for (let j = 0; j <= 10; j++) { const p = ph[i] * pa[j]; if (i > j) hw += p; else if (j > i) aw += p; if (i + j > qs.line) ov += p; }
+        const e = (hw - qh) ** 2 + (aw - qa) ** 2 + 2 * (ov - qo) ** 2;
+        if (e < bestErr) { bestErr = e; res = { lh, la }; }
+      }
+    }
+    mktCache.set(key, res);
+    return res;
+  }
+  // Chance d'un pari selon le marché (null si on ne sait pas la déduire).
+  function impliedQ(m, id) {
+    const g = mktModel(m);
+    if (!g) return null;
+    const { lh, la } = g, P0 = l => pois(l, 0), P1 = l => pois(l, 1), lt = lh + la;
+    const atLeast = (l, n) => { let c = 0; for (let k = 0; k < n; k++) c += pois(l, k); return 1 - c; };
+    switch (id) {
+      case 'o15': return atLeast(lt, 2); case 'u15': return 1 - atLeast(lt, 2);
+      case 'o25': return atLeast(lt, 3); case 'u25': return 1 - atLeast(lt, 3);
+      case 'o35': return atLeast(lt, 4); case 'u35': return 1 - atLeast(lt, 4);
+      case 'btts': return (1 - P0(lh)) * (1 - P0(la)); case 'bttsn': return 1 - (1 - P0(lh)) * (1 - P0(la));
+      case 'twoh': return 1 - P0(lh) - P1(lh); case 'twoa': return 1 - P0(la) - P1(la);
+      case 'csh': return P0(la); case 'csa': return P0(lh);
+      default: return null;
+    }
+  }
+  // Cote probable chez un bookmaker français (Winamax, Betclic…) : leur marge grossit sur les paris très probables
+  // (ex. 1,5 but à ~78 % payé 1,12). Estimation, pas une cote relevée.
+  const estFR = q => Math.max(1.01, Math.round(100 / (q * (1.05 + 0.3 * Math.max(0, q - 0.5)))) / 100);
+
   // Poids du bookmaker quand on mélange sa chance et la nôtre : plus fort sur les marchés à deux issues
   // (lignes principales, très suivies), moins sur les buteurs où sa marge est grande.
   const MKT_W = 0.65, MKT_W1 = 0.5;
@@ -119,6 +174,11 @@ App.spots = (() => {
         best = b;
         // Le marché sait des choses qu'on ignore (compositions, blessures) : on mélange sa chance et la nôtre.
         if (!o.noProb && b.q > 0 && b.q < 1) { const w = o.id.startsWith('sc:') ? MKT_W1 : MKT_W; o.mkt = b.q; o.p = (1 - w) * o.p + w * b.q; }
+      } else if (!o.noProb && S().id === 'football') {
+        // Pas de cote pour ce pari, mais des cotes sur le match : on en déduit la chance du marché et le prix probable.
+        const q = o.mq != null ? o.mq : impliedQ(m, o.id);
+        const sc = o.id.startsWith('sc:');
+        if (q > 0.01 && q < 0.99) { const w = sc ? MKT_W1 : MKT_W; o.mkt = q; o.p = (1 - w) * o.p + w * q; o.est = sc ? Math.max(1.01, Math.round(100 / (q * 1.2)) / 100) : estFR(q); }
       }
     }
     const fair = 1 / o.p;
@@ -145,7 +205,7 @@ App.spots = (() => {
     // On garde : les paris avec une vraie valeur, puis ceux que les données confirment (proba et fréquences ≥ 55 %),
     // et les joueurs. Les paris presque certains (cote juste < 1,25) ne rapportent rien : écartés.
     // Le bookmaker paie nettement moins que notre cote juste : pas une cote intéressante, on ne la montre pas.
-    const keep = out.filter(s => s.fair >= 1.25 && !(s.value != null && s.value < -0.04) && (
+    const keep = out.filter(s => s.fair >= 1.25 && !(s.value != null && s.value < -0.04) && !(s.est && s.est < s.fair * 0.88) && (
       (s.value != null && s.value >= VALUE) ||
       (PLAYER.has(s.cat) ? (s.p >= 0.3 || (s.hist && s.hist.m >= 2)) : s.p >= 0.55 && (s.agree == null || s.agree >= 0.55))));
     // Pas deux paris contraires (plus / moins, oui / non) : on garde le meilleur. opp = identifiant du contraire.
@@ -162,7 +222,7 @@ App.spots = (() => {
     const priced = s => s.fair >= 1.3 && !s.noProb && !s.weak && s.best && s.value >= TOP_VALUE && !(s.row && s.row.doubt) && (
       PLAYER.has(s.cat) ? s.p >= 0.3 && ((s.hist && s.hist.m >= 2) || (s.form && s.agree >= 0.5))
         : s.p >= 0.45 && (s.agree == null || s.agree >= 0.5));
-    const byStats = s => s.fair >= 1.3 && !s.noProb && !s.weak && !s.best && (
+    const byStats = s => s.fair >= 1.3 && !s.noProb && !s.weak && !s.best && !(s.est && s.est < s.target) && (
       PLAYER.has(s.cat) ? s.p >= 0.33 && ((s.hist && s.hist.m >= 2) || (s.form && s.agree >= 0.6))
         : s.p >= 0.6 && s.agree != null && s.agree >= 0.65 && s.ev.length >= 2 && s.ev.every(e => e.n && e.k / e.n >= 0.5));
     const top = pick.filter(priced).sort((a, b) => b.value - a.value)[0] || pick.find(byStats) || null;
@@ -514,7 +574,10 @@ App.spots = (() => {
         : { txt: `${p.g} but${p.g > 1 ? 's' : ''} en ${p.pm} match${p.pm > 1 ? 's' : ''} cette saison`, k: Math.min(p.g, p.pm), n: p.pm, plain: true });
       // Bonus quand le joueur a marqué dans au moins la moitié des face-à-face (2 au minimum).
       const bonus = hist && hist.m >= 2 && hist.m / nMeets >= 0.5 ? 0.12 : hist && hist.m >= 2 ? 0.06 : 0;
-      add({ id: 'sc:' + p.name, cat: 'Buteur', label: `${p.name} buteur`, p: p.any, player: p, T: p.T, side: p.side, hist, ev: ev.filter(e => !e.plain || e.n), bonus,
+      // Chance « du marché » : même part des buts de son équipe, mais avec les buts attendus selon les bookmakers.
+      const g = mktModel(m), lo = p.side === 'h' ? r.lh : r.la;
+      const mq = g && lo > 0.05 && p.any < 0.99 ? 1 - Math.pow(1 - p.any, (p.side === 'h' ? g.lh : g.la) / lo) : null;
+      add({ id: 'sc:' + p.name, mq, cat: 'Buteur', label: `${p.name} buteur`, p: p.any, player: p, T: p.T, side: p.side, hist, ev: ev.filter(e => !e.plain || e.n), bonus,
         // Agrégat juste pour le classement : le face-à-face compte, pas la saison.
         check: null });
     }
@@ -637,6 +700,7 @@ App.spots = (() => {
     ...(!s.noProb && s.raw != null && Math.abs(s.raw - s.p) > 0.0005 ? { r: Math.round(s.raw * 1000) / 1000 } : {}),
     ...(s.best ? { o: s.best.o, b: s.best.book.name } : {}),
     ...(s.mkt != null ? { q: Math.round(s.mkt * 1000) / 1000 } : {}),
+    ...(s.est ? { e: s.est } : {}),
     ...(s.hist && s.hist.m >= 2 ? { hot: 1 } : {}),
     ...(s.top ? { top: 1 } : {}),
   }));

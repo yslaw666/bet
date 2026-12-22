@@ -603,7 +603,7 @@ App.views = (() => {
       const price = good
         ? `<span class="sp-odd"><b>${U.fmt(s.best.o)}</b><small>${esc(s.best.book.name)}</small></span><span class="tag good">cote intéressante ${U.signedPct(s.value, 0)}</span>`
         : s.best ? `<span class="sp-odd"><b>${U.fmt(s.best.o)}</b><small>${esc(s.best.book.name)}</small></span><span class="tag">pas de valeur à cette cote</span>`
-        : `<span class="sp-odd"><b>${U.fmt(s.target)}</b><small>cote à viser</small></span>`;
+        : `<span class="sp-odd"><b>${U.fmt(s.target)}</b><small>cote à viser</small></span>${s.est ? `<span class="tag">chez un bookmaker français ≈ ${U.fmt(s.est)} (estimé)</span>` : ''}`;
       return `<div class="spot${good ? ' good' : ''}${s.hist && s.hist.m >= 2 ? ' hot' : ''}">
         <div class="sp-main">
           <span class="sp-cat">${esc(s.cat)}${s.hist && s.hist.m >= 2 ? ' · aime ce match' : ''}</span>
