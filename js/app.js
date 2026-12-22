@@ -17,7 +17,7 @@
     return { parts: h.split('/').filter(Boolean), q };
   }
 
-  const ROUTES = { matchs: 'matchs', match: 'match', classements: 'classements', bilan: 'bilan', equipe: 'equipe', reglages: 'reglages', paris: 'paris' };
+  const ROUTES = { matchs: 'matchs', match: 'match', classements: 'classements', bilan: 'bilan', equipe: 'equipe', reglages: 'reglages', paris: 'paris', jour: 'jour' };
   const TAB_OF = { match: 'matchs', equipe: 'classements' };
 
   App.render = () => {

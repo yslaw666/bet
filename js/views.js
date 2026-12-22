@@ -180,20 +180,44 @@ App.views = (() => {
       for (const x of rec.sp) { const j = App.spots.judge(x, sc, scd, m); if (j != null) { sn++; if (j) sk++; } }
     }
     return `<div class="story k-day">
-        ${up.length ? `<span class="st-n"><b>${withTop}/${up.length}</b><small>match${up.length > 1 ? 's' : ''} avec un pari du match</small></span>` : ''}
+        ${up.length ? `<span class="st-n"><b>${withTop}<i>/${up.length}</i></b><small>match${up.length > 1 ? 's' : ''} avec un pari du match</small></span>${C().meter(withTop / up.length)}
+        <a class="st-go" href="${link('/jour')}">Tous les paris du jour, tous sports →</a>` : ''}
         ${done.length ? `<span class="st-n"><b>${ok}/${done.length}</b><small>paris du match passés</small></span>${sn ? `<span class="st-n"><b>${sk}/${sn}</b><small>paris conseillés passés (${U.pct(sk / sn, 0)})</small></span>` : ''}
           <span class="hits sm">${done.map(x => `<a class="${x.ok ? 'y' : 'n'}" href="${link('/match/' + x.m.id, { t: 'ia' })}" data-tip="${esc(x.t.l)}|${esc(`${P().team(x.m.home).short || P().team(x.m.home).name} ${x.sc.h}-${x.sc.a} ${P().team(x.m.away).short || P().team(x.m.away).name}`)}" aria-label="${x.ok ? 'Pari passé' : 'Pari perdu'}">${x.ok ? '✓' : '✗'}</a>`).join('')}</span>` : ''}
       </div>`;
   }
 
+  // Visage d'un pari enregistré : photo du joueur (buteur, marqueur, joueur NBA), sinon logo de l'équipe concernée.
+  function pickFace(m, t, SP = P(), sid = S().id) {
+    const T = t.s === 'a' ? SP.team(m.away) : t.s === 'h' ? SP.team(m.home) : null;
+    const name = /^(sc|tr|pp):/.test(t.id) ? t.id.slice(3).split('>')[0] : null;
+    if (!name) return T ? badge(T) : '';
+    let photo = null;
+    try {
+      const same = (a, b) => App.spots.samePlayer(a, b);
+      if (sid === 'basket') {
+        const pn = (App.basketData && App.basketData.pn) || {};
+        const pid = Object.keys(pn).find(k => same(pn[k], name));
+        if (pid && SP.playerPhoto) photo = SP.playerPhoto(pid);
+      } else if (SP.scorersFor) {
+        const x = SP.scorersFor(t.s === 'a' ? m.away : m.home, sid === 'rugby' ? m : undefined);
+        const p = x && x.list.find(q => same(q.name, name));
+        photo = p && p.photo;
+      }
+    } catch (e) { /* pas de photo */ }
+    return avatar({ name, photo }, T || SP.team(m.home));
+  }
+
   function dayRecap(list, now) {
     const pulse = dayPulse(list, now);
     const tops = list.filter(m => P().status(m, now).s === 'upcoming').map(m => ({ m, t: topPick(m) })).filter(x => x.t && x.t.p)
-      .sort((a, b) => b.t.p - a.t.p).slice(0, 5);
+      .sort((a, b) => (b.t.o ? 1 : 0) - (a.t.o ? 1 : 0) || b.t.p - a.t.p).slice(0, 6);
     const items = tops.map(x => `<a class="story k-hi" href="${link('/match/' + x.m.id, { t: 'ia' })}">
-        <span><span class="cf cf-hi">✦ Pari du match</span></span>
-        <span class="st-n"><b>${esc(x.t.l)}</b></span>
-        <span class="st-m">${esc(P().team(x.m.home).name)} – ${esc(P().team(x.m.away).name)}<small>${U.pct(x.t.p, 0)} · à partir de ${U.fmt(x.t.f)} · ${U.time(x.m.kickoff)}</small></span></a>`);
+        <span class="st-top"><span class="cf cf-hi">✦ Pari du match</span><em>${U.time(x.m.kickoff)}</em></span>
+        <span class="st-pick">${pickFace(x.m, x.t)}<b>${esc(x.t.l)}</b></span>
+        <span class="st-m">${esc(P().team(x.m.home).name)} – ${esc(P().team(x.m.away).name)}</span>
+        <span class="st-k"><span><small>Chance</small><b>${U.pct(x.t.p, 0)}</b></span>${x.t.o
+          ? `<span class="hl"><small>${esc(x.t.b)}</small><b>${U.fmt(x.t.o)}</b></span>` : `<span class="hl soft"><small>À partir de</small><b>${U.fmt(x.t.f)}</b></span>`}</span></a>`);
     return items.length || pulse ? `<div class="stories" aria-label="À retenir">${pulse}${items.join('')}</div>` : '';
   }
   const DRAW_HINT = 0.29; // au-delà, le nul est presque aussi probable que la victoire d'une des deux équipes
@@ -1200,6 +1224,6 @@ App.views = (() => {
     // Petits composants partagés avec les autres pages (bilan.js, combo.js).
     aiCardFor: m => aiCard(m, Date.now()),
     h: { matchCard, matchPts, teamLink, link, badge, lgIcon, chips, leagueChips, empty, vclass, doubtTag, favBtn, matchRow, profit, avatar, aiCard, addBtn, formList,
-      formPills, probSplit, favPct, potmMini, probList, formBlock, rankCtx, diffBars },
+      formPills, probSplit, favPct, potmMini, pickFace, probList, formBlock, rankCtx, diffBars },
   };
 })();
