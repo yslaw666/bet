@@ -13,7 +13,7 @@ import * as VM from './volley-model.mjs';
 const PREVIOUS_URL = process.env.PREVIOUS_VOLLEY_URL;
 const OUT_DIR = new URL('../data/', import.meta.url);
 const DAY = 864e5;
-const T0 = Date.now(), BUDGET_MS = 4 * 60e3;
+const T0 = Date.now(), BUDGET_MS = 150e3;
 const overBudget = () => Date.now() - T0 > BUDGET_MS;
 const FULL_EVERY_MS = 12 * 3600e3;
 const AHEAD = 7 * DAY, SHOW_NEXT = 12 * DAY;
@@ -41,7 +41,8 @@ async function getJson(url) {
 async function tsdbGet(path) {
   for (let i = 0; ; i++) {
     try { return await getJson(TSDB + path); } catch (e) {
-      if (!/^429/.test(e.message) || i >= 2) throw e;
+      // Quota dépassé : on attend une minute, sauf si le temps manque (on finira au prochain passage).
+      if (!/^429/.test(e.message) || i >= 2 || Date.now() - T0 > BUDGET_MS - 70e3) throw e;
       log('  pause 65 s (quota TheSportsDB)');
       await sleep(65000);
     }
@@ -106,7 +107,8 @@ async function fetchLeague(L, now, prev, teams, state) {
   let done = 0;
   for (const r of rounds) {
     if (overBudget()) break;
-    const b = await tsdbGet(`eventsround.php?id=${L.tsdb}&r=${r}&s=${season}`);
+    let b;
+    try { b = await tsdbGet(`eventsround.php?id=${L.tsdb}&r=${r}&s=${season}`); } catch (e) { errors.push(`${L.name} : ${e.message.slice(0, 60)}`); break; }
     for (const e of (b && b.events) || []) {
       const m = tsdbMatch(L, e, teams);
       if (L.id === 'cl') m.cr = r;
@@ -133,7 +135,8 @@ async function prevSeasonOf(L, now, prev) {
   let r = c.next;
   for (; r <= L.rounds; r++) {
     if (overBudget()) break;
-    const b = await tsdbGet(`eventsround.php?id=${L.tsdb}&r=${r}&s=${key}`);
+    let b;
+    try { b = await tsdbGet(`eventsround.php?id=${L.tsdb}&r=${r}&s=${key}`); } catch (e) { break; }
     for (const e of (b && b.events) || []) {
       if (e.intHomeScore == null || e.intHomeScore === '') continue;
       const fh = Number(e.intHomeScore), fa = Number(e.intAwayScore);
