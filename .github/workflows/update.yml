@@ -78,6 +78,13 @@ jobs:
           export PREVIOUS_BASKET_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data/basket.json"
           timeout 480 node scripts/fetch-basket.mjs || (curl -fsS "$PREVIOUS_BASKET_URL" -o data/basket.json && node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync('data/basket.json','utf8'));delete d.prevSeason;delete d.full;fs.writeFileSync('data/basket.js','window.App=window.App||{};App.basketData='+JSON.stringify(d)+';\\n')")
 
+      # Volley (TheSportsDB) : même principe.
+      - name: Récupérer les matchs de volley
+        continue-on-error: true
+        run: |
+          export PREVIOUS_VOLLEY_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data/volley.json"
+          timeout 300 node scripts/fetch-volley.mjs || (curl -fsS "$PREVIOUS_VOLLEY_URL" -o data/volley.json && node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync('data/volley.json','utf8'));delete d.prevSeason;delete d.full;delete d.emblems;fs.writeFileSync('data/volley.js','window.App=window.App||{};App.volleyData='+JSON.stringify(d)+';\\n')")
+
       # Comptes / sauvegarde en ligne : on injecte l'URL et la clé publique Supabase depuis les secrets GitHub.
       # Vides = fonction désactivée, le site marche avec le seul stockage du navigateur.
       - name: Configurer Supabase (si secrets présents)

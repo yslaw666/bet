@@ -118,6 +118,7 @@ App.sportList = [
   { id: 'rugby', name: 'Rugby', icon: '🏉' },
   { id: 'tennis', name: 'Tennis', icon: '🎾' },
   { id: 'basket', name: 'Basket', icon: '🏀' },
+  { id: 'volley', name: 'Volley', icon: '🏐' },
 ];
 // Sport affiché : choisi dans l'en-tête et gardé dans le navigateur.
 App.sportId = (() => { try { return localStorage.getItem('yb.sport') || 'football'; } catch (e) { return 'football'; } })();

@@ -180,7 +180,7 @@ App.spots = (() => {
         const sc = o.id.startsWith('sc:');
         if (q > 0.01 && q < 0.99) { const w = sc ? MKT_W1 : MKT_W; o.mkt = q; o.p = (1 - w) * o.p + w * q; o.est = sc ? Math.max(1.01, Math.round(100 / (q * 1.2)) / 100) : estFR(q); }
       }
-      if (!best && !o.est && !o.noProb && (S().id === 'basket' || S().id === 'rugby')) {
+      if (!best && !o.est && !o.noProb && (S().id === 'basket' || S().id === 'rugby' || S().id === 'volley')) {
         // Basket et rugby : pas de cote pour ce pari. Cote probable chez un bookmaker français d'après notre chance
         // (marge plus forte sur les joueurs et marqueurs). En basket, nos points sont calés sur les lignes du bookmaker
         // quand on les a : l'estimation vaut alors comme celle du marché ; sinon c'est seulement un ordre d'idée.
@@ -252,6 +252,7 @@ App.spots = (() => {
     if (id === 'rugby') return rugbyBuild(m, now);
     if (id === 'basket') return basketBuild(m, now);
     if (id === 'tennis') return tennisBuild(m, now);
+    if (id === 'volley') return volleyBuild(m, now);
     return footBuild(m, now);
   }
 
@@ -498,6 +499,48 @@ App.spots = (() => {
     return { list, top, H, A, an, prof, faces: [], note: 'Pas de cotes de bookmaker pour le tennis sur le site : compare toi-même avec la « cote à viser ».' };
   }
 
+  // ---------- Volley : sets (3, 4 ou 5), handicaps de sets, score exact ----------
+  function volleyBuild(m, now) {
+    const H = P().team(m.home), A = P().team(m.away);
+    const an = S().analyse(m);
+    if (!an || !an.pred) return empty(H, A);
+    const fH = P().form(m.home, 10, m.kickoff), fA = P().form(m.away, 10, m.kickoff);
+    const hh = P().h2h(m.home, m.away, m.kickoff).slice(0, 8).map(x => ({ gf: x.home === m.home ? x.fh : x.fa, ga: x.home === m.home ? x.fa : x.fh }));
+    const out = [], add = adder(out, m);
+    const nm = T => T.nick || T.name;
+    const tot = x => x.gf + x.ga;
+    const sp = (h, a) => an.sets.filter(x => x.h === h && x.a === a).reduce((t, x) => t + x.p, 0);
+    const both = (f, g, txtH, txtA, hf) => [{ txt: txtH, ...freq(fH, f) }, { txt: txtA, ...freq(fA, g || f) }, ...h2hEv(hh, hf || f, 'Face-à-face')];
+    add({ id: 'o35s', opp: 'str', cat: 'Sets', label: 'Plus de 3,5 sets (match en 4 ou 5 sets)', p: an.nSets[4] + an.nSets[5],
+      ev: both(x => tot(x) > 3, null, `${nm(H)}, 10 derniers matchs`, `${nm(A)}, 10 derniers matchs`) });
+    add({ id: 'str', opp: 'o35s', cat: 'Sets', label: 'Match plié en 3 sets', p: an.nSets[3],
+      ev: both(x => tot(x) === 3, null, `${nm(H)}, 10 derniers matchs`, `${nm(A)}, 10 derniers matchs`) });
+    add({ id: 'full', cat: 'Sets', label: 'Match en 5 sets (tie-break)', p: an.nSets[5],
+      ev: both(x => tot(x) === 5, null, `${nm(H)}, 10 derniers matchs`, `${nm(A)}, 10 derniers matchs`) });
+    add({ id: 'set:h', opp: 'strha', cat: 'Sets', label: `${nm(H)} gagne au moins un set`, p: an.oneSet.h, side: 'h',
+      ev: both(x => x.gf >= 1, x => x.ga >= 1, `${nm(H)} en a gagné un, 10 derniers`, `${nm(A)} en a lâché un, 10 derniers`) });
+    add({ id: 'set:a', cat: 'Sets', label: `${nm(A)} gagne au moins un set`, p: an.oneSet.a, side: 'a',
+      ev: both(x => x.ga >= 1, x => x.gf >= 1, `${nm(H)} en a lâché un, 10 derniers`, `${nm(A)} en a gagné un, 10 derniers`, x => x.ga >= 1) });
+    add({ id: 'hch', grp: 'hc', cat: 'Handicap', label: `${nm(H)} −1,5 set (gagne 3-0 ou 3-1)`, p: an.hcap.h, side: 'h',
+      ev: both(x => x.gf - x.ga >= 2, x => x.ga - x.gf >= 2, `${nm(H)} l'a fait, 10 derniers`, `${nm(A)} l'a subi, 10 derniers`) });
+    add({ id: 'hca', grp: 'hc', cat: 'Handicap', label: `${nm(A)} −1,5 set (gagne 3-0 ou 3-1)`, p: an.hcap.a, side: 'a',
+      ev: both(x => x.ga - x.gf >= 2, x => x.gf - x.ga >= 2, `${nm(H)} l'a subi, 10 derniers`, `${nm(A)} l'a fait, 10 derniers`, x => x.ga - x.gf >= 2) });
+    add({ id: 'hcah', grp: 'hc', cat: 'Handicap', label: `${nm(A)} +1,5 set`, p: 1 - an.hcap.h, side: 'a',
+      ev: both(x => x.gf - x.ga < 2, x => x.ga - x.gf < 2, `${nm(H)} n'a pas gagné largement, 10 derniers`, `${nm(A)} a tenu, 10 derniers`) });
+    add({ id: 'hcha', grp: 'hc', cat: 'Handicap', label: `${nm(H)} +1,5 set`, p: 1 - an.hcap.a, side: 'h',
+      ev: both(x => x.ga - x.gf < 2, x => x.gf - x.ga < 2, `${nm(H)} a tenu, 10 derniers`, `${nm(A)} n'a pas gagné largement, 10 derniers`, x => x.ga - x.gf < 2) });
+    for (const [hs, as] of [[3, 0], [3, 1], [3, 2], [0, 3], [1, 3], [2, 3]]) {
+      const homeWin = hs === 3, w = homeWin ? H : A, l = homeWin ? as : hs;
+      add({ id: `x${hs}${as}`, grp: 'exact', cat: 'Score exact', label: `${nm(w)} gagne 3-${l}`, p: sp(hs, as), side: homeWin ? 'h' : 'a',
+        ev: both(x => (homeWin ? x.gf === 3 && x.ga === l : x.ga === 3 && x.gf === l), x => (homeWin ? x.ga === 3 && x.gf === l : x.gf === 3 && x.ga === l),
+          `${nm(H)}, 10 derniers`, `${nm(A)}, 10 derniers`) });
+    }
+    const { list, top } = finish(out);
+    const prof = [['Set gagné', `${U.pct(an.s, 0)} – ${U.pct(1 - an.s, 0)}`], ['En 4 ou 5 sets', U.pct(an.nSets[4] + an.nSets[5], 0)]];
+    if (hh.length) prof.push(['Face-à-face', `${hh.filter(x => x.gf > x.ga).length}–${hh.filter(x => x.ga > x.gf).length}`]);
+    return { list, top, H, A, an, prof, faces: [], note: 'Pas de cotes de bookmaker pour le volley sur le site : cote française estimée, compare avec la « cote à viser ».' };
+  }
+
   function footBuild(m, now = Date.now()) {
     const H = P().team(m.home), A = P().team(m.away);
     const an = S().analyse(m);
@@ -644,6 +687,17 @@ App.spots = (() => {
     }
     const tries = m && m.tries ? m.tries : null;
     if (s.id === 'b3') return tries ? tries.h >= 3 && tries.a >= 3 : null;
+    // Volley : sets et handicaps (sc = sets gagnés).
+    if (m && /^v\d/.test(m.id)) {
+      if (Math.max(sc.h, sc.a) !== 3) return null;
+      if (s.id === 'o35s') return t > 3;
+      if (s.id === 'hch') return sc.h - sc.a >= 2;
+      if (s.id === 'hca') return sc.a - sc.h >= 2;
+      if (s.id === 'hcah') return sc.h - sc.a < 2;
+      if (s.id === 'hcha') return sc.a - sc.h < 2;
+      const x = /^x(\d)(\d)$/.exec(s.id);
+      if (x) return sc.h === +x[1] && sc.a === +x[2];
+    }
     // Tennis : sets (sc = sets gagnés).
     if (m && /^(set:[ha]|full|str|str[ha])$/.test(s.id)) {
       // Abandon ou forfait : pari annulé. Le nombre de sets gagnants se lit sur le score final.

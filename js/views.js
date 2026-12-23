@@ -833,6 +833,7 @@ App.views = (() => {
     const side = m.home === teamId ? 'home' : 'away';
     const pf = side === 'home' ? m.fh : m.fa, pa = side === 'home' ? m.fa : m.fh;
     if (S().id === 'basket') return pf > pa ? 1 : 0;
+    if (S().id === 'volley') return pf === 3 ? (pa === 2 ? 2 : 3) : pf === 2 && pa === 3 ? 1 : 0;
     if (S().id !== 'rugby') return pf > pa ? 3 : pf === pa ? 1 : 0;
     const b = P().bonus ? P().bonus(m, side) : { bo: 0, bd: 0 };
     return (pf > pa ? 4 : pf === pa ? 2 : 0) + (b.bo || 0) + (b.bd || 0);

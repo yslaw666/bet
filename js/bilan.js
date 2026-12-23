@@ -214,7 +214,7 @@
     const sc = all.filter(x => /^(sc|tr|pp):/.test(x.s.id)).slice(-14).reverse();
     const sid = S().id;
     const who = { football: ['Derniers buteurs conseillés', 'ont marqué'], rugby: ['Derniers marqueurs d’essais conseillés', 'ont marqué un essai'], basket: ['Derniers joueurs conseillés', 'ont passé leur ligne de points'] }[sid] || ['Derniers joueurs conseillés', 'passés'];
-    const sub = { football: 'buts, buteurs…', rugby: 'points, essais, bonus, marqueurs…', basket: 'total, handicaps, points des joueurs…', tennis: 'sets…' }[sid] || '';
+    const sub = { football: 'buts, buteurs…', rugby: 'points, essais, bonus, marqueurs…', basket: 'total, handicaps, points des joueurs…', tennis: 'sets…', volley: 'sets, handicaps, score exact…' }[sid] || '';
     const P_ = P();
     return `<div class="sec-h"><h2>Nos paris à repérer</h2><span>${sub} enregistrés avant le match, vérifiés après</span></div>
     <div class="bento">
