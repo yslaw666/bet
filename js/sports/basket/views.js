@@ -17,7 +17,20 @@
     return `<table class="sets"><thead><tr><th></th>${m.qs[0].map((_, i) => `<th>${lbl(i)}</th>`).join('')}</tr></thead><tbody>
       <tr><th>${esc(H.short || H.name)}</th>${m.qs[0].map((x, i) => cell(x, m.qs[1][i])).join('')}</tr>
       <tr><th>${esc(A.short || A.name)}</th>${m.qs[1].map((x, i) => cell(x, m.qs[0][i])).join('')}</tr></tbody></table>
-      ${m.ot ? `<p class="mute small center">Après ${m.ot > 1 ? m.ot + ' prolongations' : 'prolongation'}</p>` : ''}`;
+      ${m.ot ? `<p class="mute small center">Après ${m.ot > 1 ? m.ot + ' prolongations' : 'prolongation'}</p>` : ''}
+      ${topScorers(m, H, A)}`;
+  }
+  // Match joué : les meilleurs marqueurs de chaque équipe (feuille de match ESPN, NBA seulement pour l'instant).
+  function topScorers(m, H, A) {
+    const b = P().box && P().box(m.id);
+    if (!b || !b.length) return '';
+    const col = (side, T) => {
+      const rows = b.filter(r => r[0] === side).sort((x, y) => y[3] - x[3]).slice(0, 5);
+      return `<div class="bx-col"><h4>${esc(T.short || T.name)}</h4>${rows.map(([, pid, min, pts]) => `<div class="bx-r">
+        <img class="ava" src="${esc(P().playerPhoto(pid))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+        <span class="bx-n">${esc(P().playerName(pid) || '?')}<small>${min} min</small></span><b>${pts}<small> pts</small></b></div>`).join('')}</div>`;
+    };
+    return `<div class="bx"><p class="bx-t">Meilleurs marqueurs</p><div class="bx-g">${col(0, H)}${col(1, A)}</div></div>`;
   }
 
   // Ligne face à face (même présentation que le tennis) : le meilleur côté en vert.

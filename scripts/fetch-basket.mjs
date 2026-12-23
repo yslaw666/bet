@@ -213,6 +213,12 @@ async function main() {
   try { matches = matches.concat(await fetchNba(now, prev, teams)); }
   catch (e) { errors.push(`NBA : ${e.message}`); matches = matches.concat(((prev && prev.matches) || []).filter(m => m.league === 'nba')); }
   try { prevSeason.nba = await nbaPrevSeason(now, prev); } catch (e) { errors.push(`NBA saison dernière : ${e.message}`); }
+  // Feuilles de match NBA tout de suite (ESPN, rapide) : avant, elles venaient après les pauses de TheSportsDB
+  // et le temps manquait toujours, si bien qu'aucune n'était jamais lue. Budget à part : 90 s au plus.
+  let boxes = { box: (prev && prev.box) || {}, pn: (prev && prev.pn) || {} };
+  { const t0 = Date.now();
+    try { boxes = await addBoxes(matches, prev, getJson, { log, overBudget: () => Date.now() - t0 > 90e3, perRun: +(process.env.BOX_PER_RUN || 150) }); }
+    catch (e) { errors.push(`Feuilles de match NBA : ${e.message}`); } }
   let injuries = (prev && prev.injuries) || {};
   try { injuries = await nbaInjuries(); } catch (e) { errors.push(`Blessés NBA : ${e.message}`); }
 
@@ -296,8 +302,7 @@ async function main() {
     teams, matches, preds, injuries, h2h, prevSeason, full: state.full, model,
   };
   // Points des joueurs NBA (feuilles de match ESPN), puis les paris à repérer enregistrés avant chaque match.
-  try { Object.assign(data, await addBoxes(matches, prev, getJson, { log, overBudget, perRun: +(process.env.BOX_PER_RUN || 150) })); }
-  catch (e) { errors.push(`Feuilles de match NBA : ${e.message}`); data.box = (prev && prev.box) || {}; data.pn = (prev && prev.pn) || {}; }
+  Object.assign(data, boxes);
   try { await addSpots(data, prev, now, log, 'basket'); } catch (e) { errors.push(`Paris à repérer : ${e.message}`); }
   await mkdir(OUT_DIR, { recursive: true });
   // La saison dernière ne sert qu'au script : elle reste dans basket.json (relu au passage suivant), pas dans basket.js.

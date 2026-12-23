@@ -359,7 +359,7 @@ App.views = (() => {
     <section class="card mhead">${matchHead(m, H, A, L, sc, now)}
       ${S().views && S().views.headEvents ? S().views.headEvents(m, H, A, now) : ''}
       ${goals.length ? `<ul class="goals">${goals.map(g =>
-        `<li class="${g.side}"><b>${g.min}'</b> ⚽ But ${esc((g.side === 'home' ? H : A).name)}</li>`).join('')}</ul>` : ''}
+        `<li class="${g.side}"><b>${g.min}'</b> ⚽ ${g.p ? `${g.pen ? 'Penalty' : 'But'} · ${esc(g.p)} <span class="mute">(${esc((g.side === 'home' ? H : A).short || (g.side === 'home' ? H : A).name)})</span>` : `But ${esc((g.side === 'home' ? H : A).name)}`}</li>`).join('')}</ul>` : ''}
     </section>`;
 
     html += chips(tabs, tab, id => link('/match/' + m.id, { t: id }));

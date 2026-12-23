@@ -180,6 +180,8 @@ function summarize(goalLog, data, now) {
     const g = (byPair.get(m.home + '|' + m.away) || []).find(x => Math.abs(x.t - m.kickoff) < 36 * 3600e3);
     if (!g) continue;
     scored[m.id] = [...new Set(g.goals.map(([side, name]) => (side ? 'a:' : 'h:') + name))];
+    // Déroulé du match pour la page du match : minute, équipe, buteur (p = penalty).
+    m.goals = g.goals.map(([side, name, min, pen]) => ({ side: side ? 'away' : 'home', min, p: name, ...(pen ? { pen: 1 } : {}) })).sort((a, b) => a.min - b.min);
   }
 
   const vs = {};

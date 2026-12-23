@@ -57,7 +57,7 @@ App.footballCore = data => {
     if (!m.goals) return [];
     const st = status(m, now);
     if (st.s === 'upcoming' || st.s === 'off') return [];
-    return m.goals.filter(g => g.min <= st.min);
+    return st.s === 'ft' ? m.goals : m.goals.filter(g => g.min <= st.min);
   }
 
   // Terminé avant l'instant t (et donc connu à ce moment-là).
