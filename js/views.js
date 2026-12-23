@@ -407,7 +407,8 @@ App.views = (() => {
     if (S().headTiles && an) tiles.push(...S().headTiles(m, H, A, an));
     const prob = p1 != null && p2 != null ? `<div class="mh-prob">
         <div class="mh-pn"><b class="h">${pct3(p1, pX, p2)[0]}</b>${pX > 0.005 ? `<span><b>${pct3(p1, pX, p2)[1]}</b>nul</span>` : '<span></span>'}<b class="a">${pct3(p1, pX, p2)[2]}</b></div>
-        ${probSplit(H, A, p1, pX, p2, { thin: true, focus: true })}</div>` : '';
+        ${probSplit(H, A, p1, pX, p2, { thin: true, focus: true })}
+        ${an.market && an.market['1'] != null && an.model && an.model['1'] != null ? `<p class="mh-src">Chances des bookmakers (marge retirée) · notre modèle : ${pct3(an.model['1'], an.model.X || 0, an.model['2']).join(' / ')}</p>` : ''}</div>` : '';
     return `<div class="mh-tags"><span class="tag">${lgIcon(L)} ${esc(L.name)}</span>${rl ? `<span class="tag">${esc(rl)}</span>` : ''}</div>
       <div class="mh-board">${team(H, 'h')}<div class="mh-mid">${mid}</div>${team(A, 'a')}</div>
       ${prob}

@@ -70,9 +70,10 @@
     return out;
   }
 
-  // Poids du modèle face au marché : les bookmakers se trompent rarement de beaucoup, et le modèle
-  // ne connaît que la saison en cours. On ne garde donc qu'un quart de son avis.
-  const MODEL_WEIGHT = 0.25;
+  // Poids du modèle face au marché. Quand des cotes existent, on affiche la chance des bookmakers
+  // (médiane, marge retirée), comme les applis de paris : ils connaissent blessés et compositions.
+  // Notre modèle reste visible à part (« notre modèle ») et sert à repérer les écarts.
+  const MODEL_WEIGHT = 0;
   // Au-delà de cet écart entre modèle et marché, le pari est signalé « à vérifier ».
   const DOUBT_GAP = 0.15;
 

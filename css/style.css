@@ -1257,3 +1257,5 @@ footer .cred { color: var(--ink3); opacity: .8; }
 .bx-r b { font: 800 16px/1 var(--font); font-variant-numeric: tabular-nums; }
 .bx-r b small { font-size: 10px; font-weight: 600; color: var(--ink3); }
 @media (max-width: 520px) { .bx-g { gap: 10px; } .bx-r { grid-template-columns: 24px minmax(0, 1fr) auto; gap: 6px; } .bx-r .ava { width: 24px; height: 24px; } .bx-n { font-size: 12px; } }
+
+.mh-src { margin: 8px 0 0; font-size: 11.5px; color: var(--ink3); text-align: center; }
