@@ -202,6 +202,106 @@ function restInfo(list, m) {
   return [f(m.home), f(m.away)];
 }
 
+
+// ---------- Cotes Euroligue / Betclic Élite : The Odds API ----------
+// Une fois toutes les 12 h par championnat qui a un match dans les 2 jours (3 crédits par relevé).
+// Même format que les lignes NBA d'ESPN (m.bl) : le site s'en sert tel quel.
+const ODDS_KEY = process.env.ODDS_API_KEY;
+// Bookmakers français d'abord (Winamax, Betclic…) ; européens seulement s'ils n'ont rien.
+const ODDS_REGIONS = (process.env.BASKET_ODDS_REGIONS || 'fr,eu').split(',');
+const ODDS_EVERY_MS = 12 * 3600e3, ODDS_RESERVE = 60;
+const ODDS_RX = { euro: /euroleague/i, lnb: /france|lnb|pro a|betclic/i };
+const BOOK_PREF = ['winamax_fr', 'betclic_fr', 'unibet_fr', 'betclic', 'unibet_eu', 'pinnacle'];
+const ALIAS = [[/\b(ldlc )?asvel\b/, 'lyon villeurbanne'], [/\bred star\b/, 'crvena zvezda'], [/\bmunich\b/, 'munchen'], [/\b(ea7 )?(emporio )?armani( milan)?\b|\bmilan\b/, 'olimpia milano'],
+  [/\bjda\b/, 'dijon'], [/\bjl bourg\b/, 'bourg en bresse'], [/\bpau( lacq orthez)?\b/, 'elan bearnais'], [/\bbcm\b/, 'gravelines dunkerque']];
+const normName = x => { let s = String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); for (const [r, v] of ALIAS) s = s.replace(r, v); return s; };
+const STOPW = new Set(['basket', 'basketball', 'baloncesto', 'bc', 'bk', 'kk', 'club', 'fc', 'pallacanestro', 'as', 'cb', 'the']);
+const toks = x => { const a = normName(x).split(' ').filter(Boolean); const k = a.filter(w => !STOPW.has(w)); return new Set(k.length ? k : a); };
+function similar(a, b) {
+  const A = toks(a), B = toks(b);
+  let n = 0;
+  for (const w of A) if (B.has(w)) n++; else for (const v of B) if (w.length >= 4 && v.length >= 4 && (w.startsWith(v) || v.startsWith(w))) { n += 0.7; break; }
+  return n / Math.min(A.size, B.size);
+}
+const mode = xs => { const c = new Map(); for (const x of xs) c.set(x, (c.get(x) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0]; };
+function linesOf(ev) {
+  const sL = [], tL = [];
+  for (const bk of ev.bookmakers || []) for (const mk of bk.markets || []) {
+    if (mk.key === 'spreads') { const h = mk.outcomes.find(x => x.name === ev.home_team); if (h) sL.push(h.point); }
+    if (mk.key === 'totals') { const o = mk.outcomes.find(x => x.name === 'Over'); if (o) tL.push(o.point); }
+  }
+  const s = mode(sL), t = mode(tL);
+  let best = null;
+  for (const bk of ev.bookmakers || []) {
+    const o = { bk: bk.title, t: null, to: [null, null], s: null, so: [null, null], ml: [null, null] };
+    for (const mk of bk.markets || []) for (const x of mk.outcomes) {
+      if (mk.key === 'h2h') { if (x.name === ev.home_team) o.ml[0] = x.price; else if (x.name === ev.away_team) o.ml[1] = x.price; }
+      if (mk.key === 'spreads' && s != null) { if (x.name === ev.home_team && x.point === s) o.so[0] = x.price; if (x.name === ev.away_team && x.point === -s) o.so[1] = x.price; }
+      if (mk.key === 'totals' && t != null && x.point === t) { if (x.name === 'Over') o.to[0] = x.price; if (x.name === 'Under') o.to[1] = x.price; }
+    }
+    if (o.to[0] && o.to[1]) o.t = t;
+    if (o.so[0] && o.so[1]) o.s = s;
+    const score = (o.t != null) + (o.s != null) + (o.ml[0] ? 0.5 : 0) + (BOOK_PREF.includes(bk.key) ? (BOOK_PREF.length - BOOK_PREF.indexOf(bk.key)) / 100 : 0);
+    if (o.t != null || o.s != null) if (!best || score > best.score) best = { score, o };
+  }
+  return best && best.o;
+}
+async function addOdds(matches, teams, prev, now) {
+  const st = { fetched: { ...((prev && prev.oddsFetched) || {}) }, remaining: prev ? prev.oddsRemaining ?? null : null, keys: (prev && prev.oddsKeys) || null, keysAt: (prev && prev.oddsKeysAt) || 0 };
+  // Lignes déjà relevées : gardées d'un passage à l'autre (les matchs TheSportsDB sont recréés à chaque fois).
+  const kept = (prev && prev.oddsBl) || {};
+  const bl = {};
+  for (const m of matches) if (m.league !== 'nba' && m.status === 'upcoming' && kept[m.id]) { m.bl = kept[m.id]; bl[m.id] = kept[m.id]; }
+  if (!ODDS_KEY) { log('ODDS_API_KEY absente : pas de cotes Euroligue.'); return { ...st, bl }; }
+  // Crédits restants les plus récents : ceux du football (relevés juste avant dans la même mise à jour).
+  try { const f = JSON.parse(await readFile(new URL('football.json', OUT_DIR), 'utf8')); if (Number.isFinite(f.oddsRemaining) && f.updated > (prev ? prev.updated || 0 : 0)) st.remaining = f.oddsRemaining; } catch { /* pas de foot local */ }
+  const q = `apiKey=${encodeURIComponent(ODDS_KEY)}`;
+  try {
+    if (!st.keys || now - st.keysAt > 864e5) {
+      const list = (await getJson(`https://api.the-odds-api.com/v4/sports/?${q}`)) || [];
+      const bb = list.filter(x => /basketball/i.test(x.group || '') || /^basketball_/.test(x.key || ''));
+      st.keys = {};
+      for (const L of LEAGUES) if (ODDS_RX[L.id]) { const x = bb.find(y => ODDS_RX[L.id].test(`${y.title} ${y.description} ${y.key}`)); if (x) st.keys[L.id] = x.key; }
+      st.keysAt = now;
+      log(`Cotes basket disponibles : ${bb.map(x => x.title).join(', ') || 'aucune'}`);
+    }
+  } catch (e) { errors.push(`Cotes basket (liste) : ${e.message}`); }
+  for (const L of LEAGUES) {
+    const key = st.keys && st.keys[L.id];
+    if (!key) continue;
+    const up = matches.filter(m => m.league === L.id && m.status === 'upcoming' && m.kickoff > now);
+    const soon = up.some(m => m.kickoff < now + 2 * DAY);
+    if (!soon || (st.fetched[L.id] && now - st.fetched[L.id] < ODDS_EVERY_MS)) continue;
+    if (st.remaining != null && st.remaining < ODDS_RESERVE) { log(`${L.name} : cotes non relevées (crédits gardés pour le football)`); continue; }
+    for (const region of ODDS_REGIONS) try {
+      const r = await fetch(`https://api.the-odds-api.com/v4/sports/${key}/odds/?${q}&regions=${encodeURIComponent(region)}&markets=h2h,spreads,totals&oddsFormat=decimal&dateFormat=iso`);
+      if (!r.ok) throw new Error(`${r.status}`);
+      const left = Number(r.headers.get('x-requests-remaining'));
+      if (Number.isFinite(left)) st.remaining = left;
+      const events = await r.json();
+      let n = 0;
+      for (const ev of events || []) {
+        const t = Date.parse(ev.commence_time);
+        let best = null;
+        for (const m of up) {
+          if (Math.abs(m.kickoff - t) > 4 * 3600e3) continue;
+          const h = similar(teams[m.home].name, ev.home_team), w = similar(teams[m.away].name, ev.away_team);
+          if (h < 0.4 || w < 0.4) continue;
+          const sc = h + w;
+          if (!best || sc > best.sc) best = { m, sc };
+        }
+        if (!best || best.sc < 0.9) { log(`  cotes non rattachées : ${ev.home_team} – ${ev.away_team}`); continue; }
+        const o = linesOf(ev);
+        if (o) { best.m.bl = o; bl[best.m.id] = o; n++; }
+      }
+      st.fetched[L.id] = now;
+      log(`${L.name} : cotes (${region}) de ${n}/${(events || []).length} matchs (crédits restants : ${st.remaining})`);
+      if (n) break;
+    } catch (e) { errors.push(`${L.name} (cotes ${region}) : ${e.message}`); break; }
+  }
+  return { ...st, bl };
+}
+
 async function main() {
   const now = Date.now();
   const prev = await loadPrevious();
@@ -239,6 +339,8 @@ async function main() {
   }
   for (const m of matches) for (const k of [m.home, m.away]) if (teams[k] && !teams[k].league) teams[k].league = m.league;
   matches.sort((a, b) => a.kickoff - b.kickoff);
+  let odds = {};
+  try { odds = await addOdds(matches, teams, prev, now); } catch (e) { errors.push(`Cotes basket : ${e.message}`); }
 
   // Pronostics : à venir avec les notes actuelles ; déjà joués (cette saison) avec les seuls matchs d'avant.
   const oldPreds = (prev && prev.preds) || {};
@@ -300,6 +402,7 @@ async function main() {
     demo: false, sport: 'basket', updated: now, alerts: alerts.concat(((prev && prev.alerts) || []).filter(a => now - a.at < DAY)), errors,
     leagues: LEAGUES.map(({ id, name, country, emblem }) => ({ id, name, country, ...(emblem ? { emblem } : {}) })),
     teams, matches, preds, injuries, h2h, prevSeason, full: state.full, model,
+    oddsBl: odds.bl || {}, oddsFetched: odds.fetched, oddsRemaining: odds.remaining, oddsKeys: odds.keys, oddsKeysAt: odds.keysAt,
   };
   // Points des joueurs NBA (feuilles de match ESPN), puis les paris à repérer enregistrés avant chaque match.
   Object.assign(data, boxes);

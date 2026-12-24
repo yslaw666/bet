@@ -466,7 +466,7 @@ App.spots = (() => {
     const prof = [['Points prévus', `${Math.round(an.mu.h)} – ${Math.round(an.mu.a)}`], ['Total prévu', String(Math.round(an.total))], ['Écart prévu', `${an.margin > 0 ? '+' : '−'}${f1(Math.abs(an.margin))} ${nm(H)}`]];
     if (hh.length) prof.push(['Face-à-face', `${hh.length} · ${f1(hh.reduce((t, x) => t + x.gf + x.ga, 0) / hh.length)} pts`]);
     return { list, top, H, A, an, prof, faces,
-      note: `${m.bl ? `Cotes ${m.bl.bk} (via ESPN) pour la ligne principale du total et du handicap ; pour les autres lignes, compare avec la « cote à viser ».` : 'Pas encore de cote de bookmaker pour ce match : compare toi-même avec la « cote à viser ».'}${m.league === 'nba' ? ' Points des joueurs : feuilles de match ESPN de la saison.' : ' Points des joueurs : NBA seulement.'}` };
+      note: `${m.bl ? `Cotes ${m.bl.bk}${m.league === 'nba' ? ' (via ESPN)' : ''} pour la ligne principale du total et du handicap ; pour les autres lignes, compare avec la « cote à viser ».` : 'Pas encore de cote de bookmaker pour ce match : compare toi-même avec la « cote à viser ».'}${m.league === 'nba' ? ' Points des joueurs : feuilles de match ESPN de la saison.' : ' Points des joueurs : NBA seulement.'}` };
   }
 
   // ---------- Tennis : sets ----------

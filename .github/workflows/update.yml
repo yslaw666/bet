@@ -74,6 +74,8 @@ jobs:
       # Basket (NBA par ESPN, Betclic Élite et Euroligue par TheSportsDB).
       - name: Récupérer les matchs de basket
         continue-on-error: true
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
         run: |
           export PREVIOUS_BASKET_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data/basket.json"
           timeout 480 node scripts/fetch-basket.mjs || (curl -fsS "$PREVIOUS_BASKET_URL" -o data/basket.json && node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync('data/basket.json','utf8'));delete d.prevSeason;delete d.full;fs.writeFileSync('data/basket.js','window.App=window.App||{};App.basketData='+JSON.stringify(d)+';\\n')")
