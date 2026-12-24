@@ -268,8 +268,9 @@ async function addOdds(matches, teams, prev, now) {
       log(`Cotes basket : ${Object.entries(st.keys).map(([k, v]) => k + ' → ' + v).join(', ') || 'ni Euroligue ni Betclic Élite'} (${bb.length} compétitions de basket chez The Odds API)`);
     }
   } catch (e) { errors.push(`Cotes basket (liste) : ${e.message}`); }
+  const KNOWN = { euro: 'basketball_euroleague' }; // clé habituelle si la liste ne la donne pas
   for (const L of LEAGUES) {
-    const key = st.keys && st.keys[L.id];
+    const key = (st.keys && st.keys[L.id]) || KNOWN[L.id];
     if (!key) continue;
     const up = matches.filter(m => m.league === L.id && m.status === 'upcoming' && m.kickoff > now);
     const soon = up.some(m => m.kickoff < now + 2 * DAY);
