@@ -103,6 +103,16 @@ async function fetchLeague(L, now, prev, teams, state) {
   for (const m of old) { const k = L.id === 'cl' ? m.cr : m.round; if (k == null) continue; const v = seen.get(k); seen.set(k, (v == null || v) && m.status === 'ft' && m.kickoff < now - 2 * DAY); }
   for (const [k, v] of seen) if (v) settled.add(k);
   const rounds = full ? all.filter(r => !settled.has(r)) : L.id === 'cl' ? all.filter(r => r > 0 && !settled.has(r)) : [...new Set(near.map(m => m.round).filter(Boolean))];
+  // Rien d'enregistré pour ce championnat : on commence par la prochaine journée et celles autour
+  // (les pronostics des prochains matchs arrivent ainsi dès le premier passage).
+  if (full && !old.length && L.id !== 'cl') {
+    try {
+      const nx = await tsdbGet(`eventsnextleague.php?id=${L.tsdb}`);
+      const r0 = Number(((nx && nx.events) || [])[0]?.intRound);
+      if (r0) rounds.sort((a, b) => Math.abs(a - r0 + 0.4) - Math.abs(b - r0 + 0.4));
+      await sleep(2100);
+    } catch { /* ordre normal */ }
+  }
   const byId = new Map(old.map(m => [m.id, m]));
   let done = 0;
   for (const r of rounds) {
