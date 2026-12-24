@@ -120,24 +120,25 @@ App.views = (() => {
   // Petite carte « Le pari du match » (onglets Analyse) : à la place du favori, qui n'intéresse pas le parieur.
   function potmMini(m, H, A, now = Date.now()) {
     let t = null;
-    const rec = topPick(m);
-    if (P().status(m, now).s !== 'upcoming' && rec) t = { label: rec.l, p: rec.p, target: rec.f, side: rec.s, o: rec.o, b: rec.b };
-    else if (App.spots) { try { const X = App.spots.build(m, now); if (X.top) t = { label: X.top.label, p: X.top.p, target: X.top.target, side: X.top.side, o: X.top.best && X.top.best.o, b: X.top.best && X.top.best.book.name }; } catch (e) { /* pas assez de données */ } }
-    const ok = t ? topOk(m, now) : null;
+    const rec = topPick(m, true);
+    if (P().status(m, now).s !== 'upcoming' && rec) t = { label: rec.l, p: rec.p, target: rec.f, side: rec.s, o: rec.o, b: rec.b, w: !rec.top, e: rec.e };
+    else if (App.spots) { try { const X = App.spots.build(m, now); const Y = X.top || X.watch; if (Y) t = { label: Y.label, p: Y.p, target: Y.target, side: Y.side, o: Y.best && Y.best.o, b: Y.best && Y.best.book.name, w: !X.top, e: Y.est }; } catch (e) { /* pas assez de données */ } }
+    const ok = t && !t.w ? topOk(m, now) : null;
     const go = `<a class="hero-s" href="${link('/match/' + m.id, { t: 'ia' })}">Voir tous les paris à repérer →</a>`;
     if (!t) return `<section class="card pad c5 b-verdict"><span class="kicker">✦ Le pari du match</span><div class="hero-t">Rien à jouer</div><span class="hero-s">Aucun pari n'est payé plus cher que ce qu'il vaut, ou pas de cote de bookmaker.</span>${go}</section>`;
     const T = t.side === 'a' ? A : t.side === 'h' ? H : null;
-    return `<section class="card pad c5 b-verdict"><span class="kicker">✦ Le pari du match${ok != null ? ` · ${ok ? 'passé ✓' : 'perdu ✗'}` : ''}</span>
+    return `<section class="card pad c5 b-verdict"><span class="kicker">${t.w ? '👀 À surveiller' : '✦ Le pari du match'}${ok != null ? ` · ${ok ? 'passé ✓' : 'perdu ✗'}` : ''}</span>
       <div class="hero-t">${T ? badge(T) : ''}${esc(t.label)}</div>
       <div class="hero-n">${t.p != null ? U.pct(t.p, 0) : '–'}<small class="u"> de chance</small></div>
       ${t.p != null ? C().meter(t.p, { big: true }) : ''}
-      <span class="hero-s">${t.o ? `<b>${U.fmt(t.o)}</b> chez ${esc(t.b)}` : `à jouer à partir de <b>${U.fmt(t.target)}</b>`}</span>${go}</section>`;
+      <span class="hero-s">${t.o ? `<b>${U.fmt(t.o)}</b> chez ${esc(t.b)}` : t.w ? `rentable seulement à partir de <b>${U.fmt(t.target)}</b>${t.e ? ` · cote probable ≈ ${U.fmt(t.e)}` : ''}` : `à jouer à partir de <b>${U.fmt(t.target)}</b>`}</span>${go}</section>`;
   }
 
   // Le pari du match enregistré avant le match (scripts/preds.mjs), et s'il est passé une fois le match joué.
-  function topPick(m) {
+  // withWatch : à défaut de pari du match, le pari « à surveiller » (affichage seulement, pas compté au bilan).
+  function topPick(m, withWatch) {
     const rec = P().pred ? P().pred(m.id) : null;
-    return rec && rec.sp ? rec.sp.find(x => x.top) || null : null;
+    return rec && rec.sp ? rec.sp.find(x => x.top) || (withWatch && rec.sp.find(x => x.w)) || null : null;
   }
   function topOk(m, now) {
     const t = topPick(m), sc = t ? P().score(m, now) : null;
@@ -158,7 +159,7 @@ App.views = (() => {
     const k = rest.filter(j => j.ok).length;
     return `<div class="mc-bets">
       <div class="mb-top${top ? (top.ok ? ' y' : top.ok === false ? ' n' : '') : ' none'}"><small>✦ Pari du match</small>
-        ${top ? `<b>${esc(top.x.l)}</b>${mark(top.ok)}<em>${top.x.p != null ? U.pct(top.x.p, 0) + ' · ' : ''}cote ${U.fmt(top.x.o || top.x.f)}</em>` : '<b>Rien à jouer</b>'}</div>
+        ${top ? `<b>${esc(top.x.l)}</b>${mark(top.ok)}<em>${top.x.p != null ? U.pct(top.x.p, 0) + ' · ' : ''}${top.x.o ? `cote ${U.fmt(top.x.o)}` : `à viser ${U.fmt(top.x.f)}`}</em>` : '<b>Rien à jouer</b>'}</div>
       ${rest.length ? `<div class="mb-rest"><small>Paris à repérer : <b>${k}/${rest.length}</b> passés</small>
         <span>${rest.map(j => `<i class="mb-d ${j.ok ? 'y' : 'n'}" title="${esc(j.x.l)} : ${j.ok ? 'passé' : 'perdu'}">${esc(j.x.l)} ${j.ok ? '✓' : '✗'}</i>`).join('')}</span></div>` : ''}
     </div>`;
@@ -210,14 +211,14 @@ App.views = (() => {
 
   function dayRecap(list, now) {
     const pulse = dayPulse(list, now);
-    const tops = list.filter(m => P().status(m, now).s === 'upcoming').map(m => ({ m, t: topPick(m) })).filter(x => x.t && x.t.p)
-      .sort((a, b) => (b.t.o ? 1 : 0) - (a.t.o ? 1 : 0) || b.t.p - a.t.p).slice(0, 6);
+    const tops = list.filter(m => P().status(m, now).s === 'upcoming').map(m => ({ m, t: topPick(m, true) })).filter(x => x.t && x.t.p)
+      .sort((a, b) => (b.t.top ? 1 : 0) - (a.t.top ? 1 : 0) || (b.t.o ? 1 : 0) - (a.t.o ? 1 : 0) || b.t.p - a.t.p).slice(0, 6);
     const items = tops.map(x => `<a class="story k-hi" href="${link('/match/' + x.m.id, { t: 'ia' })}">
-        <span class="st-top"><span class="cf cf-hi">✦ Pari du match</span><em>${U.time(x.m.kickoff)}</em></span>
+        <span class="st-top"><span class="cf ${x.t.top ? 'cf-hi' : 'cf-md'}">${x.t.top ? '✦ Pari du match' : '👀 À surveiller'}</span><em>${U.time(x.m.kickoff)}</em></span>
         <span class="st-pick">${pickFace(x.m, x.t)}<b>${esc(x.t.l)}</b></span>
         <span class="st-m">${esc(P().team(x.m.home).name)} – ${esc(P().team(x.m.away).name)}</span>
         <span class="st-k"><span><small>Chance</small><b>${U.pct(x.t.p, 0)}</b></span>${x.t.o
-          ? `<span class="hl"><small>${esc(x.t.b)}</small><b>${U.fmt(x.t.o)}</b></span>` : `<span class="hl soft"><small>À partir de</small><b>${U.fmt(x.t.f)}</b></span>`}</span></a>`);
+          ? `<span class="hl"><small>${esc(x.t.b)}</small><b>${U.fmt(x.t.o)}</b></span>` : `<span class="hl soft"><small>${x.t.top ? 'À partir de' : 'Rentable dès'}</small><b>${U.fmt(x.t.f)}</b></span>`}</span></a>`);
     return items.length || pulse ? `<div class="stories" aria-label="À retenir">${pulse}${items.join('')}</div>` : '';
   }
   const DRAW_HINT = 0.29; // au-delà, le nul est presque aussi probable que la victoire d'une des deux équipes
@@ -592,7 +593,7 @@ App.views = (() => {
     const list = rec && rec.sp ? rec.sp.map(x => ({
       id: x.id, label: x.l, cat: x.c, side: x.s, p: x.p || 0, noProb: x.p == null, fair: x.p ? 1 / x.p : null, target: x.f,
       best: x.o ? { o: x.o, book: { name: x.b } } : null, value: x.o && x.p ? x.p * x.o - 1 : null, ev: [], mkt: x.q,
-      hist: x.hot ? { m: 2 } : null, top: !!x.top, player: /^(sc|tr|pp):/.test(x.id) ? { name: x.id.slice(3).split('>')[0] } : null, T: x.s === 'a' ? A : H,
+      hist: x.hot ? { m: 2 } : null, top: !!x.top, watch: !!x.w, est: x.e, player: /^(sc|tr|pp):/.test(x.id) ? { name: x.id.slice(3).split('>')[0] } : null, T: x.s === 'a' ? A : H,
     })) : X.list.slice(0, 7);
     const n = (k, nn) => `<span class="ev-n">${k}/${nn}</span>`;
     const evHtml = e => `<li${e.n && e.k / e.n >= 0.6 ? ' class="hi"' : ''}>${e.n ? n(e.k, e.n) : ''}<i style="--w:${e.n ? Math.round(e.k / e.n * 100) : 0}%"></i><span>${esc(e.txt)}${e.g && e.g > e.k ? ` (${e.g} ${S().id === 'rugby' ? 'essais' : 'buts'})` : ''}</span></li>`;
@@ -623,7 +624,22 @@ App.views = (() => {
 
     // Le pari du match : un seul, mis en avant, ou « rien à jouer » si les stats ne confirment rien.
     const top = list.find(x => x.top);
+    const watch = top ? null : list.find(x => x.watch);
     const potm = (() => {
+      if (!top && watch) {
+        const ok = sc ? App.spots.judge(watch, sc, scored, m) : null;
+        return `<section class="card pad potm watch${ok === true ? ' y' : ok === false ? ' n' : ''}">
+        <span class="kicker">👀 À surveiller${ok != null ? ` · ${ok ? 'passé ✓' : 'perdu ✗'}` : ''}</span>
+        <div class="potm-b"><div class="potm-l">${faceOf(watch)}<h2>${esc(watch.label)}</h2></div>
+          <div class="potm-n">
+            <span><small>Chance</small><b>${U.pct(watch.p, 0)}</b></span>
+            ${watch.est ? `<span><small>Cote probable</small><b>≈ ${U.fmt(watch.est)}</b></span>` : ''}
+            <span class="hl"><small>Rentable à partir de</small><b>${U.fmt(watch.target)}</b></span>
+          </div></div>
+        ${watch.ev && watch.ev.length ? `<ul class="sp-ev">${watch.ev.map(evHtml).join('')}</ul>` : ''}
+        <p class="potm-why">Le meilleur pari d'après nos stats, mais <b>pas un pari du match</b> : pas de vraie cote relevée${watch.est ? `, et la cote probable chez un bookmaker français (≈ ${U.fmt(watch.est)}) est sous la cote où il devient rentable (${U.fmt(watch.target)})` : ''}. Joue-le seulement si tu trouves ${U.fmt(watch.target)} ou plus — c'est rare.</p>
+      </section>`;
+      }
       if (!top) {
         return `<section class="card pad potm none"><span class="kicker">✦ Le pari du match</span>
           <h2>Rien à jouer sur ce match</h2>
@@ -653,7 +669,7 @@ App.views = (() => {
     let html = potm + `<section class="card pad spots">
       <div class="sim-head"><h3>Paris à repérer</h3><span class="tag">${st === 'upcoming' ? (S().id === 'football' || S().id === 'rugby' ? 'hors vainqueur · dernières cotes' : 'hors vainqueur') : rec && rec.sp ? (rec.spBf ? 'recalculés après coup' : 'enregistrés avant le match') : 'calculés avant le match'}</span></div>
       <div class="sp-prof">${prof}</div>
-      ${list.length ? `<div class="sp-list">${list.filter(x => !x.top).map(row).join('') || '<p class="mute">Pas d\'autre pari à signaler.</p>'}</div>`
+      ${list.length ? `<div class="sp-list">${list.filter(x => !x.top && !x.watch).map(row).join('') || '<p class="mute">Pas d\'autre pari à signaler.</p>'}</div>`
         : '<p class="mute">Rien ne ressort sur ce match : aucun pari n\'a à la fois une bonne probabilité et des chiffres qui la confirment.</p>'}
       <p class="sp-note">« Chance » : nos stats, corrigées d'après la réussite réelle de ce type de pari, et mélangées à celle du bookmaker quand on a sa cote. « Cote juste » : la cote qui correspond à cette chance. Un pari n'est intéressant que si un bookmaker paie plus ; sinon il n'y a rien à gagner à le jouer. ${esc(X.note || '')}</p>
     </section>`;

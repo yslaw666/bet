@@ -40,7 +40,8 @@
     else {
       const sd = (pr && pr.sd) || P().sd;
       const lg = (App.basketData.model && App.basketData.model.lg && App.basketData.model.lg[m.league]) || {};
-      const sdt = lg.sdt || 18;
+      // Sans ligne de bookmaker (Euroligue, Betclic Élite), le total est moins sûr : marge d'erreur élargie.
+      const sdt = Math.max(lg.sdt || 18, m.bl ? 0 : 21);
       const margin = mu.h - mu.a, total = mu.h + mu.a;
       // Probabilité que l'écart (domicile − extérieur) dépasse x, et que le total dépasse t.
       const over = x => 1 - Phi((x - margin) / sd);

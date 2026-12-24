@@ -19,11 +19,11 @@ App.spots = (() => {
   // Pour chaque type de pari, on compare la chance annoncée (brute) à la réussite réelle des paris déjà joués
   // AVANT le match en cours, et on décale les % (en échelle logit) d'autant, moins quand il y a peu de paris.
   // Version des paris recalculés après coup : avant la 2, ils utilisaient des données d'après le match (buteurs de la saison).
-  const SPV = 7;
+  const SPV = 8;
   const stale = pr => !!pr.spBf && (pr.spv || 1) < SPV;
   let calBust = 0, calCache = null;
   const deltaCache = new Map();
-  const CAL_K = 15, CAL_MIN = 20;
+  const CAL_K = 8, CAL_MIN = 12;
   const logit = p => Math.log(p / (1 - p)), sig = x => 1 / (1 + Math.exp(-x));
   const clip = p => Math.min(0.97, Math.max(0.03, p));
   function calItems() {
@@ -233,9 +233,14 @@ App.spots = (() => {
     const byStats = s => s.fair >= 1.3 && !s.noProb && !s.weak && !s.best && !(s.est && !s.estSelf && s.est < s.target) && !(s.est && s.est < 1.3) && (
       PLAYER.has(s.cat) ? s.p >= 0.33 && ((s.hist && s.hist.m >= 2) || (s.form && s.agree >= 0.6))
         : s.p >= 0.6 && s.agree != null && s.agree >= 0.65 && s.ev.length >= 2 && s.ev.every(e => e.n && e.k / e.n >= 0.5));
-    const top = pick.filter(priced).sort((a, b) => b.value - a.value)[0] || pick.find(byStats) || null;
-    if (top) { pick.splice(pick.indexOf(top), 1); pick.unshift(top); top.top = true; }
-    return { list: pick, top };
+    // Sans vraie cote, il faut une cote probable tirée du marché (pas de nos seules stats) qui atteigne la cote à viser :
+    // sinon le pari est introuvable au bon prix chez un bookmaker français. Ces paris-là passent « à surveiller ».
+    const reachable = s => s.est && !s.estSelf && s.est >= s.target;
+    const top = pick.filter(priced).sort((a, b) => b.value - a.value)[0] || pick.find(s => byStats(s) && reachable(s)) || null;
+    const watch = top ? null : pick.find(byStats) || null;
+    const first = top || watch;
+    if (first) { pick.splice(pick.indexOf(first), 1); pick.unshift(first); if (top) top.top = true; else watch.watch = true; }
+    return { list: pick, top, watch };
   }
 
   const half = x => Math.floor(x) + 0.5;
@@ -249,11 +254,10 @@ App.spots = (() => {
 
   function build(m, now = Date.now()) {
     const id = S().id;
-    if (id === 'rugby') return rugbyBuild(m, now);
-    if (id === 'basket') return basketBuild(m, now);
-    if (id === 'tennis') return tennisBuild(m, now);
-    if (id === 'volley') return volleyBuild(m, now);
-    return footBuild(m, now);
+    const X = id === 'rugby' ? rugbyBuild(m, now) : id === 'basket' ? basketBuild(m, now) : id === 'tennis' ? tennisBuild(m, now)
+      : id === 'volley' ? volleyBuild(m, now) : footBuild(m, now);
+    X.watch = (X.list || []).find(s => s.watch) || null;
+    return X;
   }
 
   // ---------- Rugby : totaux, handicaps, bonus, essais des équipes et marqueurs d'essais ----------
@@ -393,7 +397,7 @@ App.spots = (() => {
     });
     const out = [], add = adder(out, m);
     const nm = T => T.nick || T.short || T.name;
-    const sdT = an.sdt / Math.SQRT2;
+    const sdT = an.sdt / (m.bl ? Math.SQRT2 : 1.25);
     const tOver = (mu, t) => 1 - Phi((t - mu) / sdT);
     // Total du match.
     const L = half(an.total), bl = m.bl || {};
@@ -435,7 +439,7 @@ App.spots = (() => {
     // Joueurs (NBA) : les 3 meilleurs marqueurs de chaque équipe qui jouent, plus de X points.
     const faces = [];
     for (const [T, O, side] of [[H, A, 'h'], [A, H, 'a']]) {
-      const inj = (P().injuries ? P().injuries(side === 'h' ? m.home : m.away) : []).filter(x => /Absent|Suspendu/.test(x.s)).map(x => x.n);
+      const inj = (P().injuries ? P().injuries(side === 'h' ? m.home : m.away) : []).filter(x => /Absent|Suspendu|Incertain|Peu probable/.test(x.s)).map(x => x.n);
       const ps = playersOf(side === 'h' ? m.home : m.away, m.kickoff)
         .filter(p => p.name && p.n >= 8 && p.min >= 22 && !inj.some(n => samePlayer(n, p.name)))
         .sort((a, b) => b.m10 - a.m10).slice(0, 3);
@@ -765,6 +769,7 @@ App.spots = (() => {
     ...(s.est ? { e: s.est } : {}),
     ...(s.hist && s.hist.m >= 2 ? { hot: 1 } : {}),
     ...(s.top ? { top: 1 } : {}),
+    ...(s.watch ? { w: 1 } : {}),
   }));
   // Cote retenue pour le bilan : seulement une vraie cote de bookmaker (la cote à viser gonflait le rapport).
   const priceOf = s => s.o || null;

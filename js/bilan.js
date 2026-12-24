@@ -196,6 +196,7 @@
     const hot = sum(all.filter(x => x.s.hot));
     const value = sum(all.filter(x => x.s.o));
     const tops = sum(all.filter(x => x.s.top));
+    const watch = sum(all.filter(x => x.s.w));
     const live = all.filter(x => x.live).length;
     // Réussite semaine par semaine (8 dernières semaines avec des paris).
     const wk = {};
@@ -227,6 +228,7 @@
         <div class="kt sm mt-s">
           ${T.np ? `<div><span class="lbl">1 € sur chaque pari avec cote</span><b class="${T.pl >= 0 ? 'pos' : 'neg'}">${T.pl >= 0 ? '+' : '−'}${U.fmt(Math.abs(T.pl), 1)} €</b><small>${U.signedPct(roi(T), 0)} par pari · ${T.np} paris</small></div>` : ''}
           ${tops.n ? `<div><span class="lbl">Pari du match</span><b>${U.pct(tops.k / tops.n, 0)}</b><small>${tops.k} sur ${tops.n}${tops.np ? ` · ${roiTxt(tops)}` : ''}</small></div>` : ''}
+          ${watch.n ? `<div><span class="lbl">À surveiller</span><b>${U.pct(watch.k / watch.n, 0)}</b><small>${watch.k} sur ${watch.n}</small></div>` : ''}
           ${hot.n ? `<div><span class="lbl">Joueurs « aime ce match »</span><b>${U.pct(hot.k / hot.n, 0)}</b><small>${hot.k} sur ${hot.n}</small></div>` : ''}
         </div>
       </section>

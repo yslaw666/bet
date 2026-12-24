@@ -1259,3 +1259,11 @@ footer .cred { color: var(--ink3); opacity: .8; }
 @media (max-width: 520px) { .bx-g { gap: 10px; } .bx-r { grid-template-columns: 24px minmax(0, 1fr) auto; gap: 6px; } .bx-r .ava { width: 24px; height: 24px; } .bx-n { font-size: 12px; } }
 
 .mh-src { margin: 8px 0 0; font-size: 11.5px; color: var(--ink3); text-align: center; }
+
+/* « À surveiller » : bon pari selon nos stats, mais cote rarement assez haute (ambre, moins mis en avant). */
+.cf-md { color: #ffb648; border-color: rgba(255, 182, 72, .35); background: rgba(255, 182, 72, .08); }
+.potm.watch { border-color: rgba(255, 182, 72, .35); background: radial-gradient(520px 200px at 100% 0%, rgba(255, 182, 72, .08), transparent 70%), var(--s1); }
+.potm.watch .kicker { color: #ffb648; }
+.potm.watch .hl { border-color: rgba(255, 182, 72, .35); background: rgba(255, 182, 72, .08); }
+.card.pj.watch { border-style: dashed; }
+.potm.watch .potm-n .hl, .potm.watch .potm-n .hl small, .potm.watch .potm-n .hl b { color: #ffb648; }
