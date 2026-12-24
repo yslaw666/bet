@@ -257,13 +257,15 @@ async function addOdds(matches, teams, prev, now) {
   try { const f = JSON.parse(await readFile(new URL('football.json', OUT_DIR), 'utf8')); if (Number.isFinite(f.oddsRemaining) && f.updated > (prev ? prev.updated || 0 : 0)) st.remaining = f.oddsRemaining; } catch { /* pas de foot local */ }
   const q = `apiKey=${encodeURIComponent(ODDS_KEY)}`;
   try {
-    if (!st.keys || now - st.keysAt > 864e5) {
-      const list = (await getJson(`https://api.the-odds-api.com/v4/sports/?${q}`)) || [];
+    // Liste complète (all=true, gratuite) : sinon un championnat sans cote ouverte ce jour-là n'y figure pas.
+    const missing = LEAGUES.some(L => ODDS_RX[L.id] && !(st.keys && st.keys[L.id]));
+    if (!st.keys || now - st.keysAt > (missing ? 6 * 3600e3 : 864e5)) {
+      const list = (await getJson(`https://api.the-odds-api.com/v4/sports/?${q}&all=true`)) || [];
       const bb = list.filter(x => /basketball/i.test(x.group || '') || /^basketball_/.test(x.key || ''));
       st.keys = {};
       for (const L of LEAGUES) if (ODDS_RX[L.id]) { const x = bb.find(y => ODDS_RX[L.id].test(`${y.title} ${y.description} ${y.key}`)); if (x) st.keys[L.id] = x.key; }
       st.keysAt = now;
-      log(`Cotes basket disponibles : ${bb.map(x => x.title).join(', ') || 'aucune'}`);
+      log(`Cotes basket : ${Object.entries(st.keys).map(([k, v]) => k + ' → ' + v).join(', ') || 'ni Euroligue ni Betclic Élite'} (${bb.length} compétitions de basket chez The Odds API)`);
     }
   } catch (e) { errors.push(`Cotes basket (liste) : ${e.message}`); }
   for (const L of LEAGUES) {
