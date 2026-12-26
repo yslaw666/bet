@@ -113,6 +113,9 @@ App.views = (() => {
           <div class="mc-grid">${ms.map(m => matchCard(m, now, ctx)).join('')}</div></section>`;
       }
     }
+    // Tennis en pause : les prochains tournois, plutôt qu'une page vide.
+    const nx = S().id === 'tennis' && !P().matches().some(m => m.kickoff > now) && App.tennisData && App.tennisData.nextEvents;
+    if (nx && nx.length) html += `<div class="card tn-next"><b>Pause du circuit : reprise le ${esc(U.shortDate(nx[0].d))}</b><p class="mute">Les matchs apparaîtront dès le tirage des tableaux.</p><ul>${nx.map(e => `<li>${esc(U.shortDate(e.d))} · ${esc(e.n)} <small class="mute">${e.tour.toUpperCase()}</small></li>`).join('')}</ul></div>`;
     html += body || empty(f === 'live' ? 'Aucun match en direct pour le moment.' : 'Aucun match ce jour-là.');
     el.innerHTML = html;
   }

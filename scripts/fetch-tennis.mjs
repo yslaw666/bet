@@ -91,13 +91,15 @@ async function main() {
   const prev = await loadPrevious();
   const y = new Date(now).getUTCFullYear();
   const years = [y - 2, y - 1, y, y + 1];
-  const seen = new Set(), players = {}, tourns = {};
+  const seen = new Set(), players = {}, tourns = {}, nextEv = [];
   let all = [];
   for (const yr of years) {
     for (const tour of ['atp', 'wta']) {
       try {
         const body = await fetchSeason(tour, yr, getJson);
         const ms = parseSeason(body, seen, players, tourns);
+        // Prochains tournois (tableaux pas encore tirés compris), pour annoncer la reprise.
+        for (const e of (body && body.events) || []) { const d = Date.parse(e.date); if (d > now && d < now + 21 * DAY && !nextEv.some(x => x.n === e.name)) nextEv.push({ n: e.name, d, tour }); }
         all = all.concat(ms);
         log(`${tour.toUpperCase()} ${yr} : ${ms.length} matchs de simple`);
       } catch (e) {
@@ -332,6 +334,7 @@ async function main() {
   const data = {
     demo: false, sport: 'tennis', updated: now, alerts, errors,
     leagues, teams, names, profOf, matches, bilan, h2h, preds, rankings, matrix, photos,
+    nextEvents: nextEv.sort((a, b) => a.d - b.d).slice(0, 8),
     counts: { matches: fin.length, players: st.pl.size },
   };
   // Paris à repérer (sets) : enregistrés avant chaque match, recalculés une fois pour les matchs récents.

@@ -305,6 +305,54 @@ async function addOdds(matches, teams, prev, now) {
   return { ...st, bl };
 }
 
+
+// ---------- Points des joueurs NBA : The Odds API ----------
+// Paliers alternatifs (10+, 15+, 20+… = nos lignes 9,5, 14,5, 19,5) chez un bookmaker américain,
+// seulement pour les 3 matchs dont le meilleur pari est un pari joueur (1 crédit par match), une fois par jour.
+const PP_MAX = Number(process.env.PP_ODDS_MAX ?? 3), PP_EVERY_MS = 20 * 3600e3;
+async function addPlayerOdds(matches, teams, prev, now, st) {
+  const kept = (prev && prev.ppOdds) || {}, out = {};
+  for (const m of matches) if (m.league === 'nba' && m.status === 'upcoming' && kept[m.id]) { m.pp = kept[m.id]; out[m.id] = kept[m.id]; }
+  if (!ODDS_KEY) return { pp: out, at: prev && prev.ppAt };
+  const at = (prev && prev.ppAt) || 0;
+  if (now - at < PP_EVERY_MS) return { pp: out, at };
+  if (st.remaining != null && st.remaining < ODDS_RESERVE + 20) { log('Cotes joueurs NBA : crédits gardés pour le football'); return { pp: out, at }; }
+  const preds = (prev && prev.preds) || {};
+  const cand = matches.filter(m => m.league === 'nba' && m.status === 'upcoming' && m.kickoff > now && m.kickoff < now + 30 * 3600e3 && !out[m.id])
+    .map(m => { const sp = (preds[m.id] && preds[m.id].sp) || []; const t = sp.find(x => x.top || x.w) || sp[0]; return { m, t }; })
+    .filter(x => x.t && /^pp:/.test(x.t.id)).sort((a, b) => b.t.p - a.t.p).slice(0, PP_MAX);
+  if (!cand.length) return { pp: out, at };
+  const q = `apiKey=${encodeURIComponent(ODDS_KEY)}`;
+  const events = (await getJson(`https://api.the-odds-api.com/v4/sports/basketball_nba/events?${q}`)) || []; // gratuit
+  let n = 0;
+  for (const { m } of cand) {
+    const ev = events.find(e => Math.abs(Date.parse(e.commence_time) - m.kickoff) < 4 * 3600e3 && similar(teams[m.home].name, e.home_team) >= 0.5 && similar(teams[m.away].name, e.away_team) >= 0.5);
+    if (!ev) { log(`  cotes joueurs : ${teams[m.home].name} – ${teams[m.away].name} introuvable`); continue; }
+    try {
+      const r = await fetch(`https://api.the-odds-api.com/v4/sports/basketball_nba/events/${ev.id}/odds?${q}&regions=us&markets=player_points_alternate,player_points&oddsFormat=decimal`);
+      if (!r.ok) throw new Error(`${r.status}`);
+      const left = Number(r.headers.get('x-requests-remaining')); if (Number.isFinite(left)) st.remaining = left;
+      const body = await r.json();
+      // Un seul bookmaker : celui qui a le plus de paliers (DraftKings ou FanDuel en général).
+      let best = null;
+      for (const bk of body.bookmakers || []) {
+        const l = {};
+        for (const mk of bk.markets || []) for (const o of mk.outcomes || []) {
+          const name = o.description, pt = Number(o.point);
+          if (!name || !Number.isFinite(pt) || pt % 1 !== 0.5) continue;
+          const row = (l[name] || (l[name] = [])).find(x => x[0] === pt) || (l[name].push([pt, null, null]), l[name][l[name].length - 1]);
+          if (o.name === 'Over') row[1] = o.price; else if (o.name === 'Under') row[2] = o.price;
+        }
+        const size = Object.values(l).reduce((t, x) => t + x.length, 0);
+        if (size && (!best || size > best.size)) best = { size, v: { bk: bk.title, l } };
+      }
+      if (best) { m.pp = best.v; out[m.id] = best.v; n++; }
+    } catch (e) { errors.push(`Cotes joueurs NBA : ${e.message}`); }
+  }
+  log(`Cotes joueurs NBA : ${n}/${cand.length} matchs (crédits restants : ${st.remaining})`);
+  return { pp: out, at: now };
+}
+
 async function main() {
   const now = Date.now();
   const prev = await loadPrevious();
@@ -344,6 +392,8 @@ async function main() {
   matches.sort((a, b) => a.kickoff - b.kickoff);
   let odds = {};
   try { odds = await addOdds(matches, teams, prev, now); } catch (e) { errors.push(`Cotes basket : ${e.message}`); }
+  let ppo = { pp: (prev && prev.ppOdds) || {}, at: prev && prev.ppAt };
+  try { ppo = await addPlayerOdds(matches, teams, prev, now, odds); } catch (e) { errors.push(`Cotes joueurs NBA : ${e.message}`); }
 
   // Pronostics : à venir avec les notes actuelles ; déjà joués (cette saison) avec les seuls matchs d'avant.
   const oldPreds = (prev && prev.preds) || {};
@@ -405,6 +455,7 @@ async function main() {
     demo: false, sport: 'basket', updated: now, alerts: alerts.concat(((prev && prev.alerts) || []).filter(a => now - a.at < DAY)), errors,
     leagues: LEAGUES.map(({ id, name, country, emblem }) => ({ id, name, country, ...(emblem ? { emblem } : {}) })),
     teams, matches, preds, injuries, h2h, prevSeason, full: state.full, model,
+    ppOdds: ppo.pp, ppAt: ppo.at || null,
     oddsBl: odds.bl || {}, oddsFetched: odds.fetched, oddsRemaining: odds.remaining, oddsKeys: odds.keys, oddsKeysAt: odds.keysAt,
   };
   // Points des joueurs NBA (feuilles de match ESPN), puis les paris à repérer enregistrés avant chaque match.

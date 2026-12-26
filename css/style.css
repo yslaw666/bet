@@ -1267,3 +1267,7 @@ footer .cred { color: var(--ink3); opacity: .8; }
 .potm.watch .hl { border-color: rgba(255, 182, 72, .35); background: rgba(255, 182, 72, .08); }
 .card.pj.watch { border-style: dashed; }
 .potm.watch .potm-n .hl, .potm.watch .potm-n .hl small, .potm.watch .potm-n .hl b { color: #ffb648; }
+.card.tn-next { margin: 0 0 18px; padding: 16px 18px; }
+.card.tn-next p { margin: 4px 0 10px; }
+.card.tn-next ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 8px; }
+.card.tn-next li { padding: 6px 10px; border: 1px solid var(--line); border-radius: 99px; font-size: 13px; }

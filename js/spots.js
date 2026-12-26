@@ -23,7 +23,7 @@ App.spots = (() => {
   const stale = pr => !!pr.spBf && (pr.spv || 1) < SPV;
   let calBust = 0, calCache = null;
   const deltaCache = new Map();
-  const CAL_K = 8, CAL_MIN = 12;
+  const CAL_K = 4, CAL_MIN = 12, CAL_SL = 0.5;
   const logit = p => Math.log(p / (1 - p)), sig = x => 1 / (1 + Math.exp(-x));
   const clip = p => Math.min(0.97, Math.max(0.03, p));
   function calItems() {
@@ -39,7 +39,7 @@ App.spots = (() => {
         const raw = x.r != null ? x.r : x.p;
         if (raw == null) continue;
         const ok = judge(x, sc, scored, m);
-        if (ok != null) items.push({ t: m.kickoff, c: x.c, r: raw, ok });
+        if (ok != null) items.push({ t: m.kickoff, c: x.c, r: raw, ok, live: !(pr.spBf || pr.bf) });
       }
     }
     items.sort((a, b) => a.t - b.t);
@@ -55,19 +55,30 @@ App.spots = (() => {
     for (const x of calItems()) { if (x.t >= day * 864e5) break; (by[x.c] || (by[x.c] = [])).push(x); }
     const out = {};
     for (const c in by) {
-      const l = by[c], n = l.length;
+      // Les paris recalculés après coup passent nettement plus que ceux enregistrés avant le match :
+      // dès qu'on en a assez, on n'apprend que sur les vrais (enregistrés avant le match).
+      const lv = by[c].filter(x => x.live);
+      const l = lv.length >= CAL_MIN ? lv : by[c], n = l.length;
       if (n < CAL_MIN) continue;
       const rate = l.filter(x => x.ok).length / n;
-      const L = l.map(x => logit(clip(x.r)));
+      // Nos chances varient plus que la réussite réelle (65 % ou 72 % passent à peu près pareil) :
+      // on les resserre autour de leur moyenne (pente CAL_SL), puis on décale pour coller au taux réel.
+      const L = l.map(x => logit(clip(x.r))), m0 = L.reduce((t, v) => t + v, 0) / n;
+      const flat = v => m0 + CAL_SL * (v - m0);
       let lo = -3, hi = 3;
-      for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (L.reduce((t, v) => t + sig(v + mid), 0) / n < rate) lo = mid; else hi = mid; }
-      out[c] = { d: ((lo + hi) / 2) * n / (n + CAL_K), n, rate, ann: l.reduce((t, x) => t + x.r, 0) / n };
+      for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (L.reduce((t, v) => t + sig(flat(v) + mid), 0) / n < rate) lo = mid; else hi = mid; }
+      out[c] = { d: ((lo + hi) / 2) * n / (n + CAL_K), m0, n, rate, ann: l.reduce((t, x) => t + x.r, 0) / n };
     }
     deltaCache.set(key, out);
     return out;
   }
   const resetCalib = () => { calBust++; calCache = null; deltaCache.clear(); };
-  const corrected = (cal, cat, p) => (cal && cal[cat] && !App.spotsNoCal ? sig(logit(clip(p)) + cal[cat].d) : p);
+  const corrected = (cal, cat, p) => {
+    const c = cal && cal[cat];
+    if (!c || App.spotsNoCal) return p;
+    const v = logit(clip(p)), m0 = c.m0 != null ? c.m0 : v;
+    return sig(m0 + CAL_SL * (v - m0) + c.d);
+  };
 
   // ---------- Vraies cotes des bookmakers ----------
   // Pour un pari, la meilleure cote relevée chez un bookmaker et la chance qu'elle donne (marge retirée).
@@ -89,6 +100,13 @@ App.spots = (() => {
       const key = Object.keys(m.props.sc || {}).find(x => samePlayer(x, n));
       // Buteur : pas de cote contraire, on retire une marge habituelle de 12 %.
       if (key) for (const [bk, o] of Object.entries(m.props.sc[key])) take(o, m.props.bn[bk] || bk, 1 / o / 1.12);
+    } else if (m.pp && id.startsWith('pp:')) {
+      // Points d'un joueur NBA : paliers « 10+, 15+, 20+ » d'un bookmaker américain (The Odds API).
+      // Les bookmakers français paient un peu moins sur ces paris : on retire 10 % du gain affiché.
+      const x = /^pp:(.+)>([\d.]+)$/.exec(id);
+      const key = x && Object.keys(m.pp.l || {}).find(k => samePlayer(k, x[1]));
+      const ln = key && m.pp.l[key].find(r => r[0] === +x[2]);
+      if (ln && ln[1] > 1) take(Math.round((1 + (ln[1] - 1) * 0.9) * 100) / 100, `≈ ${m.pp.bk}`, ln[2] > 1 ? pair(ln[1], ln[2]) : 1 / ln[1] / 1.08);
     } else if (m.bl && id.startsWith('n:')) {
       const bl = m.bl, x = /^n:(t|m)([<>])(-?[\d.]+)$/.exec(id);
       if (x) {
@@ -415,7 +433,8 @@ App.spots = (() => {
       add({ id: `n:t<${t}`, opp: `n:t>${t}`, grp: 'tot', cat: 'Total', label: `Moins de ${f1(t)} points`, p: 1 - p, ev: ev(true) });
     }
     // Points de chaque équipe : son attaque et la défense d'en face.
-    for (const [T, O, mu, f, fo, k, side] of [[H, A, an.mu.h, fH, fA, 'h', 'h'], [A, H, an.mu.a, fA, fH, 'a', 'a']]) {
+    // Sans ligne de bookmaker (Euroligue, Betclic Élite sans cote), ces paris passaient trop peu : on ne les propose plus.
+    if (bl.t != null) for (const [T, O, mu, f, fo, k, side] of [[H, A, an.mu.h, fH, fA, 'h', 'h'], [A, H, an.mu.a, fA, fH, 'a', 'a']]) {
       const l0 = half(mu);
       for (const d of (bl.t != null ? [-4, -2, 0, 2, 4] : [-6, -3, 0, 3, 6])) {
         const t = l0 + d, p = tOver(mu, t);
@@ -445,19 +464,22 @@ App.spots = (() => {
         .sort((a, b) => b.m10 - a.m10).slice(0, 3);
       for (const p of ps) {
         // Points attendus : surtout la forme récente ; l'écart type de ses matchs, au moins 5 points.
-        const mu = 0.6 * p.m10 + 0.4 * p.mean, sd = Math.max(5, p.sd);
+        // Gros écart prévu : les titulaires sortent tôt (4e quart-temps). Moins de points attendus, plus d'incertitude.
+        const gap = Math.abs(an.mu.h - an.mu.a), cut = Math.min(0.14, Math.max(0, gap - 7) * 0.012);
+        const mu = (0.6 * p.m10 + 0.4 * p.mean) * (1 - cut), sd = Math.max(5, p.sd) * (1 + cut);
         const vs = p.g.filter(x => x.opp === (side === 'h' ? m.away : m.home));
         faces.push({ name: p.name, T, pid: p.pid, photo: P().playerPhoto(p.pid) });
         // Seulement les lignes proposées par les bookmakers (paliers de 5 : 4,5, 9,5, 14,5…) :
         // les deux plus proches sous sa moyenne.
         const lines = PP_LINES.filter(t => t < mu + 1).slice(-2);
+        const blow = cut >= 0.05;
         for (const t of lines) {
           const pr = 1 - Phi((t - mu) / sd);
           const ev = [{ txt: '10 derniers matchs', ...freq(p.g.slice(0, 10), x => x.pts > t) }];
           if (p.n > 12) ev.push({ txt: 'cette saison', ...freq(p.g, x => x.pts > t) });
           if (vs.length) ev.push({ txt: `contre ${O.name}`, ...freq(vs, x => x.pts > t), vs: true });
           const c = { id: `pp:${p.name}>${t}`, grp: 'pp' + p.pid, cat: 'Points joueur', label: `${p.name} plus de ${f1(t)} pts`, p: pr, side, T, player: { name: p.name, pid: p.pid, photo: P().playerPhoto(p.pid) }, ev,
-            sub: `${f1(p.m10)} pts en moyenne sur 10 matchs` };
+            sub: `${f1(p.m10)} pts en moyenne sur 10 matchs${blow ? ' · match qui peut être plié tôt' : ''}` };
           add(c);
         }
       }
