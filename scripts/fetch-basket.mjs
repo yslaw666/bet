@@ -329,7 +329,7 @@ async function addPlayerOdds(matches, teams, prev, now, st) {
     const ev = events.find(e => Math.abs(Date.parse(e.commence_time) - m.kickoff) < 4 * 3600e3 && similar(teams[m.home].name, e.home_team) >= 0.5 && similar(teams[m.away].name, e.away_team) >= 0.5);
     if (!ev) { log(`  cotes joueurs : ${teams[m.home].name} – ${teams[m.away].name} introuvable`); continue; }
     try {
-      const r = await fetch(`https://api.the-odds-api.com/v4/sports/basketball_nba/events/${ev.id}/odds?${q}&regions=us&markets=player_points_alternate,player_points&oddsFormat=decimal`);
+      const r = await fetch(`https://api.the-odds-api.com/v4/sports/basketball_nba/events/${ev.id}/odds?${q}&regions=us&markets=player_points_alternate&oddsFormat=decimal`);
       if (!r.ok) throw new Error(`${r.status}`);
       const left = Number(r.headers.get('x-requests-remaining')); if (Number.isFinite(left)) st.remaining = left;
       const body = await r.json();
