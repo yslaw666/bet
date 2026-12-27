@@ -1271,3 +1271,8 @@ footer .cred { color: var(--ink3); opacity: .8; }
 .card.tn-next p { margin: 4px 0 10px; }
 .card.tn-next ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 8px; }
 .card.tn-next li { padding: 6px 10px; border: 1px solid var(--line); border-radius: 99px; font-size: 13px; }
+.sco-l { display: grid; gap: 8px; }
+.sco-r { display: grid; grid-template-columns: auto 1fr auto auto; gap: 12px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--s2); }
+.sco-n small, .sco-k small { display: block; color: var(--ink3); font-size: 11px; }
+.sco-k { text-align: right; min-width: 74px; }
+@media (max-width: 560px) { .sco-r { grid-template-columns: auto 1fr auto; } .sco-r .sco-k:nth-of-type(3) { display: none; } }

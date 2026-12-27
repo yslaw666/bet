@@ -677,6 +677,18 @@ App.views = (() => {
       <p class="sp-note">« Chance » : nos stats, corrigées d'après la réussite réelle de ce type de pari, et mélangées à celle du bookmaker quand on a sa cote. « Cote juste » : la cote qui correspond à cette chance. Un pari n'est intéressant que si un bookmaker paie plus ; sinon il n'y a rien à gagner à le jouer. ${esc(X.note || '')}</p>
     </section>`;
 
+    // Buteurs : les cotes, à titre d'info (pas de conseil : un but reste trop aléatoire).
+    if (st === 'upcoming' && X.scorers && X.scorers.length) {
+      html += `<section class="card pad sco">
+        <div class="sim-head"><h3>Cotes des buteurs</h3><span class="tag">pour info · pas un conseil</span></div>
+        <div class="sco-l">${X.scorers.map(x => `<div class="sco-r">${avatar((X.faces || []).find(f => App.spots.samePlayer(f.name, x.name)) || x.player, x.T)}
+          <span class="sco-n"><b>${esc(x.name)}</b><small>${esc(x.T.short || x.T.name)}${x.vs ? ` · a marqué dans ${x.vs}/${x.nMeets} face-à-face` : ''}</small></span>
+          <span class="sco-k"><small>Chance de marquer</small><b>${U.pct(x.p, 0)}</b></span>
+          <span class="sco-k">${x.best ? `<small>${esc(x.best.book.name)}</small><b>${U.fmt(x.best.o)}</b>` : '<small>Cote</small><b class="mute">non relevée</b>'}</span></div>`).join('')}</div>
+        <p class="sp-note">Les buteurs ne sont jamais conseillés : même un attaquant en forme ne marque qu'un match sur deux ou trois. Cotes relevées pour quelques matchs par jour seulement.</p>
+      </section>`;
+    }
+
     // Les joueurs qui ont déjà marqué contre l'adversaire, et les derniers face-à-face.
     const vs = X.vs;
     if (vs && X.r && (vs.players.length || vs.meets.length)) {

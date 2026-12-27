@@ -640,7 +640,7 @@ App.spots = (() => {
       return x[x.length - 1] === y[y.length - 1] && (x.length === 1 || y.length === 1 || x[0][0] === y[0][0]);
     };
     const sims = r.scorers ? [...r.scorers.home.map(p => ({ ...p, T: H, side: 'h' })), ...r.scorers.away.map(p => ({ ...p, T: A, side: 'a' }))] : [];
-    const seen = new Set();
+    const seen = new Set(), scorerOdds = [];
     for (const p of sims) {
       const hist = vsPlayers.find(x => x.t === p.side && same(x.n, p.name));
       if (p.any < 0.2 && !hist) continue;
@@ -654,24 +654,19 @@ App.spots = (() => {
       // Chance « du marché » : même part des buts de son équipe, mais avec les buts attendus selon les bookmakers.
       const g = mktModel(m), lo = p.side === 'h' ? r.lh : r.la;
       const mq = g && lo > 0.05 && p.any < 0.99 ? 1 - Math.pow(1 - p.any, (p.side === 'h' ? g.lh : g.la) / lo) : null;
-      add({ id: 'sc:' + p.name, mq, cat: 'Buteur', label: `${p.name} buteur`, p: p.any, player: p, T: p.T, side: p.side, hist, ev: ev.filter(e => !e.plain || e.n), bonus,
-        // Agrégat juste pour le classement : le face-à-face compte, pas la saison.
-        check: null });
+      // Buteurs : affichés avec leur cote, jamais conseillés (trop aléatoires).
+      const b = bookFor(m, 'sc:' + p.name);
+      const q = b && b.q > 0 && b.q < 1 ? b.q : mq;
+      scorerOdds.push({ name: p.name, player: p, T: p.T, side: p.side, p: q != null ? (1 - MKT_W1) * p.any + MKT_W1 * q : p.any, best: b, vs: hist ? hist.m : 0, nMeets });
     }
-    // Joueurs qui marquent souvent contre l'adversaire mais absents de la liste des buteurs de la saison.
-    for (const x of vsPlayers) {
-      if (seen.has(x) || x.m < 2) continue;
-      const T = x.t === 'h' ? H : A, O = x.t === 'h' ? A : H;
-      add({ id: 'sc:' + x.n, cat: 'Buteur', label: `${x.n} buteur`, p: 0.18, player: { name: x.n }, T, side: x.t, hist: x, noProb: true,
-        ev: [{ txt: `a marqué contre ${O.name}`, k: x.m, n: nMeets, g: x.g, vs: true }], bonus: 0.05, check: null });
-    }
+    scorerOdds.sort((x, y) => (y.best ? 1 : 0) - (x.best ? 1 : 0) || y.p - x.p);
 
     const { list: pick, top } = finish(out);
     // Profil du match en une ligne : buts attendus, face-à-face.
     const prof = [['Buts attendus', U.fmt(r.lh + r.la, 1)]];
     if (meets.length) prof.push(['Face-à-face', `${meets.length} match${meets.length > 1 ? 's' : ''}`],
       ['Buts par face-à-face', U.fmt(meets.reduce((t, x) => t + x.tot, 0) / meets.length, 1)], ['+2,5 buts', `${meets.filter(x => x.tot > 2).length}/${meets.length}`]);
-    return { list: pick, top, H, A, r, an, vs, meets, fH, fA, prof, faces: r.scorers ? [...r.scorers.home, ...r.scorers.away] : [],
+    return { list: pick, top, scorers: scorerOdds.slice(0, 12), H, A, r, an, vs, meets, fH, fA, prof, faces: r.scorers ? [...r.scorers.home, ...r.scorers.away] : [],
       note: m.props ? 'Cotes des buteurs et de « les deux équipes marquent » relevées pour ce match.' : 'Cotes relevées : 1N2 et lignes de buts. Les cotes des buteurs ne sont relevées que pour quelques matchs par jour : ici, compare avec ton bookmaker.' };
   }
 
