@@ -1276,3 +1276,12 @@ footer .cred { color: var(--ink3); opacity: .8; }
 .sco-n small, .sco-k small { display: block; color: var(--ink3); font-size: 11px; }
 .sco-k { text-align: right; min-width: 74px; }
 @media (max-width: 560px) { .sco-r { grid-template-columns: auto 1fr auto; } .sco-r .sco-k:nth-of-type(3) { display: none; } }
+/* Quoi jouer : mise conseillée et raison en une ligne */
+.pj-stake { display: inline-flex; gap: 6px; align-self: flex-start; font: 700 11.5px/1 var(--font); padding: 5px 10px; border-radius: 99px; letter-spacing: .02em; border: 1px solid var(--line2); color: var(--ink2); }
+.pj-stake.k2 { color: #8ab8f5; border-color: rgba(51, 140, 237, .35); background: rgba(51, 140, 237, .1); }
+.pj-stake.k3 { color: var(--volt); border-color: var(--volt-line); background: var(--volt-bg); }
+.pj-why { margin: 0; font-size: 12.5px; color: var(--ink2); line-height: 1.4; }
+.pj-none { margin: 8px 0 18px; }
+.pj-none h2 { margin: 0 0 6px; font-size: 22px; }
+.pj-none p { margin: 0; color: var(--ink2); }
+.pj-none a { color: var(--volt); font-weight: 700; }

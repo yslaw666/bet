@@ -20,6 +20,8 @@
   const ROUTES = { matchs: 'matchs', match: 'match', classements: 'classements', bilan: 'bilan', equipe: 'equipe', reglages: 'reglages', paris: 'paris', jour: 'jour' };
   const TAB_OF = { match: 'matchs', equipe: 'classements' };
 
+  // Première visite sans adresse précise : on arrive sur « Quoi jouer aujourd'hui ».
+  if (!location.hash || location.hash === '#' || location.hash === '#/') history.replaceState(null, '', '#/jour');
   App.render = () => {
     const r = parse();
     const name = ROUTES[r.parts[0]] || 'matchs';
