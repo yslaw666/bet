@@ -306,6 +306,107 @@ async function addOdds(matches, teams, prev, now) {
 }
 
 
+// ---------- Cotes Betclic Élite / Euroligue : API-Sports (quand The Odds API n'en a pas) ----------
+// Plan gratuit : 100 appels par jour, seulement hier / aujourd'hui / demain. Liste des matchs par jour (1 appel),
+// puis les cotes match par match : chaque match au plus toutes les 6 h, 12 appels au plus par passage, 85 par jour.
+const APS_KEY = process.env.API_SPORTS_KEY;
+const APS = 'https://v1.basketball.api-sports.io';
+const APS_LEAGUE = { 2: 'lnb', 120: 'euro' };
+const APS_EVERY_MS = 6 * 3600e3, APS_PER_RUN = 12, APS_PER_DAY = 85;
+async function apsGet(path, budget) {
+  budget.n++;
+  const r = await fetch(APS + path, { headers: { 'x-apisports-key': APS_KEY } });
+  if (!r.ok) throw new Error(`${r.status}`);
+  const body = await r.json();
+  const e = body && body.errors && (Array.isArray(body.errors) ? body.errors.length : Object.keys(body.errors).length);
+  if (e) throw new Error(JSON.stringify(body.errors).slice(0, 160));
+  return (body && body.response) || [];
+}
+// Ligne « équilibrée » d'un marché API-Sports (« Home -3.5 », « Over 160.5 ») : celle dont les deux cotes sont les plus proches.
+function apsMain(values, a, b, same) {
+  const by = {};
+  for (const v of values || []) {
+    const m = /^(\S+)\s+([+-]?[\d.]+)$/.exec(String(v.value).trim());
+    if (!m) continue;
+    const side = m[1].toLowerCase(), pt = +m[2], odd = +v.odd;
+    if (!(odd > 1)) continue;
+    const k = same || side === a ? pt : -pt;
+    (by[k] = by[k] || {})[side] = { pt, odd };
+  }
+  let best = null;
+  for (const x of Object.values(by)) if (x[a] && x[b]) { const d = Math.abs(x[a].odd - x[b].odd); if (!best || d < best.d) best = { d, ...x }; }
+  return best;
+}
+// Cotes API-Sports → même format que The Odds API, pour réutiliser linesOf.
+function apsEvent(g, odds) {
+  const home = g.teams.home.name, away = g.teams.away.name, bookmakers = [];
+  for (const bk of odds.bookmakers || []) {
+    const bet = n => (bk.bets || []).find(t => t.name === n);
+    const markets = [];
+    const ha = bet('Home/Away');
+    if (ha) markets.push({ key: 'h2h', outcomes: ha.values.map(v => ({ name: v.value === 'Home' ? home : away, price: +v.odd })) });
+    const ah = bet('Asian Handicap') && apsMain(bet('Asian Handicap').values, 'home', 'away', true);
+    if (ah) markets.push({ key: 'spreads', outcomes: [{ name: home, point: ah.home.pt, price: ah.home.odd }, { name: away, point: -ah.home.pt, price: ah.away.odd }] });
+    const ou = bet('Over/Under') && apsMain(bet('Over/Under').values, 'over', 'under', true);
+    if (ou) markets.push({ key: 'totals', outcomes: [{ name: 'Over', point: ou.over.pt, price: ou.over.odd }, { name: 'Under', point: ou.under.pt, price: ou.under.odd }] });
+    const key = /betclic/i.test(bk.name) ? 'betclic' : /unibet/i.test(bk.name) ? 'unibet_eu' : /pinnacle/i.test(bk.name) ? 'pinnacle' : 'aps_' + normName(bk.name).replace(/ /g, '');
+    if (markets.length) bookmakers.push({ key, title: bk.name, markets });
+  }
+  return { home_team: home, away_team: away, bookmakers };
+}
+async function addApsOdds(matches, teams, prev, now, bl) {
+  const state = { ...((prev && prev.apsState) || {}) };
+  const day = new Date(now).toISOString().slice(0, 10);
+  if (state.day !== day) { state.day = day; state.n = 0; }
+  const seen = { ...(state.seen || {}) };
+  for (const k of Object.keys(seen)) if (now - seen[k] > 3 * DAY) delete seen[k];
+  state.seen = seen;
+  if (!APS_KEY) { log('API_SPORTS_KEY absente : pas de cotes API-Sports pour la Betclic Élite et l\u2019Euroligue.'); return state; }
+  // Matchs des 30 prochaines heures sans cotes, ou dont les cotes API-Sports ont plus de 6 h.
+  const soon = matches.filter(m => APS_LEAGUE_IDS.has(m.league) && m.status === 'upcoming' && m.kickoff > now && m.kickoff < now + 30 * 3600e3
+    && (!m.bl || m.bl.src === 'aps' || (m.bl.src !== 'mix' && m.bl.s == null) || m.bl.t == null));
+  if (!soon.length) { log('API-Sports basket : rien à relever'); return state; }
+  const budget = { n: 0 }, games = [];
+  for (const d of [...new Set(soon.map(m => new Date(m.kickoff).toISOString().slice(0, 10)))]) {
+    if (state.n + budget.n >= APS_PER_DAY) break;
+    try { for (const g of await apsGet(`/games?date=${d}`, budget)) if (APS_LEAGUE[g.league && g.league.id]) games.push(g); }
+    catch (e) { errors.push(`API-Sports basket (matchs ${d}) : ${e.message}`); }
+  }
+  let linked = 0;
+  for (const g of games.sort((a, b) => Date.parse(a.date) - Date.parse(b.date))) {
+    if (budget.n >= APS_PER_RUN || state.n + budget.n >= APS_PER_DAY) break;
+    if (seen[g.id] && now - seen[g.id] < APS_EVERY_MS) continue;
+    const t = Date.parse(g.date);
+    if (!(t > now && t < now + 31 * 3600e3)) continue;
+    let best = null;
+    for (const m of soon) {
+      if (m.league !== APS_LEAGUE[g.league.id] || Math.abs(m.kickoff - t) > 4 * 3600e3) continue;
+      const h = similar(teams[m.home].name, g.teams.home.name), w = similar(teams[m.away].name, g.teams.away.name);
+      if (h < 0.4 || w < 0.4) continue;
+      if (!best || h + w > best.sc) best = { m, sc: h + w };
+    }
+    if (!best || best.sc < 0.9) { log(`  API-Sports non rattaché : ${g.teams.home.name} – ${g.teams.away.name}`); continue; }
+    try {
+      const res = await apsGet(`/odds?game=${g.id}`, budget);
+      seen[g.id] = now;
+      if (!res[0]) continue;
+      const o = linesOf(apsEvent(g, res[0]));
+      if (o) {
+        // Cotes déjà relevées ailleurs (bookmaker français) : on garde les leurs, API-Sports complète ce qui manque.
+        const old = best.m.bl && best.m.bl.src !== 'aps' ? best.m.bl : null;
+        const x = old ? { ...old, src: 'mix' } : { ...o, src: 'aps' };
+        if (old && old.s == null && o.s != null) { x.s = o.s; x.so = o.so; x.sbk = o.bk; }
+        if (old && old.t == null && o.t != null) { x.t = o.t; x.to = o.to; x.tbk = o.bk; }
+        best.m.bl = x; bl[best.m.id] = x; linked++;
+      }
+    } catch (e) { errors.push(`API-Sports basket (cotes ${g.id}) : ${e.message}`); break; }
+  }
+  state.n += budget.n;
+  log(`API-Sports basket : cotes de ${linked} matchs (${budget.n} appels, ${state.n}/${APS_PER_DAY} aujourd'hui)`);
+  return state;
+}
+const APS_LEAGUE_IDS = new Set(Object.values(APS_LEAGUE));
+
 // ---------- Points des joueurs NBA : The Odds API ----------
 // Paliers alternatifs (10+, 15+, 20+… = nos lignes 9,5, 14,5, 19,5) chez un bookmaker américain,
 // seulement pour les 3 matchs dont le meilleur pari est un pari joueur (1 crédit par match), une fois par jour.
@@ -392,6 +493,8 @@ async function main() {
   matches.sort((a, b) => a.kickoff - b.kickoff);
   let odds = {};
   try { odds = await addOdds(matches, teams, prev, now); } catch (e) { errors.push(`Cotes basket : ${e.message}`); }
+  let apsState = (prev && prev.apsState) || null;
+  try { if (!odds.bl) odds.bl = {}; apsState = await addApsOdds(matches, teams, prev, now, odds.bl); } catch (e) { errors.push(`API-Sports basket : ${e.message}`); }
   let ppo = { pp: (prev && prev.ppOdds) || {}, at: prev && prev.ppAt };
   try { ppo = await addPlayerOdds(matches, teams, prev, now, odds); } catch (e) { errors.push(`Cotes joueurs NBA : ${e.message}`); }
 
@@ -456,7 +559,7 @@ async function main() {
     leagues: LEAGUES.map(({ id, name, country, emblem }) => ({ id, name, country, ...(emblem ? { emblem } : {}) })),
     teams, matches, preds, injuries, h2h, prevSeason, full: state.full, model,
     ppOdds: ppo.pp, ppAt: ppo.at || null,
-    oddsBl: odds.bl || {}, oddsFetched: odds.fetched, oddsRemaining: odds.remaining, oddsKeys: odds.keys, oddsKeysAt: odds.keysAt,
+    apsState, oddsBl: odds.bl || {}, oddsFetched: odds.fetched, oddsRemaining: odds.remaining, oddsKeys: odds.keys, oddsKeysAt: odds.keysAt,
   };
   // Points des joueurs NBA (feuilles de match ESPN), puis les paris à repérer enregistrés avant chaque match.
   Object.assign(data, boxes);

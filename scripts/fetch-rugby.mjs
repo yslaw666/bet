@@ -528,8 +528,8 @@ function apsEvent(g, odds) {
     const markets = [];
     const r3 = bet('3Way Result') || bet('Home/Away');
     if (r3) markets.push({ key: 'h2h', outcomes: r3.values.map(v => ({ name: v.value === 'Home' ? home : v.value === 'Away' ? away : 'Draw', price: +v.odd })) });
-    const ah = bet('Asian Handicap') && apsMain(bet('Asian Handicap').values, 'home', 'away');
-    if (ah) markets.push({ key: 'spreads', outcomes: [{ name: home, point: ah.home.pt, price: ah.home.odd }, { name: away, point: ah.away.pt, price: ah.away.odd }] });
+    const ah = bet('Asian Handicap') && apsMain(bet('Asian Handicap').values, 'home', 'away', true);
+    if (ah) markets.push({ key: 'spreads', outcomes: [{ name: home, point: ah.home.pt, price: ah.home.odd }, { name: away, point: -ah.home.pt, price: ah.away.odd }] });
     const ou = bet('Over/Under') && apsMain(bet('Over/Under').values, 'over', 'under', true);
     if (ou) markets.push({ key: 'totals', outcomes: [{ name: 'Over', point: ou.over.pt, price: ou.over.odd }, { name: 'Under', point: ou.under.pt, price: ou.under.odd }] });
     if (markets.length) bookmakers.push({ key: 'aps_' + norm(bk.name).replace(/ /g, ''), title: bk.name, markets });
