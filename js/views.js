@@ -1122,21 +1122,40 @@ App.views = (() => {
       <em>${x.n ? `${U.fmt(x.gf, x.gf >= 20 ? 0 : 1)} ${unit} pour · ${U.fmt(x.ga, x.ga >= 20 ? 0 : 1)} contre` : 'aucun match'}</em></div>`;
     const cum = all.reduce((acc, x) => (acc.push((acc[acc.length - 1] || 0) + matchPts(x.match, id)), acc), [0]);
     const next = P().matches().filter(m => (m.home === id || m.away === id) && P().status(m, now).s !== 'ft' && m.status !== 'off').sort((a, b) => a.kickoff - b.kickoff).slice(0, 4);
-    let html = `<div class="team-h">${badge(T, true)}<div><h1>${esc(T.name)} ${favBtn(T)}</h1>
-      <p class="sub">${lgIcon(L)} ${esc(L.name)} · ${tot.n} matchs</p>${formPills(id, now, 8)}</div>
-      ${rk ? `<div class="rank-n"><b>${ord(rk.rank)}</b><small>${rk.pts} pts</small></div>` : ''}</div>
-      <div class="tiles">${box('Saison', tot)}${box('À domicile', dom)}${box('À l’extérieur', ext)}</div>`;
+    // En-tête : l'équipe sur le terrain 3D, le rang en très grand.
+    const last5 = all.slice(-5), pts5 = last5.reduce((s2, x) => s2 + (x.res === 'V' ? 3 : x.res === 'N' ? 1 : 0), 0);
+    const col = /^#[0-9a-f]{6}$/i.test(T.color || '') && T.color.toLowerCase() !== '#000000' ? T.color : null;
+    let html = `<section class="stad thero"${col ? ` style="--tc:${col}"` : ''}><div class="sd-scene" aria-hidden="true"><div class="sd-floor"><i class="sd-surf"></i><i class="sd-lines"></i></div><i class="sd-beam b1"></i><i class="sd-beam b2"></i><i class="th-glow"></i></div>
+      <div class="th-in"><div class="th-badge">${badge(T, true)}</div>
+        <div class="th-id"><span class="sd-eyebrow">${lgIcon(L)} ${esc(L.name)}</span><h1 class="th-name">${esc(T.name)} ${favBtn(T)}</h1>
+          <div class="th-form"><small>Forme</small>${formPills(id, now, 8)}</div></div>
+        ${rk ? `<div class="th-rank"><small>Classement</small><b>${rk.rank}<sup>${rk.rank === 1 ? 'er' : 'e'}</sup></b><em>${rk.pts} pts</em></div>` : ''}</div>
+      <div class="th-stats"><span><b>${tot.n}</b><small>matchs</small></span><span><b>${tot.w}</b><small>victoires</small></span>${draws ? `<span><b>${tot.d}</b><small>nuls</small></span>` : ''}<span><b>${tot.l}</b><small>défaites</small></span>
+        <span><b>${U.fmt(tot.gf, tot.gf >= 20 ? 0 : 1)}</b><small>marqués / match</small></span><span><b>${U.fmt(tot.ga, tot.ga >= 20 ? 0 : 1)}</b><small>encaissés / match</small></span>
+        ${last5.length === 5 && !S().noDraw ? `<span class="hot"><b>${pts5}</b><small>pts sur les 5 derniers</small></span>` : ''}</div></section>`;
+    // Prochain match en face-à-face.
+    if (next.length) {
+      const m = next[0], H = P().team(m.home), A = P().team(m.away), an = safeAnalyse(m), pr = an && an.pred;
+      const up = m.kickoff > now;
+      html += `<a class="card nx" href="${link('/match/' + m.id)}"><span class="nx-k">Prochain match${up ? ` · <b data-until="${m.kickoff}"></b>` : ' · en cours'}</span>
+        <span class="nx-b"><span class="nx-t${m.home === id ? ' me' : ''}">${badge(H, true)}<b>${esc(H.nick || H.name)}</b></span>
+          <span class="nx-mid"><b>${esc(U.time(m.kickoff))}</b><small>${esc(U.dayLabel(U.dayKey(m.kickoff)))}</small></span>
+          <span class="nx-t${m.away === id ? ' me' : ''}">${badge(A, true)}<b>${esc(A.nick || A.name)}</b></span></span>
+        ${pr && pr['1'] != null ? `<span class="nx-p"><em>${U.pct(pr['1'], 0)}</em>${C().split([{ v: pr['1'], cls: 's-h', label: H.name, txt: '' }, ...(pr.X && !S().noDraw ? [{ v: pr.X, cls: 's-x', label: 'Nul', txt: '' }] : []), { v: pr['2'], cls: 's-a', label: A.name, txt: '' }], { thin: true })}<em>${U.pct(pr['2'], 0)}</em></span>` : ''}</a>`;
+    }
+    html += `<div class="tiles">${box('Saison', tot)}${box('À domicile', dom)}${box('À l’extérieur', ext)}</div>`;
     if (all.length >= 3) {
       html += `<section class="card pad"><div class="sim-head"><h3>Saison</h3><span class="tag">${cumL()}</span></div>
         ${C().lines([{ pts: cum, color: C().COL.volt, label: `${esc(T.name)} · ${perTxt(cum[cum.length - 1], all.length)}`, tipLabel: cumL() }],
           { h: 180, area: 1, fmt: 'int', xname: 'Match', xlabels: [[0, 'début'], [cum.length - 1, 'dernier']], label: cumL() })}
         ${diffBars(all.slice(-20), T)}</section>`;
     }
-    if (next.length) {
-      html += `<div class="sec-h"><h2>Prochains matchs</h2></div><div class="mc-grid">${next.map(m => matchCard(m, now, rankCtx(m.league), { date: true })).join('')}</div>`;
-    }
-    html += `<section class="card pad mt"><h3>Derniers résultats</h3><ul class="flist">${all.slice(-12).reverse().map(x => `<li><span class="mute">${U.shortDate(x.match.kickoff)}</span>
-        <span>${x.home ? '' : '@ '}${esc(x.opp.name)}</span><b>${x.gf}-${x.ga}</b><span class="pill ${x.res}">${x.res}</span></li>`).join('')}</ul></section>`;
+    if (next.length > 1) html += `<div class="sec-h"><h2>Matchs suivants</h2></div><div class="sb-list">${next.slice(1).map(m => sbRow(m, now, rankCtx(m.league), { date: true })).join('')}</div>`;
+    // Derniers résultats : une ligne par match, l'adversaire avec son logo, le score en grand.
+    html += `<div class="sec-h"><h2>Derniers résultats</h2><span>${tot.w} V${draws ? ` · ${tot.d} N` : ''} · ${tot.l} D</span></div><div class="lr-list">${all.slice(-12).reverse().map(x => `<a class="lr ${x.res}" href="${link('/match/' + x.match.id)}">
+        <span class="lr-d">${esc(U.shortDate(x.match.kickoff))}<small>${x.home ? 'domicile' : 'extérieur'}</small></span>
+        <span class="lr-o">${badge(x.opp)}<b>${esc(x.opp.name)}</b></span>
+        <span class="lr-s"><b>${x.gf}</b><i>-</i><b>${x.ga}</b></span><span class="pill ${x.res}">${x.res}</span></a>`).join('')}</div>`;
     el.innerHTML = html;
   }
   const teamLink = T => `<a class="tlink" href="${link('/equipe/' + T.id)}">${esc(T.name)}</a>`;
