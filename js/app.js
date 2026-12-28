@@ -172,8 +172,45 @@
     el.setAttribute('aria-hidden', 'true');
     el.innerHTML = '<i class="si-sweep"></i><i class="si-art"></i><i class="si-shine"></i>';
     document.body.appendChild(el);
+    const st = document.querySelector('.stage3d');
+    if (st) { st.classList.remove('dive'); void st.offsetWidth; st.classList.add('dive'); setTimeout(() => st.classList.remove('dive'), 1300); }
     setTimeout(() => el.remove(), 1000);
   }
+
+  // Terrain 3D en fond : il s'incline et glisse avec le défilement, et suit un peu la souris.
+  // Les cartes prennent du relief sous le pointeur (souris seulement). Rien si l'animation est réduite.
+  (() => {
+    const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const root = document.documentElement;
+    let mx = 0, my = 0, raf = 0;
+    const paint = () => {
+      raf = 0;
+      root.style.setProperty('--sy', Math.min(window.scrollY, 2400).toFixed(0));
+      root.style.setProperty('--mx', mx.toFixed(3));
+      root.style.setProperty('--my', my.toFixed(3));
+    };
+    const ask = () => { if (!raf) raf = requestAnimationFrame(paint); };
+    if (!calm) {
+      window.addEventListener('scroll', ask, { passive: true });
+      const fine = window.matchMedia && matchMedia('(pointer: fine)').matches;
+      if (fine) {
+        window.addEventListener('pointermove', e => { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; ask(); }, { passive: true });
+        const TILT = '.mc, .pj, .rc-r, .potm, .story, .kt > div, .pj-kpi > div';
+        document.addEventListener('pointermove', e => {
+          const c = e.target.closest && e.target.closest(TILT);
+          document.querySelectorAll('.tilt3d').forEach(x => { if (x !== c) { x.classList.remove('tilt3d'); x.style.removeProperty('--rx'); x.style.removeProperty('--ry'); } });
+          if (!c) return;
+          const r = c.getBoundingClientRect();
+          c.classList.add('tilt3d');
+          c.style.setProperty('--ry', (((e.clientX - r.left) / r.width - 0.5) * 7).toFixed(2) + 'deg');
+          c.style.setProperty('--rx', ((0.5 - (e.clientY - r.top) / r.height) * 6).toFixed(2) + 'deg');
+          c.style.setProperty('--gx', ((e.clientX - r.left) / r.width * 100).toFixed(1) + '%');
+          c.style.setProperty('--gy', ((e.clientY - r.top) / r.height * 100).toFixed(1) + '%');
+        }, { passive: true });
+      }
+    }
+    paint();
+  })();
 
   // En-tête : sélecteur de sport (le choix est gardé dans le navigateur).
   function sportNav(name) {

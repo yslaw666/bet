@@ -1416,3 +1416,33 @@ body[data-sport="basket"] .si-sweep { background: repeating-linear-gradient(90de
 body[data-sport="tennis"] .si-sweep { background: linear-gradient(115deg, transparent, rgb(200 95 50 / .55) 40%, rgb(var(--vr) / .4) 50%, rgb(200 95 50 / .55) 60%, transparent); }
 @media (prefers-reduced-motion: reduce) { .sp-intro { display: none; } }
 .mh-cd { margin-top: 4px; font: 700 12px/1 var(--font); padding: 5px 10px; border-radius: 99px; color: var(--volt); background: var(--volt-bg); border: 1px solid var(--volt-line); font-variant-numeric: tabular-nums; }
+
+/* ---------- 3D : le terrain du sport, couché en perspective derrière la page ---------- */
+body[data-sport]::after { display: none; }
+.stage3d { position: fixed; inset: 0; z-index: -1; pointer-events: none; perspective: 900px; perspective-origin: 50% 0%; overflow: hidden;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 55%, transparent 92%); mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 55%, transparent 92%); }
+.floor { position: absolute; left: 50%; top: 4%; width: 1500px; height: 960px; margin-left: -750px; transform-style: preserve-3d; transform-origin: 50% 0%;
+  transform: rotateX(calc(64deg + var(--my, 0) * 3deg)) rotateZ(calc(var(--mx, 0) * -4deg)) translateY(calc(var(--sy, 0) * -0.35px)) scale(1.25);
+  transition: transform .5s cubic-bezier(.2, .7, .2, 1); }
+.floor i { position: absolute; inset: 0; border-radius: 28px; }
+.fl-surf { background: radial-gradient(ellipse at 50% 30%, rgb(var(--sp-bg, 51 140 237) / .22), transparent 70%); }
+.fl-lines { background: var(--sp-art, none) center / 100% 100% no-repeat; opacity: .16; filter: drop-shadow(0 0 6px rgb(var(--vr) / .5)); }
+.fl-glow { background: radial-gradient(ellipse at 50% 0%, rgb(var(--vr) / .12), transparent 60%); }
+body[data-sport="football"] .fl-surf, body[data-sport="rugby"] .fl-surf { background: repeating-linear-gradient(90deg, rgb(40 150 70 / .16) 0 75px, rgb(30 120 58 / .08) 75px 150px), radial-gradient(ellipse at 50% 30%, rgb(30 140 60 / .25), transparent 75%); }
+body[data-sport="hockey"] .fl-surf { background: linear-gradient(180deg, rgb(200 230 255 / .10), rgb(140 190 230 / .05)), radial-gradient(ellipse at 50% 25%, rgb(220 240 255 / .18), transparent 70%); }
+body[data-sport="hockey"] .fl-lines { opacity: .3; filter: none; }
+body[data-sport="basket"] .fl-surf { background: repeating-linear-gradient(90deg, rgb(200 130 60 / .13) 0 46px, rgb(120 70 30 / .10) 46px 48px, rgb(180 115 55 / .10) 48px 94px); }
+body[data-sport="tennis"] .fl-surf { background: radial-gradient(ellipse at 50% 35%, rgb(200 95 50 / .22), transparent 75%); }
+body[data-sport="volley"] .fl-surf { background: radial-gradient(ellipse at 50% 35%, rgb(110 80 220 / .22), transparent 75%); }
+body[data-sport="jour"] .fl-lines, body:not([data-sport]) .fl-lines { opacity: 0; }
+/* Plongée dans le terrain à l'entrée d'un sport : vu de dessus, puis il se couche */
+.stage3d.dive .floor { animation: dive 1.2s cubic-bezier(.2, .75, .15, 1); }
+@keyframes dive { 0% { transform: rotateX(0deg) translateY(-8%) scale(1.05); opacity: 0; } 25% { opacity: 1; } 100% { transform: rotateX(64deg) translateY(0) scale(1.25); } }
+/* Relief des cartes sous la souris (avec un reflet qui suit le pointeur) */
+.mc, .pj, .rc-r, .potm, .story, .kt > div, .pj-kpi > div { transform-style: preserve-3d; transition: transform .25s ease, box-shadow .25s ease, border-color .15s; }
+.tilt3d { transform: perspective(800px) rotateX(var(--rx, 0)) rotateY(var(--ry, 0)) translateZ(6px); box-shadow: 0 18px 40px -18px rgb(0 0 0 / .8), 0 0 0 1px rgb(var(--vr) / .18);
+  background-image: radial-gradient(400px 220px at var(--gx, 50%) var(--gy, 0%), rgb(255 255 255 / .05), transparent 70%); }
+@media (max-width: 640px) {
+  .floor { width: 900px; height: 600px; margin-left: -450px; top: 6%; }
+}
+@media (prefers-reduced-motion: reduce) { .floor { transition: none; } .stage3d.dive .floor { animation: none; } .tilt3d { transform: none; } }
