@@ -106,6 +106,36 @@
     <p class="note">Score final prolongation et tirs au but compris, comme chez les bookmakers. Buts attendus calés à 60 % sur les cotes DraftKings quand ESPN les donne.</p>`;
   }
 
+  // ---------- Bouton « Activer les cotes joueurs » ----------
+  // Les cotes buteur / passe / point coûtent 3 crédits par match : on ne les relève que pour les matchs demandés ici.
+  // La demande est notée dans Supabase (table hp_requests) ; le passage suivant du site (environ 1 h) les relève.
+  const REQ = 'yb.hpreq';
+  const asked = () => { try { return JSON.parse(localStorage.getItem(REQ) || '{}'); } catch { return {}; } };
+  function hpButton(m) {
+    if (m.hp || P().status(m, Date.now()).s !== 'upcoming') return '';
+    const cfg = App.config || {};
+    if (!cfg.supabaseUrl || !cfg.supabaseKey) return '';
+    const at = asked()[m.id];
+    return `<div class="hp-req">${at
+      ? `<span class="hp-ok">⏳ Cotes joueurs demandées · elles arrivent au prochain passage du site (environ 1 h)</span>`
+      : `<button class="btn hp-btn" type="button" data-hpreq="${esc(m.id)}">🎟 Activer les cotes buteur, passe et point</button><small>3 crédits sur ton quota gratuit · seulement pour ce match</small>`}</div>`;
+  }
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-hpreq]');
+    if (!b) return;
+    const id = b.dataset.hpreq, cfg = App.config || {};
+    b.disabled = true; b.textContent = 'Envoi…';
+    try {
+      const r = await fetch(`${cfg.supabaseUrl}/rest/v1/hp_requests`, { method: 'POST',
+        headers: { apikey: cfg.supabaseKey, authorization: `Bearer ${cfg.supabaseKey}`, 'content-type': 'application/json', prefer: 'resolution=ignore-duplicates,return=minimal' },
+        body: JSON.stringify({ match_id: id }) });
+      if (!r.ok && r.status !== 409) throw new Error(r.status);
+      const a = asked(); a[id] = Date.now(); localStorage.setItem(REQ, JSON.stringify(a));
+      if (App.toast) App.toast('Cotes joueurs demandées pour ce match');
+      App.render();
+    } catch (err) { b.disabled = false; b.textContent = 'Échec, réessayer'; }
+  });
+
   // ---------- Pointeurs conseillés (2 par équipe) ----------
   function pointersBlock(m, H, A) {
     if (P().status(m, Date.now()).s === 'ft' || !K.pointers) return '';
@@ -123,7 +153,7 @@
           ${b ? `<span class="${value ? 'good' : 'mute'}">${esc(b.book.name)} <b>${U.fmt(b.o)}</b>${value ? ' ✓' : ''}</span>` : '<span class="mute">cote non relevée</span>'}</div>
       </div>`;
     };
-    return `<section class="card pad pt"><div class="sim-head"><h3>🎯 Pointeurs conseillés</h3><span class="tag">2 par équipe · forme + adversaire</span></div>
+    return `<section class="card pad pt"><div class="sim-head"><h3>🎯 Pointeurs conseillés</h3><span class="tag">2 par équipe · forme + adversaire</span></div>${hpButton(m)}
       <div class="pt-grid">${pt.h.map(p => card(p, H, 'h')).join('')}${pt.a.map(p => card(p, A, 'a')).join('')}</div>
       <p class="sp-note">« Pointer » = au moins un but ou une passe décisive. Chance tirée de sa saison, ajustée aux buts attendus de son équipe, à sa forme sur 5 matchs et à ses matchs contre cet adversaire. Joue-le seulement si ton bookmaker paie au moins « Joue-le dès ».</p></section>`;
   }
@@ -152,7 +182,8 @@
       ${list.slice(0, 9).map(p => `<tr><th scope="row"><span class="hk-pn">${h().avatar({ name: p.name, photo: P().playerPhoto(p.pid) }, T)}<span>${esc(p.name)}</span></span></th><td class="mute">${p.g10} · ${p.a10} · ${p.p10}</td>
         ${cell(p, 'g', p.pG)}${cell(p, 'a', p.pA)}${cell(p, 'p', p.pP)}</tr>`).join('')}
       </tbody></table></div>` : '<p class="mute small">Pas assez de feuilles de match pour cette équipe.</p>'}</section>`;
-    return `${pointersBlock(m, H, A)}<p class="note">Chance de chaque pari et sa cote juste (1 ÷ la chance). Joue seulement si ton bookmaker paie au moins la cote « À viser ». Lignes en vert : 60 % ou plus.</p>
+    const pb = pointersBlock(m, H, A);
+    return `${pb || hpButton(m)}<p class="note">Chance de chaque pari et sa cote juste (1 ÷ la chance). Joue seulement si ton bookmaker paie au moins la cote « À viser ». Lignes en vert : 60 % ou plus.</p>
     <div class="bento">
       <section class="card pad c6"><div class="sim-head"><h3>Total de buts</h3><span class="tag">prévu ${U.fmt(an.total, 1)}</span></div>${tbl(totals)}</section>
       <section class="card pad c6"><div class="sim-head"><h3>Handicaps (puck line)</h3><span class="tag">écart prévu ${sign(an.margin)}</span></div>${tbl(hc)}</section>

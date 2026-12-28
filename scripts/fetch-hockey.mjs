@@ -100,8 +100,8 @@ function winP(lh, la) {
 const r2 = x => Math.round(x * 100) / 100, r3 = x => Math.round(x * 1000) / 1000;
 
 // ---------- Cotes joueurs NHL (The Odds API) : buteur, passe décisive, point ----------
-// Seulement pour les matchs des 30 prochaines heures dont les paris enregistrés comptent un pari joueur,
-// 2 matchs au plus, une fois toutes les 20 h, et seulement les marchés utiles (1 crédit par marché et par match).
+// Seulement pour les matchs demandés sur le site (bouton « Activer les cotes joueurs », noté dans la table Supabase
+// hp_requests) : 3 crédits par match, relevé une fois. Les autres matchs ne coûtent rien.
 const ODDS_KEY = process.env.ODDS_API_KEY;
 const HP_RESERVE = 120;
 const MK = { g: 'player_goal_scorer_anytime', a: 'player_assists', p: 'player_points' };
@@ -114,6 +114,18 @@ async function creditsLeft() {
   }
   return v;
 }
+// Demandes du site (table publique hp_requests de Supabase : juste des identifiants de match).
+async function requestedMatches() {
+  const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_ANON_KEY;
+  if (!url || !key) { log('Cotes joueurs NHL : Supabase non configuré, aucune demande lue'); return new Set(); }
+  try {
+    const r = await fetch(`${url}/rest/v1/hp_requests?select=match_id&created_at=gte.${new Date(Date.now() - 3 * 864e5).toISOString()}`, { headers: { apikey: key, authorization: `Bearer ${key}` } });
+    if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 120)}`);
+    const ids = new Set((await r.json()).map(x => x.match_id));
+    log(`Cotes joueurs NHL : ${ids.size} match(s) demandé(s) sur le site`);
+    return ids;
+  } catch (e) { errors.push(`Demandes de cotes joueurs (Supabase) : ${e.message}`); return new Set(); }
+}
 async function addPlayerOdds(matches, teams, prev, now) {
   const kept = (prev && prev.hpOdds) || {}, out = {};
   for (const m of matches) if (m.status === 'upcoming' && kept[m.id]) { m.hp = kept[m.id]; out[m.id] = kept[m.id]; }
@@ -123,11 +135,11 @@ async function addPlayerOdds(matches, teams, prev, now) {
   let left = await creditsLeft();
   if (left != null && left < HP_RESERVE) { log(`Cotes joueurs NHL : crédits gardés pour le football (${left})`); return { hp: out, at }; }
   const preds = (prev && prev.preds) || {};
-  // Tous les matchs des 30 prochaines heures pas encore relevés, les plus proches d'abord, avec les 3 marchés
-  // (buteur, passe, point) pour tous les joueurs. S'arrête tout seul sous HP_RESERVE crédits pour garder le foot.
-  const cand = matches.filter(m => m.status === 'upcoming' && m.kickoff > now && m.kickoff < now + 30 * 3600e3 && !out[m.id])
+  // Matchs demandés sur le site, pas encore relevés, qui n'ont pas commencé.
+  const asked = await requestedMatches();
+  const cand = matches.filter(m => m.status === 'upcoming' && m.kickoff > now && asked.has(m.id) && !out[m.id])
     .sort((a, b) => a.kickoff - b.kickoff).map(m => ({ m, sp: [], need: ['g', 'a', 'p'] }));
-  if (!cand.length) { log('Cotes joueurs NHL : aucun pari joueur dans les 30 h'); return { hp: out, at }; }
+  if (!cand.length) { log('Cotes joueurs NHL : aucune demande à relever'); return { hp: out, at }; }
   const q = `apiKey=${encodeURIComponent(ODDS_KEY)}`;
   const events = (await getJson(`https://api.the-odds-api.com/v4/sports/icehockey_nhl/events?${q}`)) || []; // gratuit
   let n = 0;
