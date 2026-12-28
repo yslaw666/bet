@@ -217,7 +217,30 @@
       watch.length ? `\n👀 À SURVEILLER (seulement à la cote indiquée ou plus)\n${byTime(watch).map(line).join('\n')}` : '',
       '\nEn dessous de la cote « joue-le dès », passe. Ne mise que ce que tu peux perdre.'].filter(Boolean).join('\n') : '';
     const copyBtn = tkt ? `<button type="button" class="copy-tk" data-copy-tk>📋 Copier mon ticket<small>${go.length + watch.length} pari${go.length + watch.length > 1 ? 's' : ''}</small></button>` : '';
+    // Rappels : un fichier agenda (.ics) avec une alarme 30 min avant chaque pari, plus une notification si le site est ouvert.
+    const remList = go.concat(watch).filter(x => x.m.kickoff > now);
+    const remBtn = remList.length ? `<button type="button" class="rem-tk" data-rem-tk>🔔 Me rappeler<small>30 min avant</small></button>` : '';
+    const ics = () => {
+      const d = t => new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+      const x2 = v => String(v).replace(/([,;\\])/g, '\\$1').replace(/\n/g, '\\n');
+      const ev = remList.map(x => ['BEGIN:VEVENT', `UID:yslawbet-${`${x.sid}-${x.m.id}-${x.t.id}`.replace(/[^a-z0-9-]/gi, "-")}@yslaw`, `DTSTAMP:${d(now)}`, `DTSTART:${d(x.m.kickoff)}`, `DTEND:${d(x.m.kickoff + 2 * 3600e3)}`,
+        `SUMMARY:${x2(`${ICON[x.sid]} ${x.t.l} (${x.H.nick || x.H.name} – ${x.A.nick || x.A.name})`)}`,
+        `DESCRIPTION:${x2(`${x.t.top ? 'À jouer' : 'À surveiller'} : ${x.t.l}\nJoue-le dès ${U.fmt(x.t.f)}${x.t.o && x.t.b ? ` (meilleure cote ${x.t.b} ${U.fmt(x.t.o)})` : ''}. En dessous, passe.`)}`,
+        'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${x2(`Dans 30 min : ${x.t.l} · joue-le dès ${U.fmt(x.t.f)}`)}`, 'TRIGGER:-PT30M', 'END:VALARM', 'END:VEVENT'].join('\r\n'));
+      return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//yslaw Bet//FR', 'CALSCALE:GREGORIAN', ...ev, 'END:VCALENDAR'].join('\r\n');
+    };
+    const remind = b => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([ics()], { type: 'text/calendar;charset=utf-8' }));
+      a.download = `paris-${new Date(now).toISOString().slice(0, 10)}.ics`;
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+      App.reminders.add(remList.map(x => ({ at: x.m.kickoff - 30 * 60e3, title: `${ICON[x.sid]} Dans 30 min : ${x.t.l}`, body: `${x.H.nick || x.H.name} – ${x.A.nick || x.A.name} · joue-le dès ${U.fmt(x.t.f)}`, url: '#/match/' + x.m.id })));
+      b.classList.add('ok'); b.firstChild.nodeValue = '✓ Ajouté : ouvre le fichier pour ton agenda';
+      setTimeout(() => { b.classList.remove('ok'); b.firstChild.nodeValue = '🔔 Me rappeler'; }, 4000);
+    };
     el.onclick = e => {
+      const rb = e.target.closest('[data-rem-tk]');
+      if (rb) return remind(rb);
       const b = e.target.closest('[data-copy-tk]');
       if (!b) return;
       const done = ok => { b.classList.toggle('ok', ok); b.firstChild.nodeValue = ok ? '✓ Copié, colle-le où tu veux' : 'Copie impossible : sélectionne le texte'; setTimeout(() => { b.classList.remove('ok'); b.firstChild.nodeValue = '📋 Copier mon ticket'; }, 2500); };
@@ -226,7 +249,7 @@
     };
     el.innerHTML = hero(lead, nTop, watch.length, best, go.concat(watch), now, title) +
       `<div class="jr-f">${h().chips([{ id: '0', label: "Aujourd'hui" }, { id: '1', label: 'Demain' }, { id: '3', label: '3 jours' }], d, v => q('d', v === '0' ? '' : v))}
-      ${copyBtn}${h().chips([{ id: '', label: `Tous · ${all.length}` }].concat(App.sportList.filter(s => counts[s.id]).map(s => ({ id: s.id, label: `${s.icon} ${s.name} · ${counts[s.id]}` }))), sf, v => q('s', v))}</div>
+      <div class="tk-acts">${remBtn}${copyBtn}</div>${h().chips([{ id: '', label: `Tous · ${all.length}` }].concat(App.sportList.filter(s => counts[s.id]).map(s => ({ id: s.id, label: `${s.icon} ${s.name} · ${counts[s.id]}` }))), sf, v => q('s', v))}</div>
       ${go.length ? `<div class="sec-h"><h2>✦ À jouer</h2><span>${go.length} pari${go.length > 1 ? 's' : ''} · dans l'ordre des matchs</span></div><div class="tk-list">${byTime(go).map(x => ticket(x, false)).join('')}</div>`
         : `<section class="card pad pj-none"><h2>Rien à jouer ${d === '1' ? 'demain' : d === '3' ? 'sur ces 3 jours' : "aujourd'hui"}</h2>
         <p>Aucun bookmaker ne paie un pari plus cher qu'il ne vaut d'après nos stats. Mieux vaut ne rien jouer que jouer perdant.${tmr ? ` <a href="${q('d', '1')}">${tmr} pari${tmr > 1 ? 's' : ''} du match demain →</a>` : ''}</p></section>`}

@@ -1883,3 +1883,10 @@ body.has-live::after { content: ''; position: fixed; inset: 0; pointer-events: n
 .gf-t .badge.big { width: 54px; height: 54px; background: #fff; } .gf-t em { font-style: normal; }
 .gf-sc { font-size: 16px; color: var(--ink2); } .gf-sc b { font: 900 28px/1 var(--font); color: #fff; margin: 0 8px; vertical-align: -3px; }
 @media (prefers-reduced-motion: reduce) { body.has-live::after, .sb.is-live::before, .mhead.is-live, body.has-live .stage3d .fl-glow { animation: none; } .sc-pop, #goal-fx.on .gf-in, #goal-fx.on .gf-flash { animation: none; } }
+.tk-acts { position: absolute; right: 0; top: 0; display: flex; gap: 8px; }
+.tk-acts .copy-tk { position: static; }
+.rem-tk { display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 14px; cursor: pointer; font: 800 14px/1 var(--font); color: var(--ink);
+  background: rgb(20 23 31 / .9); border: 1px solid rgb(var(--vr) / .35); transition: transform .15s, border-color .15s; }
+.rem-tk small { font-weight: 700; font-size: 11.5px; padding: 3px 7px; border-radius: 7px; background: rgb(255 255 255 / .07); color: var(--ink2); }
+.rem-tk:hover { transform: translateY(-1px); border-color: rgb(var(--vr) / .7); } .rem-tk.ok { border-color: var(--good); color: #8ff59c; }
+@media (max-width: 640px) { .tk-acts { position: static; display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 12px; } .tk-acts .copy-tk, .rem-tk { width: 100%; justify-content: center; margin: 0; padding: 13px 8px; font-size: 14px; } .tk-acts small { display: none; } }

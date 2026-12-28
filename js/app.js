@@ -44,6 +44,34 @@
   };
   let lastKey = null;
 
+  // ---------- Rappels : notification 30 min avant un pari, tant que le site est ouvert ----------
+  App.reminders = (() => {
+    const KEY = 'yb.remind', timers = [];
+    const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return []; } };
+    const fire = x => {
+      try {
+        if (window.Notification && Notification.permission === 'granted') {
+          const n = new Notification(x.title, { body: x.body, tag: x.url, icon: undefined });
+          n.onclick = () => { window.focus(); location.hash = x.url; n.close(); };
+        }
+      } catch (e) { /* pas de notification possible ici */ }
+    };
+    const schedule = () => {
+      timers.splice(0).forEach(clearTimeout);
+      const now = Date.now(), keep = load().filter(x => x.at > now - 60e3);
+      localStorage.setItem(KEY, JSON.stringify(keep));
+      for (const x of keep) { const dt = x.at - now; if (dt < 2 ** 31 - 1) timers.push(setTimeout(() => fire(x), Math.max(0, dt))); }
+    };
+    schedule();
+    return {
+      add(list) {
+        const cur = load(), urls = new Set(cur.map(x => x.url + x.title));
+        localStorage.setItem(KEY, JSON.stringify(cur.concat(list.filter(x => !urls.has(x.url + x.title)))));
+        if (window.Notification && Notification.permission === 'default') Notification.requestPermission().then(schedule, schedule); else schedule();
+      },
+    };
+  })();
+
   // ---------- Mode direct : score qui s'anime, « BUT ! » à l'écran quand le score bouge ----------
   const lastSc = {};
   const WORD = { football: ['BUT !', '⚽'], hockey: ['BUT !', '🏒'], rugby: [null, '🏉'] };
