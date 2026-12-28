@@ -204,13 +204,13 @@ App.spots = (() => {
         const sc = o.id.startsWith('sc:');
         if (q > 0.01 && q < 0.99) { const w = sc ? MKT_W1 : MKT_W; o.mkt = q; o.p = (1 - w) * o.p + w * q; o.est = sc ? Math.max(1.01, Math.round(100 / (q * 1.2)) / 100) : estFR(q); }
       }
-      if (!best && !o.est && !o.noProb && (S().id === 'basket' || S().id === 'rugby' || S().id === 'volley')) {
+      if (!best && !o.est && !o.noProb && (S().id === 'basket' || S().id === 'rugby' || S().id === 'volley' || S().id === 'hockey')) {
         // Basket et rugby : pas de cote pour ce pari. Cote probable chez un bookmaker français d'après notre chance
         // (marge plus forte sur les joueurs et marqueurs). En basket, nos points sont calés sur les lignes du bookmaker
         // quand on les a : l'estimation vaut alors comme celle du marché ; sinon c'est seulement un ordre d'idée.
-        const pl = o.id.startsWith('pp:') || o.id.startsWith('tr:');
+        const pl = o.id.startsWith('pp:') || o.id.startsWith('tr:') || /^h[gap]:/.test(o.id);
         o.est = pl ? Math.max(1.01, Math.round(100 / (o.p * 1.15)) / 100) : estFR(o.p);
-        o.estSelf = !(S().id === 'basket' && m && m.bl && !pl);
+        o.estSelf = !((S().id === 'basket' || S().id === 'hockey') && m && m.bl && !pl);
       }
     }
     const fair = 1 / o.p;
@@ -227,7 +227,7 @@ App.spots = (() => {
 
   // Tri, filtre et pari du match, communs à tous les sports. Les buteurs (« Buteur ») et marqueurs d'essais (« Essai »)
   // sont jugés surtout sur leurs face-à-face ; les points d'un joueur de basket, comme une ligne de points.
-  const PLAYER = new Set(['Buteur', 'Essai']);
+  const PLAYER = new Set(['Buteur', 'Essai', 'Passe']);
   function finish(out) {
     for (const s of out) if (PLAYER.has(s.cat)) {
       const e = s.ev.find(x => x.vs);
@@ -279,10 +279,10 @@ App.spots = (() => {
   function build(m, now = Date.now()) {
     const id = S().id;
     const X = id === 'rugby' ? rugbyBuild(m, now) : id === 'basket' ? basketBuild(m, now) : id === 'tennis' ? tennisBuild(m, now)
-      : id === 'volley' ? volleyBuild(m, now) : footBuild(m, now);
+      : id === 'volley' ? volleyBuild(m, now) : id === 'hockey' ? hockeyBuild(m, now) : footBuild(m, now);
     // Basket : beaucoup de lignes possibles par match. On n'en garde que 4, et « à surveiller » seulement
     // quand la cote probable n'est pas trop loin de la cote à viser (sinon introuvable au bon prix).
-    if (id === 'basket' && X.list) {
+    if ((id === 'basket' || id === 'hockey') && X.list) {
       const w = X.list.find(s => s.watch);
       if (w && !(w.est && w.est >= w.target * 0.86)) { w.watch = false; X.list.splice(X.list.indexOf(w), 1); }
       X.list = X.list.slice(0, 4);
@@ -506,6 +506,74 @@ App.spots = (() => {
     if (hh.length) prof.push(['Face-à-face', `${hh.length} · ${f1(hh.reduce((t, x) => t + x.gf + x.ga, 0) / hh.length)} pts`]);
     return { list, top, H, A, an, prof, faces,
       note: `${m.bl ? `Cotes ${m.bl.bk}${m.league === 'nba' ? ' (via ESPN)' : ''} pour la ligne principale du total et du handicap ; pour les autres lignes, compare avec la « cote à viser ».` : 'Pas encore de cote de bookmaker pour ce match : compare toi-même avec la « cote à viser ».'}${m.league === 'nba' ? ' Points des joueurs : feuilles de match ESPN de la saison.' : ' Points des joueurs : NBA seulement.'}` };
+  }
+
+  // ---------- Hockey : total de buts, handicaps, buts d'une équipe, buteur, passe, point ----------
+  function hockeyBuild(m, now) {
+    const H = P().team(m.home), A = P().team(m.away);
+    const an = S().analyse(m);
+    if (!an || !an.pred) return empty(H, A);
+    const fH = P().form(m.home, 10, m.kickoff), fA = P().form(m.away, 10, m.kickoff);
+    const hh = P().h2h(m.home, m.away, m.kickoff).slice(0, 6).map(x => { const hs = x.home === m.home; return { gf: hs ? x.fh : x.fa, ga: hs ? x.fa : x.fh }; });
+    const out = [], add = adder(out, m), bl = m.bl || {};
+    const nm = T => T.nick || T.short || T.name;
+    // Total de buts (prolongation comprise) : la ligne du bookmaker et celles d'à côté.
+    const tl = bl.t != null ? [bl.t - 1, bl.t, bl.t + 1] : [4.5, 5.5, 6.5, 7.5];
+    for (const t of tl) {
+      const p = an.tOver(t);
+      const ev = u => [
+        { txt: `${H.name}, 10 derniers matchs`, ...freq(fH, x => (u ? x.gf + x.ga < t : x.gf + x.ga > t)) },
+        { txt: `${A.name}, 10 derniers matchs`, ...freq(fA, x => (u ? x.gf + x.ga < t : x.gf + x.ga > t)) },
+        ...h2hEv(hh, x => (u ? x.gf + x.ga < t : x.gf + x.ga > t), 'Face-à-face')];
+      add({ id: `n:t>${t}`, opp: `n:t<${t}`, grp: 'tot', cat: 'Total', label: `Plus de ${f1(t)} buts`, p, ev: ev(false) });
+      add({ id: `n:t<${t}`, opp: `n:t>${t}`, grp: 'tot', cat: 'Total', label: `Moins de ${f1(t)} buts`, p: 1 - p, ev: ev(true) });
+    }
+    // Handicaps ±1,5 (puck line).
+    for (const h of [-1.5, 1.5]) {
+      const sg = `${h > 0 ? '+' : '−'}1,5`;
+      add({ id: `n:m>${-h}`, grp: 'hcH', cat: 'Handicap', label: `${nm(H)} ${sg}`, p: an.over(-h), side: 'h', ev: [
+        { txt: `${H.name}, 10 derniers matchs`, ...freq(fH, x => x.gf - x.ga + h > 0) }, ...h2hEv(hh, x => x.gf - x.ga + h > 0, 'Face-à-face')] });
+      add({ id: `n:m<${h}`, grp: 'hcA', cat: 'Handicap', label: `${nm(A)} ${sg}`, p: 1 - an.over(h), side: 'a', ev: [
+        { txt: `${A.name}, 10 derniers matchs`, ...freq(fA, x => x.ga - x.gf + h > 0) }, ...h2hEv(hh, x => x.ga - x.gf + h > 0, 'Face-à-face')] });
+    }
+    // Buts d'une équipe.
+    for (const [T, O, k, f, fo] of [[H, A, 'h', fH, fA], [A, H, 'a', fA, fH]]) {
+      for (const t of [1.5, 2.5, 3.5]) {
+        const p = an.team(k, t);
+        add({ id: `n:${k}>${t}`, opp: `n:${k}<${t}`, grp: 'g' + k, cat: 'Buts équipe', label: `${nm(T)} plus de ${f1(t)} buts`, p, side: k, ev: [
+          { txt: `${T.name} en marque plus, 10 derniers`, ...freq(f, x => x.gf > t) }, { txt: `${O.name} en encaisse plus, 10 derniers`, ...freq(fo, x => x.ga > t) }] });
+        add({ id: `n:${k}<${t}`, opp: `n:${k}>${t}`, grp: 'g' + k, cat: 'Buts équipe', label: `${nm(T)} moins de ${f1(t)} buts`, p: 1 - p, side: k, ev: [
+          { txt: `${T.name} en marque moins, 10 derniers`, ...freq(f, x => x.gf < t) }, { txt: `${O.name} en encaisse moins, 10 derniers`, ...freq(fo, x => x.ga < t) }] });
+      }
+    }
+    // Joueurs : les 4 meilleurs de chaque équipe (points attendus), buteur, passe décisive, au moins un point.
+    const pls = S().players ? S().players(m) : { h: [], a: [] }, faces = [];
+    for (const side of ['h', 'a']) {
+      const T = side === 'h' ? H : A, O = side === 'h' ? A : H;
+      for (const p of pls[side].slice(0, 4)) {
+        const player = { name: p.name, pid: p.pid, photo: P().playerPhoto(p.pid) };
+        faces.push({ ...player, T });
+        const l10 = p.g.slice(0, 10), vs = p.vs;
+        const mk = (k, f, lab) => {
+          const ev = [{ txt: '10 derniers matchs', ...freq(l10, f) }, { txt: 'cette saison', ...freq(p.g, f) }];
+          if (vs.length >= 2) ev.push({ txt: `contre ${O.name}`, ...freq(vs, f), vs: true });
+          const kv = vs.filter(f).length;
+          return { ev, hist: vs.length >= 2 && kv >= 2 ? { m: kv, n: vs.length } : null, agree: freq(l10, f).k / Math.max(1, l10.length), form: true, label: lab };
+        };
+        const sub = `${p.g10} but${p.g10 > 1 ? 's' : ''}, ${p.a10} passe${p.a10 > 1 ? 's' : ''} sur ses ${p.n10} derniers matchs`;
+        const g = mk('g', x => x.gl > 0, `${p.name} marque un but`);
+        add({ id: 'hg:' + p.name, grp: 'pl' + p.pid + 'g', cat: 'Buteur', p: p.pG, side, T, player, sub, ...g });
+        const a = mk('a', x => x.as > 0, `${p.name} fait une passe décisive`);
+        add({ id: 'ha:' + p.name, grp: 'pl' + p.pid + 'a', cat: 'Passe', p: p.pA, side, T, player, sub, ...a });
+        const pt = mk('p', x => x.gl + x.as > 0, `${p.name} marque ou fait une passe (1 point ou plus)`);
+        add({ id: 'hp:' + p.name, grp: 'pl' + p.pid + 'p', cat: 'Point', p: p.pP, side, T, player, sub, ...pt });
+      }
+    }
+    const { list, top } = finish(out);
+    const prof = [['Buts attendus', `${f1(an.mu.h)} – ${f1(an.mu.a)}`], ['Total prévu', f1(an.total)], ['Prolongation', U.pct(an.tie, 0)]];
+    if (hh.length) prof.push(['Face-à-face', `${hh.length} · ${f1(hh.reduce((t, x) => t + x.gf + x.ga, 0) / hh.length)} buts`]);
+    return { list, top, H, A, an, prof, faces,
+      note: `${m.bl ? `Cotes ${m.bl.bk} (via ESPN) pour la ligne principale du total et du handicap ; pour les autres paris, compare avec la « cote à viser ».` : 'Pas encore de cote de bookmaker pour ce match : compare toi-même avec la « cote à viser ».'} Score final prolongation et tirs au but compris. Joueurs : feuilles de match ESPN de la saison.` };
   }
 
   // ---------- Tennis : sets ----------
@@ -756,6 +824,15 @@ App.spots = (() => {
       if (v == null) return null;
       return nm[2] === '>' ? v > +nm[3] : v < +nm[3];
     }
+    // Hockey : buteur, passe décisive, au moins un point (feuille de match).
+    const hk = /^h([gap]):(.+)$/.exec(s.id);
+    if (hk) {
+      if (!scored || Array.isArray(scored)) return null;
+      const k = Object.keys(scored).find(n => samePlayer(n, hk[2]));
+      if (k == null) return null;   // joueur absent de la feuille : pari remboursé
+      const [g, a] = scored[k];
+      return hk[1] === 'g' ? g > 0 : hk[1] === 'a' ? a > 0 : g + a > 0;
+    }
     // Basket : points d'un joueur.
     if (s.id.startsWith('pp:')) {
       const [name, line] = s.id.slice(3).split('>');
@@ -781,6 +858,13 @@ App.spots = (() => {
     if (id === 'rugby') {
       if (!m.ev || !m.ev.some(e => e.k === 'try' && e.p)) return null;
       return m.ev.filter(e => e.k === 'try' && e.p).map(e => (e.side === 'home' ? 'h:' : 'a:') + e.p);
+    }
+    if (id === 'hockey') {
+      const b = P().box && P().box(m.id);
+      if (!b) return null;
+      const o = {};
+      for (const [, pid, , g, a] of b) o[P().playerName(pid)] = [g, a];
+      return o;
     }
     if (id === 'basket') {
       const b = P().box && P().box(m.id);

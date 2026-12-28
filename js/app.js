@@ -189,7 +189,7 @@
   }, 30000);
 
   // Avec les vraies données, on recharge le fichier du sport affiché toutes les 2 min pour suivre les mises à jour.
-  const FILES = { football: ['data/football.js', () => App.footballLive()], rugby: ['data/rugby.js', () => App.rugbyLive()], tennis: ['data/tennis.js', () => App.tennisLive()], basket: ['data/basket.js', () => App.basketLive()], volley: ['data/volley.js', () => App.volleyLive()] };
+  const FILES = { football: ['data/football.js', () => App.footballLive()], rugby: ['data/rugby.js', () => App.rugbyLive()], tennis: ['data/tennis.js', () => App.tennisLive()], basket: ['data/basket.js', () => App.basketLive()], volley: ['data/volley.js', () => App.volleyLive()], hockey: ['data/hockey.js', () => App.hockeyLive()] };
   function reloadData() {
     const id = App.sportId, f = FILES[id];
     if (document.hidden || !f || App.sport().provider.demo) return;

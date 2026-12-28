@@ -81,6 +81,13 @@ jobs:
           export PREVIOUS_BASKET_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data/basket.json"
           timeout 480 node scripts/fetch-basket.mjs || (curl -fsS "$PREVIOUS_BASKET_URL" -o data/basket.json && node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync('data/basket.json','utf8'));delete d.prevSeason;delete d.full;fs.writeFileSync('data/basket.js','window.App=window.App||{};App.basketData='+JSON.stringify(d)+';\\n')")
 
+      # Hockey (NHL, ESPN) : même principe.
+      - name: Récupérer les matchs de hockey
+        continue-on-error: true
+        run: |
+          export PREVIOUS_HOCKEY_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data/hockey.json"
+          timeout 420 node scripts/fetch-hockey.mjs || (curl -fsS "$PREVIOUS_HOCKEY_URL" -o data/hockey.json && node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync('data/hockey.json','utf8'));delete d.prevSeason;fs.writeFileSync('data/hockey.js','window.App=window.App||{};App.hockeyData='+JSON.stringify(d)+';\\n')")
+
       # Volley (TheSportsDB) : même principe.
       - name: Récupérer les matchs de volley
         continue-on-error: true

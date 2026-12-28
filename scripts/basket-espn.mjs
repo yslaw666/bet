@@ -14,7 +14,7 @@ export const ymd = t => new Date(t).toISOString().slice(0, 10).replace(/-/g, '')
 const dec = x => { const n = Number(String(x || '').replace('+', '')); return !n ? null : Math.round((n > 0 ? 1 + n / 100 : 1 + 100 / -n) * 100) / 100; };
 const num = x => { const n = Number(String(x || '').replace(/^[ou]/, '')); return Number.isFinite(n) ? n : null; };
 // Lignes du bookmaker affichées par ESPN (DraftKings) : total, handicap du club à domicile, vainqueur, avec leurs cotes.
-function lines(c) {
+export function lines(c) {
   const o = c.odds && c.odds[0];
   if (!o) return undefined;
   const cl = (side, k) => side && (side.close || side.open || {})[k];

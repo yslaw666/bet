@@ -19,8 +19,8 @@
         const p = x && x.list.find(q => same(q.name, name));
         return p && p.photo ? p.photo : null;
       }
-      if (sid === 'basket') {
-        const pn = (App.basketData && App.basketData.pn) || {};
+      if (sid === 'basket' || sid === 'hockey') {
+        const pn = (App[sid + 'Data'] && App[sid + 'Data'].pn) || {};
         const pid = Object.keys(pn).find(k => same(pn[k], name));
         return pid && SP.playerPhoto ? SP.playerPhoto(pid) : null;
       }
@@ -43,7 +43,7 @@
         const t = rec && rec.sp ? rec.sp.find(x => x.top) || rec.sp.find(x => x.w) : null;
         if (!t || t.p == null) continue;
         const H = SP.team(m.home), A = SP.team(m.away);
-        const player = /^(sc|tr|pp):/.test(t.id) ? t.id.slice(3).split('>')[0] : null;
+        const player = /^(sc|tr|pp|hg|ha|hp):/.test(t.id) ? t.id.slice(3).split('>')[0] : null;
         out.push({
           sid: s.id, SP, m, st, H, A, t, player,
           L: SP.league ? SP.league(m.league) : null,
