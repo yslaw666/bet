@@ -1974,3 +1974,5 @@ body.has-live::after { content: ''; position: fixed; inset: 0; pointer-events: n
 @media (max-width: 640px) { .lu-grid { grid-template-columns: 1fr; } }
 .inj-l { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
 .inj-l li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13.5px; }
+.hk-pn { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.hk-pn .ava { width: 30px; height: 30px; flex: none; }

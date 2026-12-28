@@ -127,7 +127,7 @@
     };
     const pTbl = (T, list) => `<section class="card pad c6"><div class="sim-head"><h3>${badge(T)} ${esc(nm(T))}</h3><span class="tag">10 derniers matchs</span></div>
       ${list.length ? `<div class="scroll"><table class="tbl small hk-pl"><thead><tr><th>Joueur</th><th title="Buts / passes / points sur ses 10 derniers matchs">B · P · Pts</th><th>Marque</th><th>Passe</th><th>Point</th></tr></thead><tbody>
-      ${list.slice(0, 9).map(p => `<tr><th scope="row">${esc(p.name)}</th><td class="mute">${p.g10} · ${p.a10} · ${p.p10}</td>
+      ${list.slice(0, 9).map(p => `<tr><th scope="row"><span class="hk-pn">${h().avatar({ name: p.name, photo: P().playerPhoto(p.pid) }, T)}<span>${esc(p.name)}</span></span></th><td class="mute">${p.g10} · ${p.a10} · ${p.p10}</td>
         ${cell(p, 'g', p.pG)}${cell(p, 'a', p.pA)}${cell(p, 'p', p.pP)}</tr>`).join('')}
       </tbody></table></div>` : '<p class="mute small">Pas assez de feuilles de match pour cette équipe.</p>'}</section>`;
     return `<p class="note">Chance de chaque pari et sa cote juste (1 ÷ la chance). Joue seulement si ton bookmaker paie au moins la cote « À viser ». Lignes en vert : 60 % ou plus.</p>
