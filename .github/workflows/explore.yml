@@ -1,0 +1,17 @@
+name: Exploration API-Sports
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/explore-apisports.mjs']
+jobs:
+  explore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node scripts/explore-apisports.mjs
+        env:
+          API_SPORTS_KEY: ${{ secrets.API_SPORTS_KEY }}
