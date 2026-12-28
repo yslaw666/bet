@@ -206,9 +206,27 @@
     const title = d === '1' ? 'demain' : d === '3' ? '3 jours' : "aujourd'hui";
     const byTime = a => a.slice().sort((x, y) => x.m.kickoff - y.m.kickoff);
 
+    // Ticket à copier : une ligne par pari, avec la cote minimum à prendre.
+    const line = x => {
+      const t = x.t, day = U.dayKey(x.m.kickoff) === U.dayKey(now) ? '' : U.dayLabel(U.dayKey(x.m.kickoff)) + ' ';
+      const bk = t.o && t.b ? ` (meilleure cote ${t.b} ${U.fmt(t.o)})` : t.e ? ` (cote probable ≈ ${U.fmt(t.e)})` : '';
+      return `${day}${x.st === 'live' ? 'en cours' : U.time(x.m.kickoff)} ${ICON[x.sid]} ${x.H.nick || x.H.name} – ${x.A.nick || x.A.name}\n   → ${t.l} · joue-le dès ${U.fmt(t.f)}${bk}${x.st8 ? ' · ' + x.st8.txt.toLowerCase() : ''}`;
+    };
+    const tkt = go.length || watch.length ? [`yslaw Bet · Quoi jouer ${title} (${new Date(now).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })})`,
+      go.length ? `\n✦ À JOUER\n${byTime(go).map(line).join('\n')}` : '\n✦ Rien à jouer',
+      watch.length ? `\n👀 À SURVEILLER (seulement à la cote indiquée ou plus)\n${byTime(watch).map(line).join('\n')}` : '',
+      '\nEn dessous de la cote « joue-le dès », passe. Ne mise que ce que tu peux perdre.'].filter(Boolean).join('\n') : '';
+    const copyBtn = tkt ? `<button type="button" class="copy-tk" data-copy-tk>📋 Copier mon ticket<small>${go.length + watch.length} pari${go.length + watch.length > 1 ? 's' : ''}</small></button>` : '';
+    el.onclick = e => {
+      const b = e.target.closest('[data-copy-tk]');
+      if (!b) return;
+      const done = ok => { b.classList.toggle('ok', ok); b.firstChild.nodeValue = ok ? '✓ Copié, colle-le où tu veux' : 'Copie impossible : sélectionne le texte'; setTimeout(() => { b.classList.remove('ok'); b.firstChild.nodeValue = '📋 Copier mon ticket'; }, 2500); };
+      const fallback = () => { const ta = document.createElement('textarea'); ta.value = tkt; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (er) {} ta.remove(); done(ok); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(tkt).then(() => done(true), fallback); else fallback();
+    };
     el.innerHTML = hero(lead, nTop, watch.length, best, go.concat(watch), now, title) +
       `<div class="jr-f">${h().chips([{ id: '0', label: "Aujourd'hui" }, { id: '1', label: 'Demain' }, { id: '3', label: '3 jours' }], d, v => q('d', v === '0' ? '' : v))}
-      ${h().chips([{ id: '', label: `Tous · ${all.length}` }].concat(App.sportList.filter(s => counts[s.id]).map(s => ({ id: s.id, label: `${s.icon} ${s.name} · ${counts[s.id]}` }))), sf, v => q('s', v))}</div>
+      ${copyBtn}${h().chips([{ id: '', label: `Tous · ${all.length}` }].concat(App.sportList.filter(s => counts[s.id]).map(s => ({ id: s.id, label: `${s.icon} ${s.name} · ${counts[s.id]}` }))), sf, v => q('s', v))}</div>
       ${go.length ? `<div class="sec-h"><h2>✦ À jouer</h2><span>${go.length} pari${go.length > 1 ? 's' : ''} · dans l'ordre des matchs</span></div><div class="tk-list">${byTime(go).map(x => ticket(x, false)).join('')}</div>`
         : `<section class="card pad pj-none"><h2>Rien à jouer ${d === '1' ? 'demain' : d === '3' ? 'sur ces 3 jours' : "aujourd'hui"}</h2>
         <p>Aucun bookmaker ne paie un pari plus cher qu'il ne vaut d'après nos stats. Mieux vaut ne rien jouer que jouer perdant.${tmr ? ` <a href="${q('d', '1')}">${tmr} pari${tmr > 1 ? 's' : ''} du match demain →</a>` : ''}</p></section>`}
