@@ -30,6 +30,14 @@
     return `<div class="bx"><p class="bx-t">Buts et passes</p><div class="bx-g">${col(0, H)}${col(1, A)}</div></div>`;
   }
 
+  // Rang de l'équipe dans son championnat sur une stat (1er = la meilleure), avec la valeur brute en petit.
+  function rankTxt(T, f, raw) {
+    const v = f(T);
+    if (v == null) return '—';
+    const all = Object.values((App.hockeyData && App.hockeyData.teams) || {}).filter(t => t.league === T.league && f(t) != null);
+    const k = all.filter(t => f(t) > v).length + 1;
+    return `${k === 1 ? '1er' : k + 'e'}<small> / ${all.length}</small>${raw ? `<small class="raw"> ${raw}</small>` : ''}`;
+  }
   function bar(label, a, b, va, vb, hint) {
     const known = va != null && vb != null && Number.isFinite(va) && Number.isFinite(vb);
     const better = !known || va === vb ? '' : va > vb ? 'l' : 'r';
@@ -85,9 +93,9 @@
     </div>
     <section class="card pad duels"><div class="vs-head"><span>${badge(H)} ${esc(H.name)}</span><span>${esc(A.name)} ${badge(A)}</span></div>
       <h4 class="duel-h">Niveau</h4>
-      ${bar('Note globale', H.o != null ? sign(net(H)) : '—', A.o != null ? sign(net(A)) : '—', net(H), net(A), 'Buts de plus que l’adversaire moyen par match, force des adversaires prise en compte')}
-      ${bar('Attaque', H.o != null ? sign(H.o) : '—', A.o != null ? sign(A.o) : '—', H.o, A.o, 'Buts marqués au-dessus de la moyenne')}
-      ${bar('Défense', H.d != null ? sign(H.d) : '—', A.d != null ? sign(A.d) : '—', H.d, A.d, 'Buts encaissés en moins que la moyenne')}
+      ${bar('Note globale', rankTxt(H, net, H.o != null ? sign(net(H)) : ''), rankTxt(A, net, A.o != null ? sign(net(A)) : ''), net(H), net(A), 'Rang dans la ligue (1er = le meilleur). En petit : buts de plus que l’adversaire moyen par match, force des adversaires prise en compte')}
+      ${bar('Attaque', rankTxt(H, t => t.o, H.o != null ? sign(H.o) : ''), rankTxt(A, t => t.o, A.o != null ? sign(A.o) : ''), H.o, A.o, 'Rang de l’attaque dans la ligue. En petit : buts marqués au-dessus de la moyenne')}
+      ${bar('Défense', rankTxt(H, t => t.d, H.d != null ? sign(H.d) : ''), rankTxt(A, t => t.d, A.d != null ? sign(A.d) : ''), H.d, A.d, 'Rang de la défense dans la ligue. En petit : buts encaissés en moins que la moyenne')}
       <h4 class="duel-h">Saison et forme</h4>
       ${bar('Victoires', `${sH.w}/${sH.n}`, `${sA.w}/${sA.n}`, sH.n ? sH.w / sH.n : null, sA.n ? sA.w / sA.n : null)}
       ${bar('10 derniers', sH.f10 == null ? '—' : U.pct(sH.f10, 0), sA.f10 == null ? '—' : U.pct(sA.f10, 0), sH.f10, sA.f10)}

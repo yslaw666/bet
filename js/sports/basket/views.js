@@ -34,6 +34,14 @@
   }
 
   // Ligne face à face (même présentation que le tennis) : le meilleur côté en vert.
+  // Rang de l'équipe dans son championnat sur une stat (1er = la meilleure), avec la valeur brute en petit.
+  function rankTxt(T, f, raw) {
+    const v = f(T);
+    if (v == null) return '—';
+    const all = Object.values((App.basketData && App.basketData.teams) || {}).filter(t => t.league === T.league && f(t) != null);
+    const k = all.filter(t => f(t) > v).length + 1;
+    return `${k === 1 ? '1er' : k + 'e'}<small> / ${all.length}</small>${raw ? `<small class="raw"> ${raw}</small>` : ''}`;
+  }
   function bar(label, a, b, va, vb, hint) {
     const known = va != null && vb != null && Number.isFinite(va) && Number.isFinite(vb);
     const better = !known || va === vb ? '' : va > vb ? 'l' : 'r';
@@ -125,9 +133,9 @@
     </div>
     <section class="card pad duels"><div class="vs-head"><span>${badge(H)} ${esc(H.name)}</span><span>${esc(A.name)} ${badge(A)}</span></div>
       ${sect('Niveau', [
-        bar('Note globale', H.o != null ? sign(net(H)) : '—', A.o != null ? sign(net(A)) : '—', net(H), net(A), 'Points de plus que l’adversaire moyen sur terrain neutre, force des adversaires prise en compte'),
-        bar('Attaque', H.o != null ? sign(H.o) : '—', A.o != null ? sign(A.o) : '—', H.o, A.o, 'Points marqués au-dessus de la moyenne du championnat'),
-        bar('Défense', H.d != null ? sign(H.d) : '—', A.d != null ? sign(A.d) : '—', H.d, A.d, 'Points encaissés en moins que la moyenne (plus haut = meilleure défense)'),
+        bar('Note globale', rankTxt(H, net, H.o != null ? sign(net(H)) : ''), rankTxt(A, net, A.o != null ? sign(net(A)) : ''), net(H), net(A), 'Rang dans le championnat (1er = le meilleur). En petit : points de plus que l’adversaire moyen sur terrain neutre'),
+        bar('Attaque', rankTxt(H, t => t.o, H.o != null ? sign(H.o) : ''), rankTxt(A, t => t.o, A.o != null ? sign(A.o) : ''), H.o, A.o, 'Rang de l’attaque dans le championnat. En petit : points marqués au-dessus de la moyenne'),
+        bar('Défense', rankTxt(H, t => t.d, H.d != null ? sign(H.d) : ''), rankTxt(A, t => t.d, A.d != null ? sign(A.d) : ''), H.d, A.d, 'Rang de la défense dans le championnat. En petit : points encaissés en moins que la moyenne'),
       ].join(''))}
       ${sect('Saison et forme', [
         bar('Bilan', recTxt(sH.w, sH.n), recTxt(sA.w, sA.n), sH.pct, sA.pct),

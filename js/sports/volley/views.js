@@ -19,6 +19,14 @@
       <tr><th>${esc(A.short || A.name)}</th>${m.ss.map(s => cell(s, 1)).join('')}</tr></tbody></table>${info}`;
   }
 
+  // Rang de l'équipe dans son championnat sur une stat (1er = la meilleure), avec la valeur brute en petit.
+  function rankTxt(T, f, raw) {
+    const v = f(T);
+    if (v == null) return '—';
+    const all = Object.values((App.volleyData && App.volleyData.teams) || {}).filter(t => t.league === T.league && f(t) != null);
+    const k = all.filter(t => f(t) > v).length + 1;
+    return `${k === 1 ? '1er' : k + 'e'}<small> / ${all.length}</small>${raw ? `<small class="raw"> ${raw}</small>` : ''}`;
+  }
   function bar(label, a, b, va, vb, hint) {
     const known = va != null && vb != null && Number.isFinite(va) && Number.isFinite(vb);
     const better = !known || va === vb ? '' : va > vb ? 'l' : 'r';
@@ -90,7 +98,7 @@
     </div>
     <section class="card pad duels"><div class="vs-head"><span>${badge(H)} ${esc(H.name)}</span><span>${esc(A.name)} ${badge(A)}</span></div>
       ${sect('Niveau', [
-        bar('Note globale', r(H) != null ? U.pct(1 / (1 + Math.exp(-r(H))), 0) : '—', r(A) != null ? U.pct(1 / (1 + Math.exp(-r(A))), 0) : '—', r(H), r(A), 'Chance de gagner un set contre une équipe moyenne, terrain neutre, force des adversaires prise en compte'),
+        bar('Note globale', rankTxt(H, r, r(H) != null ? U.pct(1 / (1 + Math.exp(-r(H))), 0) : ''), rankTxt(A, r, r(A) != null ? U.pct(1 / (1 + Math.exp(-r(A))), 0) : ''), r(H), r(A), 'Rang dans le championnat (1er = le meilleur). En petit : chance de gagner un set contre une équipe moyenne'),
         bar('Sets gagnés', sH.setPct != null ? `${U.pct(sH.setPct, 0)}<small> ${sH.sf}-${sH.sa}</small>` : '—', sA.setPct != null ? `${U.pct(sA.setPct, 0)}<small> ${sA.sf}-${sA.sa}</small>` : '—', sH.setPct, sA.setPct),
       ].join(''))}
       ${sect('Saison et forme', [

@@ -1362,3 +1362,4 @@ footer .cred { color: var(--ink3); opacity: .8; }
 }
 .mc-t .pills.sm { flex-wrap: nowrap; gap: 3px; justify-content: center; }
 .mc-t .pills.sm .pill { width: 17px; height: 17px; font-size: 9px; border-radius: 5px; }
+.duel b small.raw { margin-left: 4px; font-weight: 600; color: var(--ink3); font-size: .72em; }
