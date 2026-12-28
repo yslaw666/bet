@@ -183,7 +183,7 @@
       <span class="tk-side">${ring(t.p, wt ? 'wt' : 'go')}
         <span class="tk-f"><small>Joue-le dès</small><b>${U.fmt(t.f)}</b></span>
         ${priced ? `<span class="tk-v">${U.signedPct(x.value, 0)}</span>` : ''}
-        ${x.st8 ? `<span class="pj-stake k${x.st8.k}">${'●'.repeat(x.st8.k)}${'○'.repeat(3 - x.st8.k)} ${x.st8.txt}</span>` : ''}${x.m.kickoff > Date.now() - 2 * 3600e3 ? playBtn(x) : ''}</span></a>`;
+        ${x.st8 ? `<span class="pj-stake k${x.st8.k}">${'●'.repeat(x.st8.k)}${'○'.repeat(3 - x.st8.k)} ${x.st8.txt}</span>` : ''}</span></a>`;
   }
 
   App.views.jour = (el, r = { q: {} }) => {

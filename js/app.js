@@ -352,7 +352,7 @@
   function sportNav(name) {
     const jour = name === 'jour';
     document.body.dataset.sport = jour || name === 'paris' ? 'jour' : App.sportId; // ambiance (couleur, fond) du sport
-    document.getElementById('sports').innerHTML = `<a class="sport pj-tab${jour ? ' on' : ''}" href="#/jour">✦<span>Quoi jouer</span></a><a class="sport mp-tab${name === 'paris' ? ' on' : ''}" href="#/paris">🎟<span>Mes paris</span><i class="mp-n" hidden></i></a>` + App.sportList.map(s =>
+    document.getElementById('sports').innerHTML = `<a class="sport pj-tab${jour ? ' on' : ''}" href="#/jour">✦<span>Quoi jouer</span></a>` + App.sportList.map(s =>
       s.soon || !(App.sports[s.id] && App.sports[s.id].provider)
         ? `<span class="sport soon" title="${s.name} : bientôt">${s.icon}<span>${s.name}</span></span>`
         : `<a class="sport${!jour && name !== 'paris' && App.sportId === s.id ? ' on' : ''}" href="#/" data-sport="${s.id}">${s.icon}<span>${s.name}</span></a>`).join('');
