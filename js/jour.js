@@ -109,7 +109,7 @@
       return `<a class="rc-r" href="${h().link('/match/' + x.m.id, { t: 'ia' })}">
         <span class="rc-h">${day}${esc(U.time(x.m.kickoff))}</span>
         <span class="rc-m"><small>${ICON[x.sid]} ${esc(x.H.nick || x.H.name)} – ${esc(x.A.nick || x.A.name)}</small><b>${esc(t.l)}</b>${
-          foreign ? `<em>Cote ${U.fmt(t.o)} chez ${esc(t.b)} (étranger) : vérifie chez ton bookmaker.</em>` : t.o ? `<em>${esc(t.b)} paie ${U.fmt(t.o)}</em>` : t.e ? `<em>Cote probable ≈ ${U.fmt(t.e)}</em>` : ''}</span>
+          foreign ? `<em>Meilleure cote : ${U.fmt(t.o)} chez ${esc(t.b)} (étranger)${t.wx ? ` · Winamax ${U.fmt(t.wx)}${t.wx >= t.f ? ' ✓' : ' (trop bas)'}` : ' : vérifie chez ton bookmaker'}.</em>` : t.o ? `<em>Meilleure cote : ${esc(t.b)} ${U.fmt(t.o)}${t.wx ? ` · Winamax ${U.fmt(t.wx)}${t.wx >= t.f ? ' ✓' : ' (trop bas)'}` : ''}</em>` : t.e ? `<em>Cote probable ≈ ${U.fmt(t.e)}</em>` : ''}</span>
         <span class="rc-p"><small>Chance</small><b>${U.pct(t.p, 0)}</b></span>
         <span class="rc-f"><small>Joue-le à partir de</small><b>${U.fmt(t.f)}</b></span></a>`;
     }).join('')}</div>`;

@@ -664,7 +664,7 @@ App.views = (() => {
           </div></div>
         ${!top.best && top.est ? `<p class="pj-est">Cote probable chez un bookmaker français : <b>≈ ${U.fmt(top.est)}</b> (estimée, pas relevée). Compare avec ton appli avant de jouer.</p>` : ''}
         ${top.ev.length ? `<ul class="sp-ev">${top.ev.map(evHtml).join('')}</ul>` : ''}
-        <p class="potm-why">${top.best ? `${esc(top.best.book.name)} le paie ${U.fmt(top.best.o)}, soit ${U.signedPct(top.value, 0)} au-dessus de sa vraie valeur${top.mkt != null ? ` (notre chance mélange nos stats et celle du bookmaker, ${U.pct(top.mkt, 0)})` : ''}. Ne le joue pas en dessous de ${U.fmt(top.fair)}.`
+        <p class="potm-why">${top.best ? `${esc(top.best.book.name)} le paie ${U.fmt(top.best.o)}, soit ${U.signedPct(top.value, 0)} au-dessus de sa vraie valeur${top.mkt != null ? ` (notre chance mélange nos stats et celle du bookmaker, ${U.pct(top.mkt, 0)})` : ''}. Ne le joue pas en dessous de ${U.fmt(top.fair)}.${top.best.wx ? ` Winamax le paie ${U.fmt(top.best.wx)}${top.best.wx >= top.target ? ' : ça vaut le coup aussi.' : ' : trop bas, prends-le ailleurs.'}` : ''}`
           : `Choisi sur les stats : pas encore de cote de bookmaker relevée. Joue-le seulement si ton bookmaker paie au moins ${U.fmt(top.target)} ; en dessous, il ne vaut pas le coup.`}</p>
       </section>`;
     })();

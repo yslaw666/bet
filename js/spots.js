@@ -87,8 +87,13 @@ App.spots = (() => {
   const FOPP = { O15: 'U15', U15: 'O15', O25: 'U25', U25: 'O25', O35: 'U35', U35: 'O35' };
   function bookFor(m, id) {
     if (!m) return null;
-    let best = null;
-    const take = (o, name, q) => { if (o > 1 && (!best || o > best.o)) best = { o, book: { name }, q }; };
+    // On compare tous les bookmakers et on garde la meilleure cote ; celle de Winamax est gardée à part pour l'afficher à côté.
+    let best = null, wx = null;
+    const take = (o, name, q) => {
+      if (!(o > 1)) return;
+      if (/winamax \(fr\)|^winamax$/i.test(name) && (!wx || o > wx)) wx = o;
+      if (!best || o > best.o) best = { o, book: { name }, q };
+    };
     const pair = (a, b) => (a > 1 && b > 1 ? (1 / a) / (1 / a + 1 / b) : null);
     if (FKEY[id] && m.odds && P().booksFor) {
       const k = FKEY[id];
@@ -115,6 +120,7 @@ App.spots = (() => {
         if (x[1] === 'm' && bl.s != null && v === -bl.s) take(bl.so[x[2] === '>' ? 0 : 1], bl.bk, pair(bl.so[x[2] === '>' ? 0 : 1], bl.so[x[2] === '>' ? 1 : 0]));
       }
     }
+    if (best && wx && !/winamax/i.test(best.book.name)) best.wx = wx;
     return best;
   }
   // ---- Foot : chances « du marché » pour les paris sans cote relevée (1,5 but, 2 buts d'une équipe, deux équipes marquent…).
@@ -792,7 +798,7 @@ App.spots = (() => {
     id: s.id, l: s.label, c: s.cat, s: s.side || undefined,
     p: s.noProb ? null : Math.round(s.p * 1000) / 1000, f: r2(s.target),
     ...(!s.noProb && s.raw != null && Math.abs(s.raw - s.p) > 0.0005 ? { r: Math.round(s.raw * 1000) / 1000 } : {}),
-    ...(s.best ? { o: s.best.o, b: s.best.book.name } : {}),
+    ...(s.best ? { o: s.best.o, b: s.best.book.name, ...(s.best.wx ? { wx: s.best.wx } : {}) } : {}),
     ...(s.mkt != null ? { q: Math.round(s.mkt * 1000) / 1000 } : {}),
     ...(s.est ? { e: s.est } : {}),
     ...(s.hist && s.hist.m >= 2 ? { hot: 1 } : {}),
