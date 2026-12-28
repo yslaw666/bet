@@ -157,7 +157,7 @@
     return `<section class="stad jh"><div class="sd-scene" aria-hidden="true"><div class="sd-floor"><i class="sd-surf"></i></div><i class="sd-beam b1"></i><i class="sd-beam b2"></i><div class="jh-orbit">${balls}</div></div>
       <div class="sd-in"><div class="sd-l"><span class="sd-eyebrow">Tous les sports · ${esc(title)}</span><h1 class="sd-title jh-title">Quoi<br>jouer</h1>${pick}</div>
       <div class="sd-r">
-        ${next ? `<a class="sd-next" href="${h().link('/match/' + next.m.id, { t: 'ia' })}"><small>Prochain pari</small><b>${untilTxt(next.m.kickoff - now)}</b><span>${ICON[next.sid]} ${esc(U.time(next.m.kickoff))} · ${esc(next.t.l)}</span></a>` : `<div class="sd-next"><small>Prochain pari</small><b>–</b><span>rien de prévu</span></div>`}
+        ${next ? `<a class="sd-next" href="${h().link('/match/' + next.m.id, { t: 'ia' })}"><small>Prochain pari</small><b data-until="${next.m.kickoff}">${untilTxt(next.m.kickoff - now)}</b><span>${ICON[next.sid]} ${esc(U.time(next.m.kickoff))} · ${esc(next.t.l)}</span></a>` : `<div class="sd-next"><small>Prochain pari</small><b>–</b><span>rien de prévu</span></div>`}
         <div class="sd-stats"><span><b>${nTop}</b><small>à jouer</small></span><span><b>${nWatch}</b><small>à surveiller</small></span><span class="${best ? 'hot' : ''}"><b>${best ? U.signedPct(best.value, 0) : '–'}</b><small>avantage max</small></span></div>
       </div></div></section>`;
   }

@@ -36,6 +36,59 @@
     document.getElementById('tabs').style.display = name === 'jour' ? 'none' : '';
     document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === (TAB_OF[name] || name)));
     App.views[name](view, r);
+    // Animations seulement quand on change de page, pas à chaque rafraîchissement des scores.
+    const key = location.hash.split('&')[0];
+    if (key !== lastKey) { lastKey = key; App.fx(view); }
+    App.tick();
+  };
+  let lastKey = null;
+
+  // ---------- Chiffres qui défilent, jauges qui se remplissent, comptes à rebours en direct ----------
+  const reduce = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const NUM_SEL = '.sd-o b, .sd-stats b, .jh-o b, .tk-f b, .tk-v, .ring b, .rc-ring b, .mh-pn > b, .mh-mid .big, .pd-pts, .sb-pn b, .kt b, .pj-n b, .rc-f b, .sb-sc b, .jh-pick .jh-o em, .sd-o em, .db .dbv, .mlist b, .hbars .hrow b';
+  const NUM_RE = /^([+\u2212-]?)(\d+(?:,\d+)?)([\s\u00a0\u202f]*(?:%|pts)?)$/;
+  App.fx = root => {
+    if (!root || reduce()) return;
+    root.classList.remove('fx-in'); void root.offsetWidth; root.classList.add('fx-in');
+    clearTimeout(App.fx.t); App.fx.t = setTimeout(() => root.classList.remove('fx-in'), 1600);
+    const items = [];
+    root.querySelectorAll(NUM_SEL).forEach(el => {
+      if (el.closest('[data-until]') || el.dataset.until) return;
+      const tn = [...el.childNodes].find(n => n.nodeType === 3 && n.nodeValue.trim());
+      if (!tn) return;
+      const raw = tn.nodeValue, txt = raw.trim(), mm = txt.match(NUM_RE);
+      if (!mm) return;
+      const dec = (mm[2].split(',')[1] || '').length, to = parseFloat(mm[2].replace(',', '.'));
+      if (!isFinite(to) || to === 0) return;
+      const lead = raw.slice(0, raw.indexOf(txt)), tail = raw.slice(raw.indexOf(txt) + txt.length);
+      items.push({ tn, to, dec, sign: mm[1], unit: mm[3], lead, tail, from: dec ? Math.max(1, to * 0.6) * (to > 1 && dec ? 1 : 0) : 0 });
+    });
+    const rings = [...root.querySelectorAll('.ring .fg, .rc-ring .fg')].map(c => { const v = c.getAttribute('stroke-dasharray'); c.style.transition = 'none'; c.setAttribute('stroke-dasharray', '0 200'); return [c, v]; });
+    requestAnimationFrame(() => requestAnimationFrame(() => rings.forEach(([c, v]) => { c.style.transition = ''; c.setAttribute('stroke-dasharray', v); })));
+    if (!items.length) return;
+    const t0 = performance.now(), D = 950;
+    const step = t => {
+      const k = Math.min(1, (t - t0) / D), e = 1 - Math.pow(1 - k, 3);
+      for (const it of items) {
+        const v = it.from + (it.to - it.from) * e;
+        it.tn.nodeValue = it.lead + it.sign + v.toFixed(it.dec).replace('.', ',') + it.unit + it.tail;
+      }
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+  // Comptes à rebours : mis à jour chaque seconde.
+  const cdTxt = ms => {
+    if (ms <= 0) return 'maintenant';
+    const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = String(s % 60).padStart(2, '0');
+    if (h >= 48) return `${Math.round(h / 24)} j`;
+    return h ? `${h} h ${String(m).padStart(2, "0")}<small> ${sec} s</small>` : `${m} min<small> ${sec} s</small>`;
+  };
+  App.tick = () => {
+    const els = document.querySelectorAll('[data-until]');
+    els.forEach(el => { const html = (el.dataset.pre || '') + cdTxt(+el.dataset.until - Date.now()); if (el.innerHTML !== html) el.innerHTML = html; });
+    clearTimeout(App.tick.t);
+    if (els.length) App.tick.t = setTimeout(App.tick, 1000 - (Date.now() % 1000));
   };
 
   // « il y a 5 min », « il y a 2 h », « le 12 déc. à 14:05 »

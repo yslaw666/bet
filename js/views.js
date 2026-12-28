@@ -273,7 +273,7 @@ App.views = (() => {
           ${pickHtml}
         </div>
         <div class="sd-r">
-          ${next ? `<a class="sd-next" href="${link('/match/' + next.id)}"><small>Prochain match</small><b>${untilTxt(next.kickoff - now)}</b>
+          ${next ? `<a class="sd-next" href="${link('/match/' + next.id)}"><small>Prochain match</small><b data-until="${next.kickoff}">${untilTxt(next.kickoff - now)}</b>
             <span>${badge(P().team(next.home))}${esc(P().team(next.home).short || P().team(next.home).name)}<i>–</i>${esc(P().team(next.away).short || P().team(next.away).name)}${badge(P().team(next.away))}</span></a>`
             : live.length ? `<div class="sd-next live"><small>En ce moment</small><b>${live.length} en direct</b></div>` : `<div class="sd-next"><small>Prochain match</small><b>–</b></div>`}
           <div class="sd-stats">
@@ -507,7 +507,7 @@ App.views = (() => {
       <small>${sub(T)}</small>${formPills(T.id, m.kickoff)}</div>`;
     const mid = sc
       ? `<div class="big">${sc.h}<i>-</i>${sc.a}</div><small>${statusLong(m, now)}</small>`
-      : `<div class="mh-ko">${st.s === 'off' ? '–' : U.time(m.kickoff)}</div><small>${st.s === 'off' ? 'Reporté' : esc(U.dayLabel(U.dayKey(m.kickoff)))}</small>${st.s === 'upcoming' && m.kickoff - now < 48 * 3600e3 && m.kickoff > now ? `<span class="mh-cd">dans ${m.kickoff - now < 3600e3 ? Math.max(1, Math.round((m.kickoff - now) / 60e3)) + ' min' : Math.floor((m.kickoff - now) / 3600e3) + ' h ' + String(Math.round(((m.kickoff - now) % 3600e3) / 60e3)).padStart(2, '0')}</span>` : ''}`;
+      : `<div class="mh-ko">${st.s === 'off' ? '–' : U.time(m.kickoff)}</div><small>${st.s === 'off' ? 'Reporté' : esc(U.dayLabel(U.dayKey(m.kickoff)))}</small>${st.s === 'upcoming' && m.kickoff - now < 48 * 3600e3 && m.kickoff > now ? `<span class="mh-cd" data-until="${m.kickoff}" data-pre="dans ">dans ${m.kickoff - now < 3600e3 ? Math.max(1, Math.round((m.kickoff - now) / 60e3)) + ' min' : Math.floor((m.kickoff - now) / 3600e3) + ' h ' + String(Math.round(((m.kickoff - now) % 3600e3) / 60e3)).padStart(2, '0')}</span>` : ''}`;
     const rl = P().roundLabel ? P().roundLabel(m) : '';
     const hh = P().h2h(m.home, m.away, m.kickoff);
     let hw = 0, hl = 0;
