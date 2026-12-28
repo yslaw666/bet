@@ -1389,8 +1389,7 @@ App.views = (() => {
       <section class="card pad" id="account"></section>
       <section class="card pad"><h3>Données</h3>
         <p class="mute" id="dataNote">Tes réglages et tes paris sont enregistrés dans ce navigateur uniquement.</p>
-        <button class="btn ghost" id="clr" type="button">Effacer tous mes paris</button>
-        <p class="mute small"><a class="tlink" href="#/paris">Voir et gérer mes paris suivis →</a></p></section>`;
+        <button class="btn ghost" id="clr" type="button">Effacer tous mes paris</button></section>`;
     renderAccount(el);
     el.querySelector('#setf').addEventListener('submit', e => {
       e.preventDefault();

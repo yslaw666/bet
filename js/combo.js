@@ -64,7 +64,7 @@
           <span>${bb ? `valeur <b class="${value >= set.threshold / 100 ? 'good' : value < 0 ? 'bad' : ''}">${U.signedPct(value)}</b>${stake > 0 ? ` · mise conseillée ${U.money(stake)}` : ''}`
             : 'Aucun de tes bookmakers ne cote toutes ces sélections.'}</span></div>
       </div>
-      ${ls.length >= 2 && bb ? `<button class="btn" type="button" data-combo-add>Ajouter à Mes paris</button>` : ''}
+      
       <p class="note">La chance que tout passe multiplie nos probabilités de chaque sélection (les matchs sont indépendants).
       Attention : chaque sélection ajoute la marge du bookmaker. Un combiné de paris sans valeur perd encore plus vite qu'un pari simple.</p>
     </section>`;
