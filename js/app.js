@@ -66,7 +66,7 @@
       if (alerts.length) {
         const a = document.createElement('span');
         a.className = 'alert-dot';
-        a.textContent = ` ⚠ ${alerts.length}`;
+        a.textContent = ' ⓘ';
         a.title = `${alerts.length} correction${alerts.length > 1 ? 's' : ''} automatique${alerts.length > 1 ? 's' : ''} : données bizarres reçues des sources, corrigées par le site :\n` + alerts.join('\n');
         chip.appendChild(a);
       }

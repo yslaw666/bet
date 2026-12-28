@@ -100,19 +100,40 @@
 
   // Récap clair en haut : une ligne par pari, la cote minimum à prendre.
   const FR = /\((FR)\)|winamax|betclic|unibet|pmu|parions|zebet|vbet|netbet|bwin|pokerstars/i;
+  // Anneau de chance (SVG) : la part du cercle remplie = la chance du pari.
+  function ring(p, cls) {
+    const r = 19, c = 2 * Math.PI * r, v = Math.max(0, Math.min(1, p));
+    return `<span class="rc-ring ${cls}" role="img" aria-label="Chance ${U.pct(p, 0)}"><svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="${r}" class="bg"/><circle cx="23" cy="23" r="${r}" class="fg" stroke-dasharray="${(c * v).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 23 23)"/></svg><b>${Math.round(p * 100)}<small>%</small></b></span>`;
+  }
+
   function recap(rows, title, cls) {
     if (!rows.length) return '';
     const today = U.dayKey(Date.now());
-    return `<div class="rc ${cls}"><h3>${title}</h3>${rows.slice().sort((a, b) => a.m.kickoff - b.m.kickoff).map(x => {
+    return `<div class="rc ${cls}"><h3>${title}<span>${rows.length}</span></h3>${rows.slice().sort((a, b) => a.m.kickoff - b.m.kickoff).map(x => {
       const t = x.t, foreign = t.o && t.b && !FR.test(t.b);
-      const day = U.dayKey(x.m.kickoff) === today ? '' : esc(U.dayLabel(U.dayKey(x.m.kickoff))) + ' ';
-      return `<a class="rc-r" href="${h().link('/match/' + x.m.id, { t: 'ia' })}">
-        <span class="rc-h">${day}${esc(U.time(x.m.kickoff))}</span>
-        <span class="rc-m"><small>${ICON[x.sid]} ${esc(x.H.nick || x.H.name)} – ${esc(x.A.nick || x.A.name)}</small><b>${esc(t.l)}</b>${
-          foreign ? `<em>Meilleure cote : ${U.fmt(t.o)} chez ${esc(t.b)} (étranger)${t.wx ? ` · Winamax ${U.fmt(t.wx)}${t.wx >= t.f ? ' ✓' : ' (trop bas)'}` : ' : vérifie chez ton bookmaker'}.</em>` : t.o ? `<em>Meilleure cote : ${esc(t.b)} ${U.fmt(t.o)}${t.wx ? ` · Winamax ${U.fmt(t.wx)}${t.wx >= t.f ? ' ✓' : ' (trop bas)'}` : ''}</em>` : t.e ? `<em>Cote probable ≈ ${U.fmt(t.e)}</em>` : ''}</span>
-        <span class="rc-p"><small>Chance</small><b>${U.pct(t.p, 0)}</b></span>
-        <span class="rc-f"><small>Joue-le à partir de</small><b>${U.fmt(t.f)}</b></span></a>`;
+      const day = U.dayKey(x.m.kickoff) === today ? '' : esc(U.dayLabel(U.dayKey(x.m.kickoff)));
+      const wx = t.wx ? ` · Winamax ${U.fmt(t.wx)}${t.wx >= t.f ? ' ✓' : ' (trop bas)'}` : '';
+      const info = foreign ? `Meilleure cote : ${U.fmt(t.o)} chez ${esc(t.b)} (étranger)${wx || ' : vérifie chez ton bookmaker'}`
+        : t.o ? `Meilleure cote : ${esc(t.b)} <b>${U.fmt(t.o)}</b>${wx}` : t.e ? `Cote probable ≈ ${U.fmt(t.e)}` : '';
+      return `<a class="rc-r sp-${x.sid}" href="${h().link('/match/' + x.m.id, { t: 'ia' })}">
+        <span class="rc-h">${x.st === 'live' ? '<i class="rc-live">en cours</i>' : `<b>${esc(U.time(x.m.kickoff))}</b>`}${day ? `<small>${day}</small>` : ''}</span>
+        <span class="rc-m"><small class="rc-vs">${h().badge(x.H)}<span>${esc(x.H.nick || x.H.name)}</span><i>–</i><span>${esc(x.A.nick || x.A.name)}</span>${h().badge(x.A)}<em>${ICON[x.sid]}</em></small>
+          <b class="rc-l">${esc(t.l)}</b>${info ? `<em>${info}</em>` : ''}</span>
+        ${ring(t.p, cls)}
+        <span class="rc-f"><small>Joue-le dès</small><b>${U.fmt(t.f)}</b></span></a>`;
     }).join('')}</div>`;
+  }
+
+  // Trois chiffres en tête de page : combien de paris, le meilleur avantage, le prochain match.
+  function kpis(nTop, nWatch, best, list, now) {
+    const next = list.filter(x => x.m.kickoff > now).sort((a, b) => a.m.kickoff - b.m.kickoff)[0];
+    const inH = next ? (next.m.kickoff - now) / 3600e3 : 0;
+    const when = !next ? '–' : inH < 1 ? `dans ${Math.max(1, Math.round(inH * 60))} min` : inH < 24 ? `dans ${Math.round(inH)} h` : esc(U.dayLabel(U.dayKey(next.m.kickoff)));
+    return `<div class="pj-kpi">
+      <div><small>À jouer</small><b>${nTop}</b><em>${nWatch} à surveiller</em></div>
+      <div class="${best ? 'hot' : ''}"><small>Avantage max</small><b>${best ? U.signedPct(best.value, 0) : '–'}</b><em>${best ? esc(best.t.l) : 'aucune vraie cote au-dessus'}</em></div>
+      <div><small>Prochain pari</small><b>${next ? esc(U.time(next.m.kickoff)) : '–'}</b><em>${next ? `${ICON[next.sid]} ${when}` : 'rien de prévu'}</em></div>
+    </div>`;
   }
 
   App.views.jour = (el, r = { q: {} }) => {
@@ -138,11 +159,12 @@
     el.innerHTML = `<div class="pj-head">
         <div><h1>${d === '1' ? 'Quoi jouer demain' : d === '3' ? 'Quoi jouer ces 3 jours' : "Quoi jouer aujourd'hui"}</h1>
         <p class="sub">Les paris à jouer, tous sports : seulement quand un bookmaker les paie plus qu'ils ne valent. La mise conseillée suit l'avantage.</p></div>
+        ${kpis(nTop, watch.length, best, priced.concat(stats, watch), now)}
       </div>
       ${h().chips([{ id: '0', label: "Aujourd'hui" }, { id: '1', label: 'Demain' }, { id: '3', label: '3 jours' }], d, v => q('d', v === '0' ? '' : v))}
       ${h().chips([{ id: '', label: `Tous les sports · ${all.length}` }].concat(App.sportList.filter(s => counts[s.id]).map(s => ({ id: s.id, label: `${s.icon} ${s.name} · ${counts[s.id]}` }))), sf, v => q('s', v))}
       ${nTop || watch.length ? `<section class="card pad rcap">${recap(priced.concat(stats), '✦ À jouer', 'go')}${recap(watch, '👀 À surveiller (seulement si tu trouves la cote)', 'wt')}
-        <p class="note">Mets le pari dans ton panier : si ton bookmaker paie au moins la cote « Joue-le à partir de », il vaut le coup. En dessous, passe.</p></section>` : ''}
+        <p class="note">Mets le pari dans ton panier : si ton bookmaker paie au moins la cote « Joue-le dès », il vaut le coup. En dessous, passe.</p></section>` : ''}
       ${nTop ? '' : `<section class="card pad pj-none"><h2>Rien à jouer ${d === '1' ? 'demain' : d === '3' ? 'sur ces 3 jours' : "aujourd'hui"}</h2>
         <p>Aucun bookmaker ne paie un pari plus cher qu'il ne vaut d'après nos stats. Mieux vaut ne rien jouer que jouer perdant.${tmr ? ` <a href="${q('d', '1')}">${tmr} pari${tmr > 1 ? 's' : ''} du match demain →</a>` : ''}</p></section>`}
       ${priced.length ? `<div class="sec-h"><h2>✦ À jouer</h2><span>vraie cote relevée · triés par avantage</span></div><div class="pj-grid">${priced.map(card).join('')}</div>` : ''}

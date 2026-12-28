@@ -1287,27 +1287,78 @@ footer .cred { color: var(--ink3); opacity: .8; }
 .pj-none p { margin: 0; color: var(--ink2); }
 .pj-none a { color: var(--volt); font-weight: 700; }
 /* Récap clair en haut de « Quoi jouer » */
-.rcap { margin: 6px 0 22px; }
-.rc + .rc { margin-top: 18px; }
-.rc h3 { margin: 0 0 8px; font-size: 16px; }
-.rc.go h3 { color: var(--volt); }
-.rc.wt h3 { color: #ffb648; }
-.rc-r { display: grid; grid-template-columns: 70px 1fr 80px 130px; gap: 12px; align-items: center; padding: 10px 12px; border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
-.rc-r:hover { background: var(--s2); }
-.rc-h { font: 800 15px/1 var(--font); }
-.rc-m small { display: block; color: var(--ink3); font-size: 12px; }
-.rc-m b { display: block; font-size: 15px; margin: 2px 0; }
+.rcap { margin: 6px 0 22px; padding: 18px 18px 14px; background: linear-gradient(180deg, rgba(212, 255, 58, .045), transparent 140px), var(--s1); }
+.rc + .rc { margin-top: 20px; }
+.rc h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 15px; letter-spacing: -.01em; }
+.rc h3 span { font: 700 11px/1 var(--font); padding: 4px 7px; border-radius: 99px; background: var(--s2); color: var(--ink2); }
+.rc.go h3 { color: var(--volt); } .rc.wt h3 { color: #ffb648; }
+.rc-r { position: relative; display: grid; grid-template-columns: 64px 1fr 54px 112px; gap: 14px; align-items: center; padding: 12px 14px 12px 16px; margin-top: 6px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--s1); color: inherit; text-decoration: none; transition: transform .15s, border-color .15s, background .15s; }
+.rc-r::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--volt); }
+.rc.wt .rc-r::before { background: #ffb648; }
+.rc-r:hover { background: var(--s2); border-color: var(--line2, rgba(255,255,255,.16)); transform: translateY(-1px); }
+.rc-h b { display: block; font: 800 19px/1 var(--font); letter-spacing: -.03em; }
+.rc-h small { display: block; margin-top: 4px; font-size: 11px; color: var(--ink3); text-transform: capitalize; }
+.rc-live { font-style: normal; font: 700 11px/1 var(--font); color: #ff5d5d; text-transform: uppercase; }
+.rc-vs { display: flex; align-items: center; gap: 6px; color: var(--ink3); font-size: 12px; min-width: 0; }
+.rc-vs .badge { width: 18px; height: 18px; font-size: 7px; flex: none; }
+.rc-vs span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc-vs i { font-style: normal; opacity: .6; }
+.rc-vs em { font-style: normal; margin-left: 2px; }
+.rc-l { display: block; font: 700 16px/1.25 var(--font); margin: 4px 0 3px; letter-spacing: -.01em; }
 .rc-m em { display: block; font-style: normal; font-size: 12px; color: var(--ink2); }
-.rc-p, .rc-f { text-align: right; }
-.rc-p small, .rc-f small { display: block; font-size: 11px; color: var(--ink3); }
-.rc-p b, .rc-f b { font-size: 18px; }
-.rc.go .rc-f b { color: var(--volt); }
+.rc-m em b { color: var(--ink); }
+.rc-ring { position: relative; width: 50px; height: 50px; display: grid; place-items: center; }
+.rc-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rc-ring circle { fill: none; stroke-width: 4.5; }
+.rc-ring .bg { stroke: var(--s3, rgba(255,255,255,.08)); }
+.rc-ring .fg { stroke: var(--volt); stroke-linecap: round; }
+.rc-ring.wt .fg { stroke: #ffb648; }
+.rc-ring b { position: relative; font: 800 14px/1 var(--font); letter-spacing: -.03em; }
+.rc-ring b small { font-size: 9px; font-weight: 700; margin-left: 1px; }
+.rc-f { text-align: right; padding: 8px 12px; border-radius: 12px; background: var(--volt-bg); border: 1px solid var(--volt-line); }
+.rc.wt .rc-f { background: rgba(255, 182, 72, .08); border-color: rgba(255, 182, 72, .3); }
+.rc-f small { display: block; font-size: 10.5px; color: var(--ink3); text-transform: uppercase; letter-spacing: .04em; font-weight: 700; }
+.rc-f b { display: block; font: 800 22px/1.1 var(--font); letter-spacing: -.03em; color: var(--volt); }
 .rc.wt .rc-f b { color: #ffb648; }
-@media (max-width: 560px) {
-  .rc-r { grid-template-columns: 48px 1fr 92px; }
-  .rc-p { display: none; }
+.pj-kpi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 18px 0 14px; max-width: 760px; }
+.pj-kpi div { padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--s1); min-width: 0; }
+.pj-kpi small { display: block; font-size: 11px; color: var(--ink3); text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
+.pj-kpi b { display: block; font: 800 28px/1.1 var(--font); letter-spacing: -.04em; margin: 4px 0 2px; }
+.pj-kpi em { display: block; font-style: normal; font-size: 12px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pj-kpi .hot { background: linear-gradient(135deg, rgba(212, 255, 58, .14), rgba(212, 255, 58, .03)); border-color: var(--volt-line); }
+.pj-kpi .hot b { color: var(--volt); }
+@media (max-width: 640px) {
+  .rcap { padding: 14px 10px 10px; }
+  .rc-r { grid-template-columns: 46px 1fr 44px; grid-template-areas: "h m ring" "f f f"; gap: 8px 10px; padding: 12px 12px 12px 14px; }
+  .rc-h { grid-area: h; align-self: start; } .rc-m { grid-area: m; min-width: 0; } .rc-ring { grid-area: ring; width: 44px; height: 44px; align-self: start; }
+  .rc-h b { font-size: 16px; } .rc-l { font-size: 15px; }
+  .rc-vs .badge, .rc-vs em { display: none; }
+  .rc-f { grid-area: f; display: flex; justify-content: space-between; align-items: center; padding: 7px 12px; }
+  .rc-f b { font-size: 18px; }
+  .pj-kpi { gap: 6px; } .pj-kpi div { padding: 10px; } .pj-kpi b { font-size: 21px; } .pj-kpi small { font-size: 9.5px; } .pj-kpi em { font-size: 11px; }
+  .logo { font-size: 0; gap: 0; } .logo .mark { width: 26px; height: 26px; }
 }
-/* « Quoi jouer » : premier onglet de la barre des sports, page à part */
 .sport.pj-tab { color: var(--volt); }
 .sport.pj-tab.on { background: var(--volt); color: var(--volt-ink); }
 .sport.pj-tab + .sport { margin-left: 6px; }
+
+/* Bandeau « pari du match » sur les cartes de match à venir */
+.mc-pick { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: center; margin-top: 10px; padding: 9px 12px; border-radius: 12px;
+  background: linear-gradient(90deg, var(--volt-bg), rgba(210, 255, 60, .02)); border: 1px solid var(--volt-line); }
+.mc-pick.wt { background: linear-gradient(90deg, rgba(255, 182, 72, .09), rgba(255, 182, 72, .01)); border-color: rgba(255, 182, 72, .28); }
+.mp-k { font-size: 14px; color: var(--volt); text-align: center; }
+.mp-l { min-width: 0; }
+.mp-l b { display: block; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-bar { display: block; height: 4px; margin-top: 5px; border-radius: 4px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.mp-bar u { display: block; height: 100%; border-radius: 4px; background: var(--volt); }
+.mc-pick.wt .mp-bar u { background: #ffb648; }
+.mp-n { text-align: right; }
+.mp-n b { display: block; font: 800 17px/1 var(--font); letter-spacing: -.03em; }
+.mp-n small { display: block; margin-top: 3px; font-size: 11px; color: var(--ink2); white-space: nowrap; }
+.alert-dot { color: var(--ink3); cursor: help; }
+@media (max-width: 640px) {
+  .stories { grid-auto-flow: row; grid-auto-columns: auto; overflow: visible; }
+}
+.mc-t .pills.sm { flex-wrap: nowrap; gap: 3px; justify-content: center; }
+.mc-t .pills.sm .pill { width: 17px; height: 17px; font-size: 9px; border-radius: 5px; }

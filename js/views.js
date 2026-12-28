@@ -161,8 +161,8 @@ App.views = (() => {
     const mark = ok => (ok == null ? '<i class="mc-ok">?</i>' : `<i class="mc-ok ${ok ? 'y' : 'n'}">${ok ? '✓' : '✗'}</i>`);
     const k = rest.filter(j => j.ok).length;
     return `<div class="mc-bets">
-      <div class="mb-top${top ? (top.ok ? ' y' : top.ok === false ? ' n' : '') : ' none'}"><small>✦ Pari du match</small>
-        ${top ? `<b>${esc(top.x.l)}</b>${mark(top.ok)}<em>${top.x.p != null ? U.pct(top.x.p, 0) + ' · ' : ''}${top.x.o ? `cote ${U.fmt(top.x.o)}` : `à viser ${U.fmt(top.x.f)}`}</em>` : '<b>Rien à jouer</b>'}</div>
+      ${top ? `<div class="mb-top${top.ok ? ' y' : top.ok === false ? ' n' : ''}"><small>✦ Pari du match</small>
+        <b>${esc(top.x.l)}</b>${mark(top.ok)}<em>${top.x.p != null ? U.pct(top.x.p, 0) + ' · ' : ''}${top.x.o ? `cote ${U.fmt(top.x.o)}` : `à viser ${U.fmt(top.x.f)}`}</em></div>` : ''}
       ${rest.length ? `<div class="mb-rest"><small>Paris à repérer : <b>${k}/${rest.length}</b> passés</small>
         <span>${rest.map(j => `<i class="mb-d ${j.ok ? 'y' : 'n'}" title="${esc(j.x.l)} : ${j.ok ? 'passé' : 'perdu'}">${esc(j.x.l)} ${j.ok ? '✓' : '✗'}</i>`).join('')}</span></div>` : ''}
     </div>`;
@@ -267,6 +267,16 @@ App.views = (() => {
 
   // Carte d'un match : logos, heure ou score au centre, forme en carrés, barre 1 / N / 2 et cotes.
   // o.date : écrire la date sous l'heure (listes sur plusieurs jours).
+  // Bandeau en bas d'une carte de match à venir : le pari du match (ou à surveiller), sa chance et la cote à prendre.
+  function pickStrip(m) {
+    const t = topPick(m, true);
+    if (!t || t.p == null) return '';
+    const v = Math.max(0, Math.min(1, t.p));
+    return `<div class="mc-pick${t.top ? '' : ' wt'}"><span class="mp-k">${t.top ? '✦' : '👀'}</span>
+      <span class="mp-l"><b>${esc(t.l)}</b><i class="mp-bar"><u style="width:${(v * 100).toFixed(0)}%"></u></i></span>
+      <span class="mp-n"><b>${U.pct(t.p, 0)}</b><small>${t.o ? `${esc(t.b || '')} ${U.fmt(t.o)}` : `dès ${U.fmt(t.f)}`}</small></span></div>`;
+  }
+
   function matchCard(m, now, ctx = {}, o = {}) {
     const H = P().team(m.home), A = P().team(m.away);
     const st = P().status(m, now), sc = P().score(m, now);
@@ -299,6 +309,7 @@ App.views = (() => {
       <div class="mc-mid">${team(H, 'h')}<div class="mc-c">${center}</div>${team(A, 'a')}</div>
       ${p1 != null && p2 != null ? probSplit(H, A, p1, pX, p2) : ''}
       ${odds}
+      ${up ? pickStrip(m) : ''}
       ${st.s === 'ft' ? betsDone(m, now) : ''}
     </a>`;
   }
