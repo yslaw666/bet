@@ -500,6 +500,7 @@ App.views = (() => {
     html += `<div class="mtabs">${chips(tabs, tab, id => link('/match/' + m.id, { t: id }))}</div>`;
 
     const SV = S().views || {};
+    if ((tab === 'analyse' || tab === 'ia') && App.lineups) html += App.lineups.block(m, H, A);
     if (tab === 'ia') html += (SV.iaTab || iaTab)(m, H, A, now);
     else if (tab === 'cotes') html += oddsTab(m);
     else if (tab === 'forme') html += (SV.formTab || formTab)(m, H, A);
@@ -635,7 +636,7 @@ App.views = (() => {
           { label: `${esc(A.short)} mène à la pause`, v: r.htLeadA, txt: U.pct(r.htLeadA, 0), cls: 'a' }])}
       </section>
     </div>
-    ${scorersBlock(r, H, A)}
+    ${scorersBlock(r, H, A, m)}
     <details class="card pad more"><summary><b>Autres paris</b><span>double chance, écarts, mi-temps…</span></summary>
       <div class="scroll"><table class="tbl extra">
         <thead><tr><th>Pari</th><th class="r">Proba</th><th class="r">Cote juste</th></tr></thead>
@@ -655,14 +656,21 @@ App.views = (() => {
 
   // Buteurs potentiels : dans chaque simulation, chaque but est attribué à un joueur
   // au prorata de ses buts de la saison.
-  function scorersBlock(r, H, A) {
+  // Étiquette « titulaire / remplaçant / pas sur la feuille » d'après les compositions officielles (foot).
+  function luTag(m, s, name) {
+    if (!m || !App.lineups) return '';
+    const lu = App.lineups.get(m);
+    return lu ? App.lineups.tag(App.lineups.status(lu, s, name)) : '';
+  }
+
+  function scorersBlock(r, H, A, m) {
     if (!r.scorers) return '';
     const list = (T, s, arr) => {
       const top = arr.slice().sort((a, b) => b.any - a.any).slice(0, 5);
       const max = top.length ? top[0].any : 1;
       return `<section class="card pad c6"><div class="scl-h">${badge(T)}<span>${esc(T.name)}</span><i class="${s === 'h' ? 's-h' : 's-a'}"></i></div>
         ${top.length ? `<div class="scl">${top.map(p => `<div data-tip="${esc(U.pct(p.any, 0))}|${esc(`${p.name} marque · 1er buteur ${U.pct(p.first, 0)} · doublé ${U.pct(p.two, 0)}`)}">${avatar(p, T)}
-          <span class="scn"><b>${esc(p.name)}</b><small>${p.g} but${p.g > 1 ? 's' : ''} en ${p.pm} match${p.pm > 1 ? 's' : ''}${p.pen ? ` · ${p.pen} pen.` : ''}</small>${C().meter(p.any, { cls: s, label: `${p.name} ${U.pct(p.any, 0)}` })}</span>
+          <span class="scn"><b>${esc(p.name)}</b>${luTag(m, s, p.name)}<small>${p.g} but${p.g > 1 ? 's' : ''} en ${p.pm} match${p.pm > 1 ? 's' : ''}${p.pen ? ` · ${p.pen} pen.` : ''}</small>${C().meter(p.any, { cls: s, label: `${p.name} ${U.pct(p.any, 0)}` })}</span>
           <b>${U.pct(p.any, 0)}</b></div>`).join('')}</div>` : '<p class="mute small">Pas de données.</p>'}
       </section>`;
     };
@@ -813,7 +821,7 @@ App.views = (() => {
       html += `<section class="card pad sco">
         <div class="sim-head"><h3>Cotes des buteurs</h3><span class="tag">pour info · pas un conseil</span></div>
         <div class="sco-l">${X.scorers.map(x => `<div class="sco-r">${avatar((X.faces || []).find(f => App.spots.samePlayer(f.name, x.name)) || x.player, x.T)}
-          <span class="sco-n"><b>${esc(x.name)}</b><small>${esc(x.T.short || x.T.name)}${x.vs ? ` · a marqué dans ${x.vs}/${x.nMeets} face-à-face` : ''}</small></span>
+          <span class="sco-n"><b>${esc(x.name)}</b><small>${esc(x.T.short || x.T.name)}${x.vs ? ` · a marqué dans ${x.vs}/${x.nMeets} face-à-face` : ''}</small>${luTag(m, x.T === A || (x.T && x.T.id === A.id) ? 'a' : 'h', x.name)}</span>
           <span class="sco-k"><small>Chance de marquer</small><b>${U.pct(x.p, 0)}</b></span>
           <span class="sco-k">${x.best ? `<small>${esc(x.best.book.name)}</small><b>${U.fmt(x.best.o)}</b>` : '<small>Cote</small><b class="mute">non relevée</b>'}</span></div>`).join('')}</div>
         <p class="sp-note">Les buteurs ne sont jamais conseillés : même un attaquant en forme ne marque qu'un match sur deux ou trois. Cotes relevées pour quelques matchs par jour seulement.</p>

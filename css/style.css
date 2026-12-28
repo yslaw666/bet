@@ -1956,3 +1956,19 @@ body.has-live::after { content: ''; position: fixed; inset: 0; pointer-events: n
 .sb-wx { color: var(--ink2) !important; font-weight: 600; }
 .wx-note { margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; font-size: 13px; color: var(--ink2); background: rgb(80 160 255 / .1); border: 1px solid rgb(80 160 255 / .28); }
 .wx-note b { color: var(--ink); }
+/* Compositions officielles */
+.lu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 10px; }
+.lu-col { padding: 12px; border-radius: 14px; background: rgb(255 255 255 / .03); border: 1px solid var(--line); }
+.lu-col.h { box-shadow: inset 3px 0 0 var(--home); } .lu-col.a { box-shadow: inset 3px 0 0 var(--away); }
+.lu-f { margin-left: auto; font-size: 12px; padding: 2px 8px; border-radius: 99px; background: rgb(255 255 255 / .08); }
+.lu-xi { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
+.lu-xi li { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 8px; font-size: 13.5px; }
+.lu-xi i { font-style: normal; font-weight: 800; font-size: 11.5px; text-align: center; padding: 2px 0; border-radius: 6px; background: rgb(255 255 255 / .07); }
+.lu-xi small { color: var(--ink3, #8a90a0); font-size: 11px; }
+.lu-bn { margin: 10px 0 0; font-size: 12px; color: var(--ink2); line-height: 1.5; }
+.lu-tag { display: inline-block; margin: 2px 0 2px 6px; padding: 1px 7px; border-radius: 99px; font-size: 10.5px; font-weight: 800; letter-spacing: .02em; vertical-align: middle; }
+.lu-tag.xi { color: #5fe08a; background: rgb(60 200 110 / .14); }
+.lu-tag.bn { color: #ffb648; background: rgb(255 170 40 / .16); }
+.lu-tag.ab { color: #ff6b6b; background: rgb(255 80 80 / .15); }
+.live-tag { color: #5fe08a; }
+@media (max-width: 640px) { .lu-grid { grid-template-columns: 1fr; } }
