@@ -30,8 +30,10 @@
       const other = Object.values(App.sports).find(x => x.provider && x.provider.match && x.provider.match(r.parts[1]));
       if (other) App.setSport(other.id, false);
     }
-    sportNav();
+    sportNav(name);
     banner();
+    // « Quoi jouer » est une page à part, tous sports : pas d'onglets Matchs / Classements dessous.
+    document.getElementById('tabs').style.display = name === 'jour' ? 'none' : '';
     document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === (TAB_OF[name] || name)));
     App.views[name](view, r);
   };
@@ -160,18 +162,19 @@
   });
 
   // En-tête : sélecteur de sport (le choix est gardé dans le navigateur).
-  function sportNav() {
-    document.getElementById('sports').innerHTML = App.sportList.map(s =>
+  function sportNav(name) {
+    const jour = name === 'jour';
+    document.getElementById('sports').innerHTML = `<a class="sport pj-tab${jour ? ' on' : ''}" href="#/jour">✦<span>Quoi jouer</span></a>` + App.sportList.map(s =>
       s.soon || !(App.sports[s.id] && App.sports[s.id].provider)
         ? `<span class="sport soon" title="${s.name} : bientôt">${s.icon}<span>${s.name}</span></span>`
-        : `<a class="sport${App.sportId === s.id ? ' on' : ''}" href="#/" data-sport="${s.id}">${s.icon}<span>${s.name}</span></a>`).join('');
+        : `<a class="sport${!jour && App.sportId === s.id ? ' on' : ''}" href="#/" data-sport="${s.id}">${s.icon}<span>${s.name}</span></a>`).join('');
   }
   document.getElementById('sports').addEventListener('click', e => {
     const a = e.target.closest('[data-sport]');
     if (!a) return;
     e.preventDefault();
     App.setSport(a.dataset.sport, true);
-    if (location.hash && location.hash !== '#/') location.hash = '#/';
+    if (location.hash !== '#/') location.hash = '#/';
     else App.render();
     window.scrollTo(0, 0);
   });

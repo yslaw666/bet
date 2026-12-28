@@ -99,6 +99,7 @@ h3 .badge { margin-left: -2px; }
   .top-in, .tabs { padding: 0 12px; } main { padding: 14px 12px 48px; }
   .top-in { height: 56px; gap: 10px; }
   .logo { font-size: 18px; } .mark { width: 20px; height: 20px; }
+  .logo b { display: none; } .sport.pj-tab + .sport { margin-left: 2px; }
   .sport span { display: none; } .sport { padding: 7px 10px; font-size: 16px; }
 }
 
@@ -1306,3 +1307,7 @@ footer .cred { color: var(--ink3); opacity: .8; }
   .rc-r { grid-template-columns: 48px 1fr 92px; }
   .rc-p { display: none; }
 }
+/* « Quoi jouer » : premier onglet de la barre des sports, page à part */
+.sport.pj-tab { color: var(--volt); }
+.sport.pj-tab.on { background: var(--volt); color: var(--volt-ink); }
+.sport.pj-tab + .sport { margin-left: 6px; }

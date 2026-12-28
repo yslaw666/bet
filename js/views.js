@@ -185,7 +185,7 @@ App.views = (() => {
     }
     return `<div class="story k-day">
         ${up.length ? `<span class="st-n"><b>${withTop}<i>/${up.length}</i></b><small>match${up.length > 1 ? 's' : ''} avec un pari du match</small></span>${C().meter(withTop / up.length)}
-        <a class="st-go" href="${link('/jour')}">Quoi jouer aujourd'hui, tous sports →</a>` : ''}
+` : ''}
         ${done.length ? `<span class="st-n"><b>${ok}/${done.length}</b><small>paris du match passés</small></span>${sn ? `<span class="st-n"><b>${sk}/${sn}</b><small>paris conseillés passés (${U.pct(sk / sn, 0)})</small></span>` : ''}
           <span class="hits sm">${done.map(x => `<a class="${x.ok ? 'y' : 'n'}" href="${link('/match/' + x.m.id, { t: 'ia' })}" data-tip="${esc(x.t.l)}|${esc(`${P().team(x.m.home).short || P().team(x.m.home).name} ${x.sc.h}-${x.sc.a} ${P().team(x.m.away).short || P().team(x.m.away).name}`)}" aria-label="${x.ok ? 'Pari passé' : 'Pari perdu'}">${x.ok ? '✓' : '✗'}</a>`).join('')}</span>` : ''}
       </div>`;
