@@ -112,6 +112,14 @@ App.spots = (() => {
       const key = x && Object.keys(m.pp.l || {}).find(k => samePlayer(k, x[1]));
       const ln = key && m.pp.l[key].find(r => r[0] === +x[2]);
       if (ln && ln[1] > 1) take(Math.round((1 + (ln[1] - 1) * 0.9) * 100) / 100, `≈ ${m.pp.bk}`, ln[2] > 1 ? pair(ln[1], ln[2]) : 1 / ln[1] / 1.08);
+    } else if (m.hp && /^h[gap]:/.test(id)) {
+      // Hockey : buteur, passe, point (bookmakers américains, The Odds API). Les bookmakers français paient
+      // un peu moins sur ces paris : on retire 10 % du gain affiché.
+      const k = id[1], name = id.slice(3), tab = m.hp[k] || {};
+      const key = Object.keys(tab).find(x => samePlayer(x, name));
+      const r = key && tab[key];
+      const o = r && (k === 'g' ? r[0] : r[0]), bk = r && (k === 'g' ? r[1] : r[2]);
+      if (o > 1) take(Math.round((1 + (o - 1) * 0.9) * 100) / 100, `≈ ${bk}`, k !== 'g' && r[1] > 1 ? pair(r[0], r[1]) : 1 / o / (k === 'g' ? 1.12 : 1.08));
     } else if (m.bl && id.startsWith('n:')) {
       const bl = m.bl, x = /^n:(t|m)([<>])(-?[\d.]+)$/.exec(id);
       if (x) {

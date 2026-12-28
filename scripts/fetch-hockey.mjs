@@ -99,6 +99,66 @@ function winP(lh, la) {
 }
 const r2 = x => Math.round(x * 100) / 100, r3 = x => Math.round(x * 1000) / 1000;
 
+// ---------- Cotes joueurs NHL (The Odds API) : buteur, passe décisive, point ----------
+// Seulement pour les matchs des 30 prochaines heures dont les paris enregistrés comptent un pari joueur,
+// 2 matchs au plus, une fois toutes les 20 h, et seulement les marchés utiles (1 crédit par marché et par match).
+const ODDS_KEY = process.env.ODDS_API_KEY;
+const HP_MAX = Number(process.env.HP_ODDS_MAX ?? 2), HP_EVERY_MS = 20 * 3600e3, HP_RESERVE = 120;
+const MK = { g: 'player_goal_scorer_anytime', a: 'player_assists', p: 'player_points' };
+const tnorm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]/g, '').trim();
+const sameTeam = (a, b) => { const x = tnorm(a), y = tnorm(b); return x === y || x.split(' ').pop() === y.split(' ').pop(); };
+async function creditsLeft() {
+  let v = null;
+  for (const f of ['football.json', 'basket.json']) {
+    try { const d = JSON.parse(await readFile(new URL(f, OUT_DIR), 'utf8')); if (Number.isFinite(d.oddsRemaining)) v = v == null ? d.oddsRemaining : Math.min(v, d.oddsRemaining); } catch { /* absent */ }
+  }
+  return v;
+}
+async function addPlayerOdds(matches, teams, prev, now) {
+  const kept = (prev && prev.hpOdds) || {}, out = {};
+  for (const m of matches) if (m.status === 'upcoming' && kept[m.id]) { m.hp = kept[m.id]; out[m.id] = kept[m.id]; }
+  const at = (prev && prev.hpAt) || 0;
+  if (!ODDS_KEY || now - at < HP_EVERY_MS) return { hp: out, at };
+  let left = await creditsLeft();
+  if (left != null && left < HP_RESERVE) { log(`Cotes joueurs NHL : crédits gardés pour le football (${left})`); return { hp: out, at }; }
+  const preds = (prev && prev.preds) || {};
+  const cand = matches.filter(m => m.status === 'upcoming' && m.kickoff > now && m.kickoff < now + 30 * 3600e3 && !out[m.id])
+    .map(m => { const sp = ((preds[m.id] && preds[m.id].sp) || []).filter(x => /^h[gap]:/.test(x.id)); return { m, sp, need: [...new Set(sp.map(x => x.id[1]))] }; })
+    .filter(x => x.need.length).sort((a, b) => Math.max(...b.sp.map(x => x.p)) - Math.max(...a.sp.map(x => x.p))).slice(0, HP_MAX);
+  if (!cand.length) { log('Cotes joueurs NHL : aucun pari joueur dans les 30 h'); return { hp: out, at }; }
+  const q = `apiKey=${encodeURIComponent(ODDS_KEY)}`;
+  const events = (await getJson(`https://api.the-odds-api.com/v4/sports/icehockey_nhl/events?${q}`)) || []; // gratuit
+  let n = 0;
+  for (const { m, need } of cand) {
+    const ev = events.find(e => Math.abs(Date.parse(e.commence_time) - m.kickoff) < 4 * 3600e3 && sameTeam(teams[m.home].name, e.home_team) && sameTeam(teams[m.away].name, e.away_team));
+    if (!ev) { log(`  cotes joueurs : ${teams[m.home].name} – ${teams[m.away].name} introuvable`); continue; }
+    try {
+      const r = await fetch(`https://api.the-odds-api.com/v4/sports/icehockey_nhl/events/${ev.id}/odds?${q}&regions=us&markets=${need.map(k => MK[k]).join(',')}&oddsFormat=decimal`);
+      if (!r.ok) throw new Error(`${r.status}`);
+      const l = Number(r.headers.get('x-requests-remaining')); if (Number.isFinite(l)) left = l;
+      const body = await r.json();
+      // Pour chaque joueur, la meilleure cote parmi tous les bookmakers : g = [cote, bookmaker] ; a / p = [plus, moins, bookmaker].
+      const v = { g: {}, a: {}, p: {} };
+      for (const bk of body.bookmakers || []) for (const mk of bk.markets || []) {
+        const k = Object.keys(MK).find(x => MK[x] === mk.key);
+        if (!k) continue;
+        for (const o of mk.outcomes || []) {
+          const name = o.description || (k === 'g' ? o.name : null);
+          if (!name || !(o.price > 1)) continue;
+          if (k === 'g') { if (o.name !== 'No' && (!v.g[name] || o.price > v.g[name][0])) v.g[name] = [o.price, bk.title]; continue; }
+          if (Number(o.point) !== 0.5) continue;
+          const row = v[k][name] || (v[k][name] = [null, null, bk.title]);
+          if (o.name === 'Over' && (!row[0] || o.price > row[0])) { row[0] = o.price; row[2] = bk.title; }
+          if (o.name === 'Under' && (!row[1] || o.price > row[1])) row[1] = o.price;
+        }
+      }
+      if (Object.keys(v.g).length + Object.keys(v.a).length + Object.keys(v.p).length) { m.hp = v; out[m.id] = v; n++; }
+    } catch (e) { errors.push(`Cotes joueurs NHL : ${e.message}`); }
+  }
+  log(`Cotes joueurs NHL : ${n}/${cand.length} matchs (crédits restants : ${left})`);
+  return { hp: out, at: now };
+}
+
 async function main() {
   const prev = await loadPrevious();
   const now = Date.now();
@@ -116,6 +176,8 @@ async function main() {
   let injuries = (prev && prev.injuries) || {};
   try { injuries = await injuriesOf(); } catch (e) { errors.push(`Blessés NHL : ${e.message}`); }
   matches.sort((a, b) => a.kickoff - b.kickoff);
+  let hpo = { hp: (prev && prev.hpOdds) || {}, at: prev && prev.hpAt };
+  try { hpo = await addPlayerOdds(matches, teams, prev, now); } catch (e) { errors.push(`Cotes joueurs NHL : ${e.message}`); }
 
   // Pronostics : à venir avec les notes actuelles ; déjà joués avec les seuls matchs d'avant.
   const prior = BM.priorFrom(prevSeason && prevSeason.list, CFG);
@@ -154,7 +216,7 @@ async function main() {
   }
   const data = {
     demo: false, sport: 'hockey', updated: now, alerts: alerts.concat(((prev && prev.alerts) || []).filter(a => now - a.at < DAY)), errors,
-    leagues: LEAGUES, teams, matches, preds, injuries, h2h, prevSeason, model, ...boxes,
+    leagues: LEAGUES, teams, matches, preds, injuries, h2h, prevSeason, model, ...boxes, hpOdds: hpo.hp, hpAt: hpo.at || null,
   };
   try { await addSpots(data, prev, now, log, 'hockey'); } catch (e) { errors.push(`Paris à repérer : ${e.message}`); }
   await mkdir(OUT_DIR, { recursive: true });

@@ -84,6 +84,8 @@ jobs:
       # Hockey (NHL, ESPN) : même principe.
       - name: Récupérer les matchs de hockey
         continue-on-error: true
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
         run: |
           export PREVIOUS_HOCKEY_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data/hockey.json"
           timeout 420 node scripts/fetch-hockey.mjs || (curl -fsS "$PREVIOUS_HOCKEY_URL" -o data/hockey.json && node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync('data/hockey.json','utf8'));delete d.prevSeason;fs.writeFileSync('data/hockey.js','window.App=window.App||{};App.hockeyData='+JSON.stringify(d)+';\\n')")

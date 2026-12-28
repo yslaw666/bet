@@ -112,10 +112,15 @@
     const hc = [lineRow(`${esc(nm(H))} −1,5`, an.over(1.5), mg != null ? mg > 1.5 : null), lineRow(`${esc(nm(H))} +1,5`, an.over(-1.5), mg != null ? mg > -1.5 : null),
       lineRow(`${esc(nm(A))} −1,5`, 1 - an.over(-1.5), mg != null ? -mg > 1.5 : null), lineRow(`${esc(nm(A))} +1,5`, 1 - an.over(1.5), mg != null ? -mg > -1.5 : null)];
     const pl = K.players(m);
+    // Chance du joueur, puis la cote du bookmaker si on l'a (en vert si elle paie plus que la cote juste), sinon la cote juste.
+    const cell = (p, k, pr) => {
+      const b = m.hp && App.spots ? App.spots.bookFor(m, `h${k}:${p.name}`) : null;
+      return `<td><b>${U.pct(pr, 0)}</b>${b ? `<small class="${b.o * pr > 1.03 ? 'good' : 'mute'}" title="${esc(b.book.name)} (cote ramenée à un bookmaker français)"> cote ${U.fmt(b.o)}</small>` : `<small class="mute"> ${U.fmt(1 / pr)}</small>`}</td>`;
+    };
     const pTbl = (T, list) => `<section class="card pad c6"><div class="sim-head"><h3>${badge(T)} ${esc(nm(T))}</h3><span class="tag">10 derniers matchs</span></div>
       ${list.length ? `<div class="scroll"><table class="tbl small hk-pl"><thead><tr><th>Joueur</th><th title="Buts / passes / points sur ses 10 derniers matchs">B · P · Pts</th><th>Marque</th><th>Passe</th><th>Point</th></tr></thead><tbody>
       ${list.slice(0, 9).map(p => `<tr><th scope="row">${esc(p.name)}</th><td class="mute">${p.g10} · ${p.a10} · ${p.p10}</td>
-        <td><b>${U.pct(p.pG, 0)}</b><small class="mute"> ${U.fmt(1 / p.pG)}</small></td><td><b>${U.pct(p.pA, 0)}</b><small class="mute"> ${U.fmt(1 / p.pA)}</small></td><td><b>${U.pct(p.pP, 0)}</b><small class="mute"> ${U.fmt(1 / p.pP)}</small></td></tr>`).join('')}
+        ${cell(p, 'g', p.pG)}${cell(p, 'a', p.pA)}${cell(p, 'p', p.pP)}</tr>`).join('')}
       </tbody></table></div>` : '<p class="mute small">Pas assez de feuilles de match pour cette équipe.</p>'}</section>`;
     return `<p class="note">Chance de chaque pari et sa cote juste (1 ÷ la chance). Joue seulement si ton bookmaker paie au moins la cote « À viser ». Lignes en vert : 60 % ou plus.</p>
     <div class="bento">
@@ -123,7 +128,7 @@
       <section class="card pad c6"><div class="sim-head"><h3>Handicaps (puck line)</h3><span class="tag">écart prévu ${sign(an.margin)}</span></div>${tbl(hc)}</section>
       ${pTbl(H, pl.h)}${pTbl(A, pl.a)}
     </div>
-    <p class="note">Joueurs : buts et passes de leurs matchs de la saison (les 10 derniers comptent plus), ajustés aux buts attendus de leur équipe dans ce match. Sous chaque chance, sa cote juste.</p>`;
+    <p class="note">Joueurs : buts et passes de leurs matchs de la saison (les 10 derniers comptent plus), ajustés aux buts attendus de leur équipe dans ce match. À côté de chaque chance : la cote du bookmaker quand on l'a (en vert si elle paie plus que la chance ne vaut), sinon la cote juste.</p>`;
   }
 
   function table(rows, highlight) {
