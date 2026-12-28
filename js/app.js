@@ -161,9 +161,24 @@
     App.render();
   });
 
+  // Entrée dans un sport : un rideau à ses couleurs et son terrain qui se dessine (moins d'une seconde).
+  function intro(id) {
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    document.body.dataset.sport = id;
+    const old = document.querySelector('.sp-intro');
+    if (old) old.remove();
+    const el = document.createElement('div');
+    el.className = 'sp-intro';
+    el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = '<i class="si-sweep"></i><i class="si-art"></i><i class="si-shine"></i>';
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1000);
+  }
+
   // En-tête : sélecteur de sport (le choix est gardé dans le navigateur).
   function sportNav(name) {
     const jour = name === 'jour';
+    document.body.dataset.sport = jour ? 'jour' : App.sportId; // ambiance (couleur, fond) du sport
     document.getElementById('sports').innerHTML = `<a class="sport pj-tab${jour ? ' on' : ''}" href="#/jour">✦<span>Quoi jouer</span></a>` + App.sportList.map(s =>
       s.soon || !(App.sports[s.id] && App.sports[s.id].provider)
         ? `<span class="sport soon" title="${s.name} : bientôt">${s.icon}<span>${s.name}</span></span>`
@@ -173,6 +188,7 @@
     const a = e.target.closest('[data-sport]');
     if (!a) return;
     e.preventDefault();
+    if (a.dataset.sport !== document.body.dataset.sport) intro(a.dataset.sport);
     App.setSport(a.dataset.sport, true);
     if (location.hash !== '#/') location.hash = '#/';
     else App.render();

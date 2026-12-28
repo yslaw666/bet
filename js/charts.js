@@ -5,7 +5,7 @@ App.charts = (() => {
   const U = App.util, esc = U.esc;
   // Séries : ordre fixe (bleu, orange, turquoise, jaune, magenta, vert, violet, rouge), validé sur le fond des cartes.
   const PALETTE = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
-  const COL = { home: '#338ced', away: '#e76624', draw: '#4a5060', volt: '#d2ff3c', ink3: '#7d8394', surf: '#0f1117' };
+  const COL = { home: '#338ced', away: '#e76624', draw: '#4a5060', get volt() { try { return getComputedStyle(document.body).getPropertyValue('--volt').trim() || '#d2ff3c'; } catch (e) { return '#d2ff3c'; } }, ink3: '#7d8394', surf: '#0f1117' };
   const f1 = n => (Math.round(n * 10) / 10).toString().replace('.', ',');
   const FMT = { pct: v => `${Math.round(v)} %`, int: v => String(Math.round(v)), f1 };
 
