@@ -1972,3 +1972,5 @@ body.has-live::after { content: ''; position: fixed; inset: 0; pointer-events: n
 .lu-tag.ab { color: #ff6b6b; background: rgb(255 80 80 / .15); }
 .live-tag { color: #5fe08a; }
 @media (max-width: 640px) { .lu-grid { grid-template-columns: 1fr; } }
+.inj-l { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.inj-l li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13.5px; }

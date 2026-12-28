@@ -501,6 +501,7 @@ App.views = (() => {
 
     const SV = S().views || {};
     if ((tab === 'analyse' || tab === 'ia') && App.lineups) html += App.lineups.block(m, H, A);
+    if ((tab === 'analyse' || tab === 'ia') && m.inj && P().status(m, now).s === 'upcoming' && !(App.lineups && App.lineups.get(m))) html += injBlock(m, H, A);
     if (tab === 'ia') html += (SV.iaTab || iaTab)(m, H, A, now);
     else if (tab === 'cotes') html += oddsTab(m);
     else if (tab === 'forme') html += (SV.formTab || formTab)(m, H, A);
@@ -658,9 +659,26 @@ App.views = (() => {
   // au prorata de ses buts de la saison.
   // Étiquette « titulaire / remplaçant / pas sur la feuille » d'après les compositions officielles (foot).
   function luTag(m, s, name) {
-    if (!m || !App.lineups) return '';
-    const lu = App.lineups.get(m);
-    return lu ? App.lineups.tag(App.lineups.status(lu, s, name)) : '';
+    if (!m) return '';
+    const lu = App.lineups && App.lineups.get(m);
+    if (lu) return App.lineups.tag(App.lineups.status(lu, s, name));
+    const p = injOf(m, s, name);
+    return p ? `<span class="lu-tag ${p.q ? 'bn' : 'ab'}">${p.q ? '⚠ incertain' : '✕ ' + esc(p.r.toLowerCase())}</span>` : '';
+  }
+  // Joueur dans la liste des blessés / suspendus (API-Sports écrit « L. Miller ») : même nom, même initiale.
+  function injOf(m, s, name) {
+    const list = m && m.inj && m.inj[s === 'a' || s === 'away' ? 'a' : 'h'];
+    if (!list) return null;
+    const st = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]/g, ' ').trim().split(/\s+/);
+    const a = st(name);
+    return list.find(p => { const b = st(p.n); return b[b.length - 1] === a[a.length - 1] && (b.length < 2 || a.length < 2 || b[0][0] === a[0][0]); }) || null;
+  }
+  function injBlock(m, H, A) {
+    const col = (T, s, list) => `<div class="lu-col ${s}"><div class="scl-h">${badge(T)}<span>${esc(T.name)}</span><b class="lu-f">${list.length} absent${list.length > 1 ? 's' : ''}</b></div>
+      ${list.length ? `<ul class="inj-l">${list.map(p => `<li><span>${esc(p.n)}</span><span class="lu-tag ${p.q ? 'bn' : 'ab'}">${p.q ? 'incertain · ' : ''}${esc(p.r)}</span></li>`).join('')}</ul>` : '<p class="mute small">Aucun absent signalé.</p>'}</div>`;
+    return `<section class="card pad lu"><div class="sim-head"><h3>Blessés et suspendus</h3><span class="tag">API-Sports</span></div>
+      <div class="lu-grid">${col(H, 'h', m.inj.h || [])}${col(A, 'a', m.inj.a || [])}</div>
+      <p class="sp-note">Connus la veille du match. Les compositions officielles les remplacent 1 h avant le coup d'envoi.</p></section>`;
   }
 
   function scorersBlock(r, H, A, m) {

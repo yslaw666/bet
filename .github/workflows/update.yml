@@ -98,6 +98,13 @@ jobs:
           export PREVIOUS_VOLLEY_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data/volley.json"
           timeout 300 node scripts/fetch-volley.mjs || (curl -fsS "$PREVIOUS_VOLLEY_URL" -o data/volley.json && node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync('data/volley.json','utf8'));delete d.prevSeason;delete d.full;delete d.emblems;fs.writeFileSync('data/volley.js','window.App=window.App||{};App.volleyData='+JSON.stringify(d)+';\\n')")
 
+      # Blessés et suspendus du foot (API-Sports, aujourd'hui et demain).
+      - name: Ajouter les blessés du foot
+        continue-on-error: true
+        env:
+          API_SPORTS_KEY: ${{ secrets.API_SPORTS_KEY }}
+        run: timeout 120 node scripts/fetch-injuries.mjs
+
       # Météo des matchs de foot et de rugby (Open-Meteo, gratuit, sans clé) : ajoutée aux matchs des 7 prochains jours.
       - name: Ajouter la météo des matchs
         continue-on-error: true
