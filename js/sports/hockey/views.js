@@ -80,7 +80,7 @@
     const net = t => (t.o != null && t.d != null ? t.o + t.d : null);
     const f2 = v => (v == null ? '—' : U.fmt(v, 2));
     const out = id => P().injuries(id).filter(x => /Absent|Suspendu|Peu probable/.test(x.s));
-    return `<div class="bento sim">
+    return `${pointersBlock(m, H, A)}<div class="bento sim">
       ${h().potmMini(m, H, A)}
       <section class="card pad c3 b-score"><span class="kicker">Favori</span>
         <div class="hero-t">${badge(favT)}${esc(nm(favT))}</div><div class="hero-n">${U.pct(Math.max(an.pred['1'], an.pred['2']), 0)}</div></section>
@@ -104,6 +104,28 @@
       ${bar('Absents', out(m.home).length, out(m.away).length, -out(m.home).length, -out(m.away).length, 'Liste ESPN')}
     </section>
     <p class="note">Score final prolongation et tirs au but compris, comme chez les bookmakers. Buts attendus calés à 60 % sur les cotes DraftKings quand ESPN les donne.</p>`;
+  }
+
+  // ---------- Pointeurs conseillés (2 par équipe) ----------
+  function pointersBlock(m, H, A) {
+    if (P().status(m, Date.now()).s === 'ft' || !K.pointers) return '';
+    const pt = K.pointers(m);
+    if (!pt.h.length && !pt.a.length) return '';
+    const card = (p, T, s) => {
+      const b = m.hp && App.spots ? App.spots.bookFor(m, `hp:${p.name}`) : null;
+      const fair = 1 / p.pP, value = b && b.o * p.pP > 1.03;
+      return `<div class="pt-c ${s}">
+        <div class="pt-top">${h().avatar({ name: p.name, photo: P().playerPhoto(p.pid) }, T)}<span class="pt-n"><b>${esc(p.name)}</b><small>${esc(nm(T))} · au moins 1 point</small></span>
+          <span class="pt-p"><b>${U.pct(p.pP, 0)}</b><small>chance</small></span></div>
+        <div class="pt-form" title="Points sur ses 5 derniers matchs (le plus récent à gauche)">${p.g.slice(0, 5).map(x => { const v = x.gl + x.as; return `<i class="${v ? 'y' : 'n'}">${v}</i>`; }).join('')}<span>5 derniers</span></div>
+        <ul class="pt-why">${p.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>
+        <div class="pt-odds"><span>Cote juste <b>${U.fmt(fair)}</b></span><span>Joue-le dès <b>${U.fmt(fair * 1.05)}</b></span>
+          ${b ? `<span class="${value ? 'good' : 'mute'}">${esc(b.book.name)} <b>${U.fmt(b.o)}</b>${value ? ' ✓' : ''}</span>` : '<span class="mute">cote non relevée</span>'}</div>
+      </div>`;
+    };
+    return `<section class="card pad pt"><div class="sim-head"><h3>🎯 Pointeurs conseillés</h3><span class="tag">2 par équipe · forme + adversaire</span></div>
+      <div class="pt-grid">${pt.h.map(p => card(p, H, 'h')).join('')}${pt.a.map(p => card(p, A, 'a')).join('')}</div>
+      <p class="sp-note">« Pointer » = au moins un but ou une passe décisive. Chance tirée de sa saison, ajustée aux buts attendus de son équipe, à sa forme sur 5 matchs et à ses matchs contre cet adversaire. Joue-le seulement si ton bookmaker paie au moins « Joue-le dès ».</p></section>`;
   }
 
   // ---------- Onglet « Buts et joueurs » ----------
@@ -130,7 +152,7 @@
       ${list.slice(0, 9).map(p => `<tr><th scope="row"><span class="hk-pn">${h().avatar({ name: p.name, photo: P().playerPhoto(p.pid) }, T)}<span>${esc(p.name)}</span></span></th><td class="mute">${p.g10} · ${p.a10} · ${p.p10}</td>
         ${cell(p, 'g', p.pG)}${cell(p, 'a', p.pA)}${cell(p, 'p', p.pP)}</tr>`).join('')}
       </tbody></table></div>` : '<p class="mute small">Pas assez de feuilles de match pour cette équipe.</p>'}</section>`;
-    return `<p class="note">Chance de chaque pari et sa cote juste (1 ÷ la chance). Joue seulement si ton bookmaker paie au moins la cote « À viser ». Lignes en vert : 60 % ou plus.</p>
+    return `${pointersBlock(m, H, A)}<p class="note">Chance de chaque pari et sa cote juste (1 ÷ la chance). Joue seulement si ton bookmaker paie au moins la cote « À viser ». Lignes en vert : 60 % ou plus.</p>
     <div class="bento">
       <section class="card pad c6"><div class="sim-head"><h3>Total de buts</h3><span class="tag">prévu ${U.fmt(an.total, 1)}</span></div>${tbl(totals)}</section>
       <section class="card pad c6"><div class="sim-head"><h3>Handicaps (puck line)</h3><span class="tag">écart prévu ${sign(an.margin)}</span></div>${tbl(hc)}</section>

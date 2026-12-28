@@ -103,10 +103,38 @@
     return out;
   }
 
+  // Pointeurs conseillés : 2 par équipe. On part de la chance de faire au moins un point dans ce match,
+  // puis on tient compte de la forme du moment (5 derniers matchs, série en cours) et de ses matchs contre cet adversaire.
+  function pointers(m) {
+    const pl = players(m), out = { h: [], a: [] };
+    for (const side of ['h', 'a']) {
+      const rows = pl[side].map(p => {
+        const g = p.g, l5 = g.slice(0, 5);
+        const pts = x => x.gl + x.as;
+        const f5 = l5.reduce((t, x) => t + pts(x), 0), w5 = l5.filter(x => pts(x) > 0).length;
+        let streak = 0; for (const x of g) { if (pts(x) > 0) streak++; else break; }
+        const season = g.filter(x => pts(x) > 0).length / g.length;
+        const vs = p.vs || [], vsW = vs.filter(x => pts(x) > 0).length, vsP = vs.reduce((t, x) => t + pts(x), 0);
+        // Bonus forme : écart entre les 5 derniers matchs et la saison ; bonus adversaire : seulement à partir de 2 matchs.
+        const formB = Math.max(-0.08, Math.min(0.08, 0.12 * (w5 / Math.max(1, l5.length) - season)));
+        const vsB = vs.length >= 2 ? Math.max(-0.06, Math.min(0.08, 0.1 * (vsW / vs.length - season))) : 0;
+        const score = p.pP + formB + vsB + Math.min(0.03, streak * 0.01);
+        const why = [];
+        why.push(`${f5} pt${f5 > 1 ? 's' : ''} sur ses ${l5.length} derniers matchs (a pointé dans ${w5})`);
+        if (streak >= 3) why.push(`série en cours : ${streak} matchs de suite avec un point`);
+        if (vs.length) why.push(`contre cet adversaire : ${vsP} pt${vsP > 1 ? 's' : ''} en ${vs.length} match${vs.length > 1 ? 's' : ''} (a pointé dans ${vsW})`);
+        why.push(`${Math.round(season * 100)} % de ses matchs avec un point cette saison · ${p.toi ? Math.round(p.toi) + ' min de jeu' : ''}`.replace(/ · $/, ''));
+        return { ...p, f5, w5, n5: l5.length, streak, vsN: vs.length, vsW, vsP, season, score, why };
+      }).filter(p => p.pP >= 0.35).sort((x, y) => y.score - x.score);
+      out[side] = rows.slice(0, 2);
+    }
+    return out;
+  }
+
   App.sports = App.sports || {};
   App.sports.hockey = {
     id: 'hockey', name: 'Hockey', icon: '🏒',
-    provider: App.hockeyLive(), markets, outcome, marketLabel, analyse, players,
+    provider: App.hockeyLive(), markets, outcome, marketLabel, analyse, players, pointers,
     myBooks: () => new Set(), netOdds: (b, o) => o, FR_BOOKS: [],
     unit: 'buts', unitOne: 'match de hockey',
     noDraw: true, noOdds: true,
