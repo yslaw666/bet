@@ -1285,3 +1285,24 @@ footer .cred { color: var(--ink3); opacity: .8; }
 .pj-none h2 { margin: 0 0 6px; font-size: 22px; }
 .pj-none p { margin: 0; color: var(--ink2); }
 .pj-none a { color: var(--volt); font-weight: 700; }
+/* Récap clair en haut de « Quoi jouer » */
+.rcap { margin: 6px 0 22px; }
+.rc + .rc { margin-top: 18px; }
+.rc h3 { margin: 0 0 8px; font-size: 16px; }
+.rc.go h3 { color: var(--volt); }
+.rc.wt h3 { color: #ffb648; }
+.rc-r { display: grid; grid-template-columns: 70px 1fr 80px 130px; gap: 12px; align-items: center; padding: 10px 12px; border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
+.rc-r:hover { background: var(--s2); }
+.rc-h { font: 800 15px/1 var(--font); }
+.rc-m small { display: block; color: var(--ink3); font-size: 12px; }
+.rc-m b { display: block; font-size: 15px; margin: 2px 0; }
+.rc-m em { display: block; font-style: normal; font-size: 12px; color: var(--ink2); }
+.rc-p, .rc-f { text-align: right; }
+.rc-p small, .rc-f small { display: block; font-size: 11px; color: var(--ink3); }
+.rc-p b, .rc-f b { font-size: 18px; }
+.rc.go .rc-f b { color: var(--volt); }
+.rc.wt .rc-f b { color: #ffb648; }
+@media (max-width: 560px) {
+  .rc-r { grid-template-columns: 48px 1fr 92px; }
+  .rc-p { display: none; }
+}

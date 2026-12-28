@@ -98,6 +98,23 @@
     </a>`;
   }
 
+  // Récap clair en haut : une ligne par pari, la cote minimum à prendre.
+  const FR = /\((FR)\)|winamax|betclic|unibet|pmu|parions|zebet|vbet|netbet|bwin|pokerstars/i;
+  function recap(rows, title, cls) {
+    if (!rows.length) return '';
+    const today = U.dayKey(Date.now());
+    return `<div class="rc ${cls}"><h3>${title}</h3>${rows.slice().sort((a, b) => a.m.kickoff - b.m.kickoff).map(x => {
+      const t = x.t, foreign = t.o && t.b && !FR.test(t.b);
+      const day = U.dayKey(x.m.kickoff) === today ? '' : esc(U.dayLabel(U.dayKey(x.m.kickoff))) + ' ';
+      return `<a class="rc-r" href="${h().link('/match/' + x.m.id, { t: 'ia' })}">
+        <span class="rc-h">${day}${esc(U.time(x.m.kickoff))}</span>
+        <span class="rc-m"><small>${ICON[x.sid]} ${esc(x.H.nick || x.H.name)} – ${esc(x.A.nick || x.A.name)}</small><b>${esc(t.l)}</b>${
+          foreign ? `<em>Cote ${U.fmt(t.o)} chez ${esc(t.b)} (étranger) : vérifie chez ton bookmaker.</em>` : t.o ? `<em>${esc(t.b)} paie ${U.fmt(t.o)}</em>` : t.e ? `<em>Cote probable ≈ ${U.fmt(t.e)}</em>` : ''}</span>
+        <span class="rc-p"><small>Chance</small><b>${U.pct(t.p, 0)}</b></span>
+        <span class="rc-f"><small>Joue-le à partir de</small><b>${U.fmt(t.f)}</b></span></a>`;
+    }).join('')}</div>`;
+  }
+
   App.views.jour = (el, r = { q: {} }) => {
     const now = Date.now();
     const d = r.q.d || '0', sf = r.q.s || '';
@@ -124,6 +141,8 @@
       </div>
       ${h().chips([{ id: '0', label: "Aujourd'hui" }, { id: '1', label: 'Demain' }, { id: '3', label: '3 jours' }], d, v => q('d', v === '0' ? '' : v))}
       ${h().chips([{ id: '', label: `Tous les sports · ${all.length}` }].concat(App.sportList.filter(s => counts[s.id]).map(s => ({ id: s.id, label: `${s.icon} ${s.name} · ${counts[s.id]}` }))), sf, v => q('s', v))}
+      ${nTop || watch.length ? `<section class="card pad rcap">${recap(priced.concat(stats), '✦ À jouer', 'go')}${recap(watch, '👀 À surveiller (seulement si tu trouves la cote)', 'wt')}
+        <p class="note">Mets le pari dans ton panier : si ton bookmaker paie au moins la cote « Joue-le à partir de », il vaut le coup. En dessous, passe.</p></section>` : ''}
       ${nTop ? '' : `<section class="card pad pj-none"><h2>Rien à jouer ${d === '1' ? 'demain' : d === '3' ? 'sur ces 3 jours' : "aujourd'hui"}</h2>
         <p>Aucun bookmaker ne paie un pari plus cher qu'il ne vaut d'après nos stats. Mieux vaut ne rien jouer que jouer perdant.${tmr ? ` <a href="${q('d', '1')}">${tmr} pari${tmr > 1 ? 's' : ''} du match demain →</a>` : ''}</p></section>`}
       ${priced.length ? `<div class="sec-h"><h2>✦ À jouer</h2><span>vraie cote relevée · triés par avantage</span></div><div class="pj-grid">${priced.map(card).join('')}</div>` : ''}
