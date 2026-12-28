@@ -1952,3 +1952,7 @@ body.has-live::after { content: ''; position: fixed; inset: 0; pointer-events: n
   .mb { grid-template-columns: 34px minmax(0, 1fr); gap: 10px; padding: 12px; } .mb-ic { font-size: 22px; } .mb-r { grid-column: 2; justify-content: flex-start; } .mb-p { font-size: 17px; }
   .mp-fg { grid-template-columns: 1fr 1fr; } .top .sports .sport { font-size: 17px; padding: 9px 0; }
 }
+.tag.wx { background: rgb(80 160 255 / .12); border-color: rgb(80 160 255 / .3); }
+.sb-wx { color: var(--ink2) !important; font-weight: 600; }
+.wx-note { margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; font-size: 13px; color: var(--ink2); background: rgb(80 160 255 / .1); border: 1px solid rgb(80 160 255 / .28); }
+.wx-note b { color: var(--ink); }

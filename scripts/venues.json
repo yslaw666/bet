@@ -1,0 +1,548 @@
+{
+ "football:fd5575": {
+  "city": "Madeira",
+  "stadium": "Estádio do Marítimo",
+  "lat": 32.659,
+  "lon": -16.922
+ },
+ "football:fd5533": {
+  "city": "Barcelos",
+  "stadium": "Estádio Cidade de Barcelos",
+  "lat": 41.532,
+  "lon": -8.618
+ },
+ "football:fd503": {
+  "city": "Porto",
+  "stadium": "Estádio do Dragão",
+  "lat": 41.148,
+  "lon": -8.611
+ },
+ "football:fd404": {
+  "city": "Wrexham",
+  "stadium": "SToK Cae Ras",
+  "lat": 53.047,
+  "lon": -2.991
+ },
+ "football:fd6618": {
+  "city": "Lisbon",
+  "stadium": "Estádio Municipal de Rio Maior",
+  "lat": 38.725,
+  "lon": -9.15
+ },
+ "football:fd322": {
+  "city": "Hull",
+  "stadium": "The MKM Stadium",
+  "lat": 53.745,
+  "lon": -0.335
+ },
+ "football:fd73": {
+  "city": "London",
+  "stadium": "BetWright Stadium",
+  "lat": 51.509,
+  "lon": -0.126
+ },
+ "football:fd74": {
+  "city": "West Bromwich",
+  "stadium": "The Hawthorns",
+  "lat": 52.519,
+  "lon": -1.994
+ },
+ "football:fd342": {
+  "city": "Derby",
+  "stadium": "Pride Park Stadium",
+  "lat": 52.923,
+  "lon": -1.477
+ },
+ "football:fd72": {
+  "city": "Swansea",
+  "stadium": "Swansea.com Stadium",
+  "lat": 51.621,
+  "lon": -3.943
+ },
+ "football:fd346": {
+  "city": "Watford",
+  "stadium": "Vicarage Road",
+  "lat": 51.655,
+  "lon": -0.396
+ },
+ "football:fd68": {
+  "city": "Norwich",
+  "stadium": "Carrow Road",
+  "lat": 52.628,
+  "lon": 1.298
+ },
+ "football:fd328": {
+  "city": "Burnley",
+  "stadium": "Turf Moor",
+  "lat": 53.8,
+  "lon": -2.233
+ },
+ "football:fd343": {
+  "city": "Middlesbrough",
+  "stadium": "Riverside Stadium",
+  "lat": 54.576,
+  "lon": -1.235
+ },
+ "football:fd387": {
+  "city": "Bristol",
+  "stadium": "Ashton Gate Stadium",
+  "lat": 51.455,
+  "lon": -2.597
+ },
+ "football:fd384": {
+  "city": "London",
+  "stadium": "The Den",
+  "lat": 51.509,
+  "lon": -0.126
+ },
+ "football:fd332": {
+  "city": "Birmingham",
+  "stadium": "St Andrew's @ Knighthead Park",
+  "lat": 52.481,
+  "lon": -1.9
+ },
+ "football:fd62": {
+  "city": "Liverpool",
+  "stadium": "Goodison Park",
+  "lat": 53.411,
+  "lon": -2.978
+ },
+ "football:fd340": {
+  "city": "Southampton",
+  "stadium": "St. Mary's Stadium",
+  "lat": 50.904,
+  "lon": -1.404
+ },
+ "football:fd1903": {
+  "city": "Lisbon",
+  "stadium": "",
+  "lat": 38.753,
+  "lon": -9.185
+ },
+ "football:fd63": {
+  "city": "London",
+  "stadium": "Craven Cottage",
+  "lat": 51.509,
+  "lon": -0.126
+ },
+ "football:fd1076": {
+  "city": "Coventry",
+  "stadium": "The Coventry Building Society Arena",
+  "lat": 52.407,
+  "lon": -1.512
+ },
+ "football:fd67": {
+  "city": "Newcastle upon Tyne",
+  "stadium": "St James Park",
+  "lat": 54.973,
+  "lon": -1.614
+ },
+ "football:fd66": {
+  "city": "Trafford Park",
+  "stadium": "Old Trafford",
+  "lat": 53.469,
+  "lon": -2.312
+ },
+ "football:fd354": {
+  "city": "Sutton",
+  "stadium": "VBS Community Stadium",
+  "lat": 51.35,
+  "lon": -0.2
+ },
+ "football:fd58": {
+  "city": "Birmingham",
+  "stadium": "Villa Park",
+  "lat": 52.481,
+  "lon": -1.9
+ },
+ "football:fd349": {
+  "city": "Ipswich",
+  "stadium": "Portman Road",
+  "lat": 52.059,
+  "lon": 1.155
+ },
+ "football:fd582": {
+  "city": "Estoril",
+  "stadium": "Estádio António Coimbra da Mota",
+  "lat": 38.706,
+  "lon": -9.398
+ },
+ "football:fd341": {
+  "city": "Leeds",
+  "stadium": "Elland Road",
+  "lat": 53.796,
+  "lon": -1.548
+ },
+ "football:fd104": {
+  "city": "Cagliari",
+  "stadium": "Unipol Domus",
+  "lat": 39.231,
+  "lon": 9.119
+ },
+ "football:fd397": {
+  "city": "Brighton",
+  "stadium": "",
+  "lat": 50.862,
+  "lon": -0.084
+ },
+ "football:fd87": {
+  "city": "Madrid",
+  "stadium": "Estadio de Vallecas",
+  "lat": 40.416,
+  "lon": -3.703
+ },
+ "football:fd586": {
+  "city": "Turin",
+  "stadium": "Stadio Olimpico Grande Torino",
+  "lat": 45.07,
+  "lon": 7.687
+ },
+ "football:fd99": {
+  "city": "Florence",
+  "stadium": "Stadio Artemio Franchi",
+  "lat": 43.779,
+  "lon": 11.246
+ },
+ "football:fd402": {
+  "city": "London",
+  "stadium": "Brentford Community Stadium",
+  "lat": 51.509,
+  "lon": -0.126
+ },
+ "football:fd57": {
+  "city": "London",
+  "stadium": "Emirates Stadium",
+  "lat": 51.509,
+  "lon": -0.126
+ },
+ "football:fd71": {
+  "city": "Sunderland",
+  "stadium": "Stadium of Light",
+  "lat": 54.905,
+  "lon": -1.382
+ },
+ "football:fd64": {
+  "city": "Liverpool",
+  "stadium": "BrewDog Stadium",
+  "lat": 53.411,
+  "lon": -2.978
+ },
+ "football:fd351": {
+  "city": "Nottingham",
+  "stadium": "",
+  "lat": 52.94,
+  "lon": -1.133
+ },
+ "football:fd88": {
+  "city": "Valencia",
+  "stadium": "Estadio Ciudad de Valencia",
+  "lat": 39.474,
+  "lon": -0.38
+ },
+ "football:fd512": {
+  "city": "Brest",
+  "stadium": "Stade Francis-Le Blé",
+  "lat": 48.39,
+  "lon": -4.486
+ },
+ "football:fd100": {
+  "city": "Rome",
+  "stadium": "Stadio Olimpico",
+  "lat": 41.892,
+  "lon": 12.511
+ },
+ "football:fd1044": {
+  "city": "Bournemouth",
+  "stadium": "",
+  "lat": 50.72,
+  "lon": -1.879
+ },
+ "football:fd92": {
+  "city": "San Sebastián",
+  "stadium": "Campo José Luis Orbegozo",
+  "lat": 43.567,
+  "lon": -5.9
+ },
+ "football:fd5911": {
+  "city": "Monza",
+  "stadium": "U-Power Stadium",
+  "lat": 45.58,
+  "lon": 9.272
+ },
+ "football:fd531": {
+  "city": "Troyes",
+  "stadium": "Stade de l'Aube",
+  "lat": 48.301,
+  "lon": 4.085
+ },
+ "football:fd511": {
+  "city": "Toulouse",
+  "stadium": "Stadium de Toulouse",
+  "lat": 43.604,
+  "lon": 1.444
+ },
+ "football:fd548": {
+  "city": "Monaco",
+  "stadium": "Stade Louis II",
+  "lat": 43.731,
+  "lon": 7.419
+ },
+ "football:fd525": {
+  "city": "Lorient",
+  "stadium": "Stade du Moustoir",
+  "lat": 47.748,
+  "lon": -3.372
+ },
+ "football:fd80": {
+  "city": "Barcelona",
+  "stadium": "Ciutat Esportiva Dani Jarque",
+  "lat": 41.389,
+  "lon": 2.159
+ },
+ "football:fd498": {
+  "city": "Lisbon",
+  "stadium": "Estádio José Alvalade",
+  "lat": 38.725,
+  "lon": -9.15
+ },
+ "football:fd108": {
+  "city": "Milan",
+  "stadium": "Stadio Giuseppe Meazza",
+  "lat": 45.464,
+  "lon": 9.19
+ },
+ "football:fd94": {
+  "city": "Castellon",
+  "stadium": "Estadio de la Cerámica",
+  "lat": 39.986,
+  "lon": -0.049
+ },
+ "football:fd535": {
+  "city": "Le Mans",
+  "stadium": "Stade Marie-Marvingt",
+  "lat": 48.002,
+  "lon": 0.203
+ },
+ "football:fd61": {
+  "city": "London",
+  "stadium": "Stamford Bridge",
+  "lat": 51.509,
+  "lon": -0.126
+ },
+ "football:fd115": {
+  "city": "Udine",
+  "stadium": "Bluenergy Stadium",
+  "lat": 46.069,
+  "lon": 13.237
+ },
+ "football:fd7397": {
+  "city": "Como",
+  "stadium": "Stadio Giuseppe Sinigaglia",
+  "lat": 45.808,
+  "lon": 9.083
+ },
+ "football:fd86": {
+  "city": "Madrid",
+  "stadium": "Estadio Santiago Bernabéu",
+  "lat": 40.416,
+  "lon": -3.703
+ },
+ "football:fd583": {
+  "city": "Braga",
+  "stadium": "Estádio Comendador Joaquim de Almeida Freitas",
+  "lat": 41.551,
+  "lon": -8.423
+ },
+ "football:fd1045": {
+  "city": "Paris",
+  "stadium": "Stade Jean-Bouin",
+  "lat": 48.853,
+  "lon": 2.349
+ },
+ "football:fd521": {
+  "city": "Lille",
+  "stadium": "Decathlon Arena - Stade Pierre-Mauroy",
+  "lat": 50.634,
+  "lon": 3.055
+ },
+ "football:fd65": {
+  "city": "Manchester",
+  "stadium": "Etihad Stadium",
+  "lat": 53.481,
+  "lon": -2.237
+ },
+ "football:fd112": {
+  "city": "Parma",
+  "stadium": "Stadio Ennio Tardini",
+  "lat": 44.799,
+  "lon": 10.326
+ },
+ "football:fd5335": {
+  "city": "Santander",
+  "stadium": "Campos de Sport de El Sardinero",
+  "lat": 43.466,
+  "lon": -3.805
+ },
+ "football:fd84": {
+  "city": "Málaga",
+  "stadium": "Estadio La Rosaleda",
+  "lat": 36.72,
+  "lon": -4.42
+ },
+ "football:fd546": {
+  "city": "Lens",
+  "stadium": "",
+  "lat": 50.433,
+  "lon": 2.815
+ },
+ "football:fd103": {
+  "city": "Bologna",
+  "stadium": "Stadio Renato Dall'Ara",
+  "lat": 44.494,
+  "lon": 11.339
+ },
+ "football:fd558": {
+  "city": "Vigo",
+  "stadium": "Municipal de Barreiro",
+  "lat": 42.233,
+  "lon": -8.723
+ },
+ "football:fd5543": {
+  "city": "Guimarães",
+  "stadium": "",
+  "lat": 41.446,
+  "lon": -8.3
+ },
+ "rugby:rg25901": {
+  "city": "London",
+  "stadium": "Twickenham Stoop",
+  "lat": 51.509,
+  "lon": -0.126
+ },
+ "rugby:rg25900": {
+  "city": "Gloucester",
+  "stadium": "Kingsholm Stadium",
+  "lat": 51.866,
+  "lon": -2.243
+ },
+ "rugby:rg119318": {
+  "city": "La Rochelle",
+  "stadium": "Stade Marcel-Deflandre",
+  "lat": 46.163,
+  "lon": -1.152
+ },
+ "rugby:rg25961": {
+  "city": "Durban",
+  "stadium": "Hollywoodbets Kings Park Stadium",
+  "lat": -29.858,
+  "lon": 31.029
+ },
+ "rugby:rg167124": {
+  "city": "Parma",
+  "stadium": "Stadio Sergio Lanfranchi",
+  "lat": 44.799,
+  "lon": 10.326
+ },
+ "rugby:rg25966": {
+  "city": "Llanelli",
+  "stadium": "Parc y Scarlets",
+  "lat": 51.682,
+  "lon": -4.162
+ },
+ "rugby:rg25909": {
+  "city": "Hendon",
+  "stadium": "StoneX Stadium",
+  "lat": 51.6,
+  "lon": -0.217
+ },
+ "rugby:rg289360": {
+  "city": "Perpignan",
+  "stadium": "Stade Aimé-Giral",
+  "lat": 42.698,
+  "lon": 2.895
+ },
+ "rugby:rg143737": {
+  "city": "Bordeaux",
+  "stadium": "Stade Chaban-Delmas",
+  "lat": 44.841,
+  "lon": -0.58
+ },
+ "rugby:rg25917": {
+  "city": "Clermont-Ferrand",
+  "stadium": "",
+  "lat": 45.779,
+  "lon": 3.087
+ },
+ "rugby:rg143736": {
+  "city": "Lyon",
+  "stadium": "",
+  "lat": 45.764,
+  "lon": 4.835
+ },
+ "rugby:rg25921": {
+  "city": "Paris",
+  "stadium": "Stade Jean-Bouin",
+  "lat": 48.853,
+  "lon": 2.349
+ },
+ "rugby:rg25923": {
+  "city": "Galway",
+  "stadium": "Dexcom Stadium",
+  "lat": 53.272,
+  "lon": -9.051
+ },
+ "rugby:rg25903": {
+  "city": "Leicester",
+  "stadium": "Welford Road",
+  "lat": 52.639,
+  "lon": -1.132
+ },
+ "rugby:rg25906": {
+  "city": "Newcastle upon Tyne",
+  "stadium": "",
+  "lat": 54.978,
+  "lon": -1.618
+ },
+ "rugby:rg25951": {
+  "city": "Edinburgh",
+  "stadium": "The Hive Stadium Edinburgh",
+  "lat": 55.952,
+  "lon": -3.196
+ },
+ "rugby:rg25965": {
+  "city": "Cardiff",
+  "stadium": "Cardiff Arms Park",
+  "lat": 51.48,
+  "lon": -3.18
+ },
+ "rugby:rg25924": {
+  "city": "Dublin",
+  "stadium": "Laya Arena",
+  "lat": 53.333,
+  "lon": -6.249
+ },
+ "rugby:rg25912": {
+  "city": "Bayonne",
+  "stadium": "",
+  "lat": 43.493,
+  "lon": -1.475
+ },
+ "rugby:rg25962": {
+  "city": "Cape Town",
+  "stadium": "DHL Stadium",
+  "lat": -33.926,
+  "lon": 18.423
+ },
+ "rugby:rg25907": {
+  "city": "Northampton",
+  "stadium": "Franklin's Gardens",
+  "lat": 52.25,
+  "lon": -0.883
+ },
+ "rugby:rg25986": {
+  "city": "Toulon",
+  "stadium": "",
+  "lat": 43.125,
+  "lon": 5.931
+ }
+}

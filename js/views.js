@@ -288,6 +288,25 @@ App.views = (() => {
   }
 
   // Ligne de match façon tableau d'affichage : heure ou état, les deux équipes, score ou chances, le pari.
+  // Météo du match (Open-Meteo) : icône, texte, et un mot quand elle peut peser sur le match.
+  function wxIc(c) { return c >= 95 ? '⛈' : c >= 71 && c <= 77 || c === 85 || c === 86 ? '❄️' : c >= 61 || c >= 80 ? '🌧' : c >= 51 ? '🌦' : c >= 45 ? '🌫' : c >= 2 ? '⛅' : c === 1 ? '🌤' : '☀️'; }
+  function wxLbl(c) { return c >= 95 ? 'orage' : c >= 71 && c <= 77 || c === 85 || c === 86 ? 'neige' : c >= 80 ? 'averses' : c >= 61 ? 'pluie' : c >= 51 ? 'bruine' : c >= 45 ? 'brouillard' : c >= 2 ? 'nuageux' : 'dégagé'; }
+  function wxTxt(w) { return `${wxLbl(w.c)}, ${w.t}°, ${w.pp != null ? `pluie ${w.pp} %, ` : ''}vent ${w.w} km/h${w.city ? ` (${w.city})` : ''}`; }
+  function wxTag(m) {
+    const w = m.wx;
+    if (!w || P().status(m, Date.now()).s === 'ft') return '';
+    return `<span class="tag wx" title="Météo prévue au coup d'envoi${w.city ? ', ' + esc(w.city) : ''}">${wxIc(w.c)} ${w.t}° · ${w.pp != null ? `pluie ${w.pp} % · ` : ''}vent ${w.w} km/h</span>`;
+  }
+  function wxNote(m) {
+    const w = m.wx;
+    if (!w || P().status(m, Date.now()).s !== 'upcoming') return '';
+    const wet = w.mm >= 1.5 || (w.c >= 63 && w.c < 70) || w.c >= 81, wind = w.w >= 35, cold = w.c >= 71 && w.c <= 77;
+    if (!wet && !wind && !cold) return '';
+    const what = [wet && 'forte pluie', wind && 'vent fort', cold && 'neige'].filter(Boolean).join(' et ');
+    const eff = S().id === 'rugby' ? 'moins de jeu à la main, plus de jeu au pied : souvent moins d\u2019essais et de points' : 'ballon plus dur à jouer : souvent un peu moins de buts, plus de matchs fermés';
+    return `<p class="wx-note">${wxIc(w.c)} <b>${what[0].toUpperCase() + what.slice(1)} prévu${what.includes('pluie') || what.includes('neige') ? 'e' : ''}</b> : ${eff}. Pense-y avant de jouer un « plus de ».</p>`;
+  }
+
   function sbRow(m, now, ctx = {}, o = {}) {
     const H = P().team(m.home), A = P().team(m.away);
     const st = P().status(m, now), sc = P().score(m, now);
@@ -322,7 +341,7 @@ App.views = (() => {
     const when = live ? statusHtml(m, now) : up ? `<b>${U.time(m.kickoff)}</b>${o.date ? `<small>${esc(U.shortDate(m.kickoff))}</small>` : ''}` : st.s === 'off' ? '<small>Reporté</small>' : '<small>Terminé</small>';
     const L = o.league ? P().league(m.league) : null;
     return `<a class="sb${live ? ' is-live' : ''}${st.s === 'ft' ? ' is-ft' : ''}" href="${link('/match/' + m.id)}">
-      <span class="sb-t">${when}${L ? `<small class="sb-lg">${esc(L.name)}</small>` : ''}</span>
+      <span class="sb-t">${when}${L ? `<small class="sb-lg">${esc(L.name)}</small>` : ''}${m.wx && up ? `<small class="sb-wx" title="${esc(wxTxt(m.wx))}">${wxIc(m.wx.c)} ${m.wx.t}°</small>` : ''}</span>
       ${side(H, 'h')}${center}${side(A, 'a')}
       <span class="sb-p">${pick}</span><span class="sb-go" aria-hidden="true">›</span></a>`;
   }
@@ -525,7 +544,7 @@ App.views = (() => {
         <div class="mh-pn"><b class="h">${pct3(p1, pX, p2)[0]}</b>${pX > 0.005 ? `<span><b>${pct3(p1, pX, p2)[1]}</b>nul</span>` : '<span></span>'}<b class="a">${pct3(p1, pX, p2)[2]}</b></div>
         ${probSplit(H, A, p1, pX, p2, { thin: true, focus: true })}
         ${an.market && an.market['1'] != null && an.model && an.model['1'] != null ? `<p class="mh-src">Chances des bookmakers (marge retirée) · notre modèle : ${pct3(an.model['1'], an.model.X || 0, an.model['2']).join(' / ')}</p>` : ''}</div>` : '';
-    return `<div class="mh-tags"><span class="tag">${lgIcon(L)} ${esc(L.name)}</span>${rl ? `<span class="tag">${esc(rl)}</span>` : ''}</div>
+    return `<div class="mh-tags"><span class="tag">${lgIcon(L)} ${esc(L.name)}</span>${rl ? `<span class="tag">${esc(rl)}</span>` : ''}${wxTag(m)}</div>${wxNote(m)}
       <div class="mh-board">${team(H, 'h')}<div class="mh-mid">${mid}</div>${team(A, 'a')}</div>
       ${prob}
       ${tiles.length ? `<div class="kt">${tiles.map(t => `<div><span class="lbl">${t[0]}</span><b>${t[1]}</b>${t[2] ? `<small>${esc(t[2])}</small>` : ''}${t[3] != null ? C().meter(t[3], { label: `${t[0]} ${t[1]}` }) : ''}</div>`).join('')}</div>` : ''}`;
