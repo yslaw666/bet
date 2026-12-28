@@ -124,16 +124,64 @@
     }).join('')}</div>`;
   }
 
-  // Trois chiffres en tête de page : combien de paris, le meilleur avantage, le prochain match.
-  function kpis(nTop, nWatch, best, list, now) {
+  function untilTxt(ms) {
+    if (ms < 3600e3) return `${Math.max(1, Math.round(ms / 60e3))} min`;
+    if (ms < 48 * 3600e3) return `${Math.floor(ms / 3600e3)} h ${String(Math.floor((ms % 3600e3) / 60e3)).padStart(2, '0')}`;
+    return `${Math.round(ms / 864e5)} j`;
+  }
+  const bookInfo = t => {
+    const foreign = t.o && t.b && !FR.test(t.b);
+    const wx = t.wx ? ` · Winamax ${U.fmt(t.wx)}${t.wx >= t.f ? ' ✓' : ' (trop bas)'}` : '';
+    return foreign ? `${U.fmt(t.o)} chez ${esc(t.b)} (étranger)${wx || ' · vérifie chez ton bookmaker'}`
+      : t.o ? `${esc(t.b)} <b>${U.fmt(t.o)}</b>${wx}` : t.e ? `cote probable ≈ ${U.fmt(t.e)}` : '';
+  };
+
+  // Scène d'en-tête : le meilleur pari du moment en très grand, entouré des ballons de chaque sport.
+  function hero(lead, nTop, nWatch, best, list, now, title) {
     const next = list.filter(x => x.m.kickoff > now).sort((a, b) => a.m.kickoff - b.m.kickoff)[0];
-    const inH = next ? (next.m.kickoff - now) / 3600e3 : 0;
-    const when = !next ? '–' : inH < 1 ? `dans ${Math.max(1, Math.round(inH * 60))} min` : inH < 24 ? `dans ${Math.round(inH)} h` : esc(U.dayLabel(U.dayKey(next.m.kickoff)));
-    return `<div class="pj-kpi">
-      <div><small>À jouer</small><b>${nTop}</b><em>${nWatch} à surveiller</em></div>
-      <div class="${best ? 'hot' : ''}"><small>Avantage max</small><b>${best ? U.signedPct(best.value, 0) : '–'}</b><em>${best ? esc(best.t.l) : 'aucune vraie cote au-dessus'}</em></div>
-      <div><small>Prochain pari</small><b>${next ? esc(U.time(next.m.kickoff)) : '–'}</b><em>${next ? `${ICON[next.sid]} ${when}` : 'rien de prévu'}</em></div>
-    </div>`;
+    const balls = App.sportList.map((s, i) => `<i class="jh-b b${i}" aria-hidden="true">${s.icon}</i>`).join('');
+    const pick = lead ? (() => {
+      const { t, m, H, A, L } = lead, wt = !t.top, priced = t.o && lead.value != null;
+      const T = t.s === 'a' ? A : t.s === 'h' ? H : null;
+      const who = lead.player ? h().avatar({ name: lead.player, photo: lead.photo }, T || H) : T ? h().badge(T) : `<span class="pj-ic" aria-hidden="true">${ICON[lead.sid]}</span>`;
+      return `<a class="jh-pick${wt ? ' wt' : ''}" href="${h().link('/match/' + m.id, { t: 'ia' })}">
+        <span class="jh-k">${wt ? '👀 À surveiller' : '✦ Le pari du moment'}<em>${ICON[lead.sid]} ${esc(L ? L.name : NAME[lead.sid])} · ${lead.st === 'live' ? 'en cours' : esc(U.time(m.kickoff))}</em></span>
+        <span class="jh-pl">${who}<b>${esc(t.l)}</b></span>
+        <span class="jh-m">${h().badge(H)}${esc(H.nick || H.name)}<i>–</i>${esc(A.nick || A.name)}${h().badge(A)}</span>
+        ${lead.why ? `<span class="jh-why">${esc(lead.why)}</span>` : ''}
+        <span class="jh-n">${ring(t.p, wt ? 'wt' : 'go')}
+          <span class="jh-o"><small>Joue-le dès</small><b>${U.fmt(t.f)}</b></span>
+          ${priced ? `<span class="jh-o best"><small>${esc(t.b)}</small><b>${U.fmt(t.o)}</b><em>${U.signedPct(lead.value, 0)}</em></span>` : t.e ? `<span class="jh-o"><small>Cote probable</small><b>≈ ${U.fmt(t.e)}</b></span>` : ''}
+          ${lead.st8 ? `<span class="pj-stake k${lead.st8.k}">${'●'.repeat(lead.st8.k)}${'○'.repeat(3 - lead.st8.k)} ${lead.st8.txt}</span>` : ''}</span></a>`;
+    })() : `<div class="jh-pick none"><span class="jh-k">Le pari du moment</span><b class="jh-nb">Rien à jouer</b><p>Aucun bookmaker ne paie un pari plus cher qu'il ne vaut. Mieux vaut passer son tour.</p></div>`;
+    return `<section class="stad jh"><div class="sd-scene" aria-hidden="true"><div class="sd-floor"><i class="sd-surf"></i></div><i class="sd-beam b1"></i><i class="sd-beam b2"></i><div class="jh-orbit">${balls}</div></div>
+      <div class="sd-in"><div class="sd-l"><span class="sd-eyebrow">Tous les sports · ${esc(title)}</span><h1 class="sd-title jh-title">Quoi<br>jouer</h1>${pick}</div>
+      <div class="sd-r">
+        ${next ? `<a class="sd-next" href="${h().link('/match/' + next.m.id, { t: 'ia' })}"><small>Prochain pari</small><b>${untilTxt(next.m.kickoff - now)}</b><span>${ICON[next.sid]} ${esc(U.time(next.m.kickoff))} · ${esc(next.t.l)}</span></a>` : `<div class="sd-next"><small>Prochain pari</small><b>–</b><span>rien de prévu</span></div>`}
+        <div class="sd-stats"><span><b>${nTop}</b><small>à jouer</small></span><span><b>${nWatch}</b><small>à surveiller</small></span><span class="${best ? 'hot' : ''}"><b>${best ? U.signedPct(best.value, 0) : '–'}</b><small>avantage max</small></span></div>
+      </div></div></section>`;
+  }
+
+  // Un pari = un ticket : talon à gauche (heure, sport), le pari au centre, la cote à viser à droite.
+  function ticket(x, wt) {
+    const { t, m, H, A, L } = x, priced = t.o && x.value != null;
+    const T = t.s === 'a' ? A : t.s === 'h' ? H : null;
+    const who = x.player ? h().avatar({ name: x.player, photo: x.photo }, T || H) : T ? h().badge(T) : '';
+    const day = U.dayKey(m.kickoff) === U.dayKey(Date.now()) ? '' : esc(U.dayLabel(U.dayKey(m.kickoff)));
+    const info = bookInfo(t);
+    return `<a class="tk sp-${x.sid}${wt ? ' wt' : ''}${priced ? ' priced' : ''}" href="${h().link('/match/' + m.id, { t: 'ia' })}">
+      <span class="tk-stub"><i>${ICON[x.sid]}</i>${x.st === 'live' ? '<b class="lv">en cours</b>' : `<b>${esc(U.time(m.kickoff))}</b>`}${day ? `<small>${day}</small>` : ''}</span>
+      <span class="tk-body">
+        <small class="tk-lg">${esc(L ? L.name : NAME[x.sid])}</small>
+        <span class="tk-vs">${h().badge(H)}<span>${esc(H.nick || H.name)}</span><i>–</i><span>${esc(A.nick || A.name)}</span>${h().badge(A)}</span>
+        <span class="tk-pick">${who}<b>${esc(t.l)}</b></span>
+        ${x.why ? `<span class="tk-why">${esc(x.why)}</span>` : ''}
+        ${info ? `<span class="tk-bk">${info}</span>` : ''}
+      </span>
+      <span class="tk-side">${ring(t.p, wt ? 'wt' : 'go')}
+        <span class="tk-f"><small>Joue-le dès</small><b>${U.fmt(t.f)}</b></span>
+        ${priced ? `<span class="tk-v">${U.signedPct(x.value, 0)}</span>` : ''}
+        ${x.st8 ? `<span class="pj-stake k${x.st8.k}">${'●'.repeat(x.st8.k)}${'○'.repeat(3 - x.st8.k)} ${x.st8.txt}</span>` : ''}</span></a>`;
   }
 
   App.views.jour = (el, r = { q: {} }) => {
@@ -148,30 +196,23 @@
     const watch = list.filter(x => !x.t.top).sort((a, b) => b.t.p - a.t.p);
     const nTop = priced.length + stats.length;
     for (const x of priced.concat(stats, watch.slice(0, 12))) { x.st8 = stake(x); x.why = why(x); }
-    // Rien aujourd'hui : combien de paris du match demain, pour ne pas laisser la page vide.
     const tmr = d === '0' && !nTop ? picks(today + DAY, today + 2 * DAY, now).filter(x => x.t.top).length : 0;
     const q = (k, v) => h().link('/jour', { ...r.q, [k]: v || undefined });
     const counts = {};
     for (const x of all) counts[x.sid] = (counts[x.sid] || 0) + 1;
     const best = priced[0];
-    const avgP = list.length ? list.reduce((s, x) => s + x.t.p, 0) / list.length : 0;
+    const go = priced.concat(stats);
+    const lead = go[0] || watch[0];
+    const title = d === '1' ? 'demain' : d === '3' ? '3 jours' : "aujourd'hui";
+    const byTime = a => a.slice().sort((x, y) => x.m.kickoff - y.m.kickoff);
 
-    el.innerHTML = `<div class="pj-head">
-        <div><h1>${d === '1' ? 'Quoi jouer demain' : d === '3' ? 'Quoi jouer ces 3 jours' : "Quoi jouer aujourd'hui"}</h1>
-        <p class="sub">Les paris à jouer, tous sports : seulement quand un bookmaker les paie plus qu'ils ne valent. La mise conseillée suit l'avantage.</p></div>
-        ${kpis(nTop, watch.length, best, priced.concat(stats, watch), now)}
-      </div>
-      ${h().chips([{ id: '0', label: "Aujourd'hui" }, { id: '1', label: 'Demain' }, { id: '3', label: '3 jours' }], d, v => q('d', v === '0' ? '' : v))}
-      ${h().chips([{ id: '', label: `Tous les sports · ${all.length}` }].concat(App.sportList.filter(s => counts[s.id]).map(s => ({ id: s.id, label: `${s.icon} ${s.name} · ${counts[s.id]}` }))), sf, v => q('s', v))}
-      ${nTop || watch.length ? `<section class="card pad rcap">${recap(priced.concat(stats), '✦ À jouer', 'go')}${recap(watch, '👀 À surveiller (seulement si tu trouves la cote)', 'wt')}
-        <p class="note">Mets le pari dans ton panier : si ton bookmaker paie au moins la cote « Joue-le dès », il vaut le coup. En dessous, passe.</p></section>` : ''}
-      ${nTop ? '' : `<section class="card pad pj-none"><h2>Rien à jouer ${d === '1' ? 'demain' : d === '3' ? 'sur ces 3 jours' : "aujourd'hui"}</h2>
+    el.innerHTML = hero(lead, nTop, watch.length, best, go.concat(watch), now, title) +
+      `<div class="jr-f">${h().chips([{ id: '0', label: "Aujourd'hui" }, { id: '1', label: 'Demain' }, { id: '3', label: '3 jours' }], d, v => q('d', v === '0' ? '' : v))}
+      ${h().chips([{ id: '', label: `Tous · ${all.length}` }].concat(App.sportList.filter(s => counts[s.id]).map(s => ({ id: s.id, label: `${s.icon} ${s.name} · ${counts[s.id]}` }))), sf, v => q('s', v))}</div>
+      ${go.length ? `<div class="sec-h"><h2>✦ À jouer</h2><span>${go.length} pari${go.length > 1 ? 's' : ''} · dans l'ordre des matchs</span></div><div class="tk-list">${byTime(go).map(x => ticket(x, false)).join('')}</div>`
+        : `<section class="card pad pj-none"><h2>Rien à jouer ${d === '1' ? 'demain' : d === '3' ? 'sur ces 3 jours' : "aujourd'hui"}</h2>
         <p>Aucun bookmaker ne paie un pari plus cher qu'il ne vaut d'après nos stats. Mieux vaut ne rien jouer que jouer perdant.${tmr ? ` <a href="${q('d', '1')}">${tmr} pari${tmr > 1 ? 's' : ''} du match demain →</a>` : ''}</p></section>`}
-      ${priced.length ? `<div class="sec-h"><h2>✦ À jouer</h2><span>vraie cote relevée · triés par avantage</span></div><div class="pj-grid">${priced.map(card).join('')}</div>` : ''}
-      ${stats.length ? `<div class="sec-h"><h2>✦ À jouer, si tu trouves la cote</h2><span>pas de cote relevée · la cote probable atteint la cote à viser</span></div><div class="pj-grid">${stats.map(card).join('')}</div>` : ''}
-      ${watch.length ? `<div class="sec-h"><h2>👀 À surveiller</h2><span>bons d'après nos stats, mais rarement payés assez cher</span></div>
-        <p class="note">Pas de vraie cote pour ces paris, et la cote probable chez un bookmaker français est sous la cote où ils deviennent rentables. Ne les joue que si tu trouves la cote indiquée.</p>
-        <div class="pj-grid">${watch.map(card).join('')}</div>` : ''}
-      <p class="note">Mise : petite = 1 % de ton budget paris, moyenne = 2 %, forte = 3 %. « Chance » : nos stats corrigées d'après la réussite réelle de chaque type de pari, mélangées à celle du bookmaker quand on a sa cote. Aucun pari n'est sûr : ne mise que ce que tu peux perdre.</p>`;
+      ${watch.length ? `<div class="sec-h"><h2>👀 À surveiller</h2><span>seulement si tu trouves la cote « Joue-le dès »</span></div><div class="tk-list">${byTime(watch).map(x => ticket(x, true)).join('')}</div>` : ''}
+      <p class="note">Mets le pari dans ton panier : si ton bookmaker paie au moins la cote « Joue-le dès », il vaut le coup. En dessous, passe. Mise : petite = 1 % de ton budget paris, moyenne = 2 %, forte = 3 %. « Chance » : nos stats corrigées d'après la réussite réelle de chaque type de pari, mélangées à celle du bookmaker quand on a sa cote. Aucun pari n'est sûr : ne mise que ce que tu peux perdre.</p>`;
   };
 })();
