@@ -502,6 +502,7 @@ App.views = (() => {
 
     const SV = S().views || {};
     if ((tab === 'analyse' || tab === 'ia') && App.lineups) html += App.lineups.block(m, H, A);
+    if ((tab === 'analyse' || tab === 'ia' || tab === 'score') && App.usLineups) html += App.usLineups.block(m, H, A);
     if ((tab === 'analyse' || tab === 'ia') && m.inj && P().status(m, now).s === 'upcoming' && !(App.lineups && App.lineups.get(m))) html += injBlock(m, H, A);
     if (tab === 'ia') html += (SV.iaTab || iaTab)(m, H, A, now);
     else if (tab === 'cotes') html += oddsTab(m);

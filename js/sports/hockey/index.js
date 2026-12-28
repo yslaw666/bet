@@ -139,7 +139,7 @@
         if (vs.length) why.push(`contre cet adversaire : ${vsP} pt${vsP > 1 ? 's' : ''} en ${vs.length} match${vs.length > 1 ? 's' : ''} (a pointé dans ${vsW})`);
         why.push(`${Math.round(season * 100)} % de ses matchs avec un point cette saison · ${p.toi ? Math.round(p.toi) + ' min de jeu' : ''}`.replace(/ · $/, ''));
         return { ...p, f5, w5, n5: l5.length, streak, vsN: vs.length, vsW, vsP, season, score, why };
-      }).filter(p => p.pP >= 0.35).sort((x, y) => y.score - x.score);
+      }).filter(p => p.pP >= 0.35 && !(App.usLineups && App.usLineups.out(m, p.name, side))).sort((x, y) => y.score - x.score);
       out[side] = rows.slice(0, 2);
     }
     return out;

@@ -145,7 +145,7 @@
       const b = m.hp && App.spots ? App.spots.bookFor(m, `hp:${p.name}`) : null;
       const fair = 1 / p.pP, value = b && b.o * p.pP > 1.03;
       return `<div class="pt-c ${s}">
-        <div class="pt-top">${h().avatar({ name: p.name, photo: P().playerPhoto(p.pid) }, T)}<span class="pt-n"><b>${esc(p.name)}</b><small>${esc(nm(T))} · au moins 1 point</small></span>
+        <div class="pt-top">${h().avatar({ name: p.name, photo: P().playerPhoto(p.pid) }, T)}<span class="pt-n"><b>${esc(p.name)}</b>${App.usLineups ? App.usLineups.tag(m, p.name, s) : ''}<small>${esc(nm(T))} · au moins 1 point</small></span>
           <span class="pt-p"><b>${U.pct(p.pP, 0)}</b><small>chance</small></span></div>
         <div class="pt-form" title="Points sur ses 5 derniers matchs (le plus récent à gauche)">${p.g.slice(0, 5).map(x => { const v = x.gl + x.as; return `<i class="${v ? 'y' : 'n'}">${v}</i>`; }).join('')}<span>5 derniers</span></div>
         <ul class="pt-why">${p.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>
