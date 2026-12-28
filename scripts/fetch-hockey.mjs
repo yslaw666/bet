@@ -118,13 +118,19 @@ async function creditsLeft() {
 async function requestedMatches() {
   const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_ANON_KEY;
   if (!url || !key) { log('Cotes joueurs NHL : Supabase non configuré, aucune demande lue'); return new Set(); }
-  try {
-    const r = await fetch(`${url}/rest/v1/hp_requests?select=match_id&created_at=gte.${new Date(Date.now() - 3 * 864e5).toISOString()}`, { headers: { apikey: key, authorization: `Bearer ${key}` } });
+  // Un essai de plus si le réseau coupe (« fetch failed »), avec la vraie cause dans le journal.
+  for (let essai = 1; essai <= 2; essai++) try {
+    const r = await fetch(`${url.trim().replace(/\/+$/, '')}/rest/v1/hp_requests?select=match_id&created_at=gte.${new Date(Date.now() - 3 * 864e5).toISOString()}`, { headers: { apikey: key.trim(), authorization: `Bearer ${key.trim()}` } });
     if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 120)}`);
     const ids = new Set((await r.json()).map(x => x.match_id));
     log(`Cotes joueurs NHL : ${ids.size} match(s) demandé(s) sur le site`);
     return ids;
-  } catch (e) { errors.push(`Demandes de cotes joueurs (Supabase) : ${e.message}`); return new Set(); }
+  } catch (e) {
+    const why = `${e.message}${e.cause ? ' (' + (e.cause.code || e.cause.message) + ')' : ''}`;
+    if (essai === 2) { errors.push(`Demandes de cotes joueurs (Supabase) : ${why}`); return new Set(); }
+    log(`Supabase : ${why}, nouvel essai`); await new Promise(r => setTimeout(r, 3000));
+  }
+  return new Set();
 }
 async function addPlayerOdds(matches, teams, prev, now) {
   const kept = (prev && prev.hpOdds) || {}, out = {};
