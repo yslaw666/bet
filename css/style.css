@@ -1851,3 +1851,35 @@ body[data-sport="jour"] .stad .sd-surf { background: radial-gradient(ellipse at 
 }
 .th-id .sd-eyebrow img { width: 18px; height: 18px; object-fit: contain; background: #fff; border-radius: 50%; padding: 1px; }
 .th-id { min-width: 0; }
+
+/* =====================================================================
+   Mode direct
+   ===================================================================== */
+body.has-live .stage3d .fl-glow { animation: live-glow 2.4s ease-in-out infinite; }
+@keyframes live-glow { 0%, 100% { opacity: .5; } 50% { opacity: 1; filter: hue-rotate(-20deg) saturate(1.4); } }
+body.has-live::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0; box-shadow: inset 0 0 120px -40px rgb(255 77 106 / .35); animation: live-edge 2.4s ease-in-out infinite; }
+@keyframes live-edge { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+.sb.is-live { border-color: rgb(255 77 106 / .3); background: linear-gradient(90deg, rgb(255 77 106 / .09), transparent 45%), rgb(18 14 20 / .9); }
+.sb.is-live::before { animation: live-bar 1.4s ease-in-out infinite; }
+@keyframes live-bar { 50% { opacity: .35; } }
+.sb-sc.lv b { box-shadow: 0 0 18px -6px rgb(255 77 106 / .7); }
+.sc-pop { animation: sc-pop 1.4s cubic-bezier(.2, .9, .3, 1.2); }
+@keyframes sc-pop { 0% { transform: scale(1); } 15% { transform: scale(1.6); color: #fff; background: var(--live); box-shadow: 0 0 40px var(--live); } 60% { transform: scale(1); } 100% { transform: none; } }
+.mhead.is-live { border-color: rgb(255 77 106 / .45); animation: head-live 2.4s ease-in-out infinite; }
+@keyframes head-live { 0%, 100% { box-shadow: 0 40px 80px -40px rgb(0 0 0 / .9), 0 0 0 0 rgb(255 77 106 / 0); } 50% { box-shadow: 0 40px 80px -40px rgb(0 0 0 / .9), 0 0 50px -10px rgb(255 77 106 / .55); } }
+.mhead.is-live .mh-mid .big { color: #fff; text-shadow: 0 0 30px rgb(255 77 106 / .6); }
+
+#goal-fx { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
+#goal-fx.on { opacity: 1; visibility: visible; pointer-events: auto; cursor: pointer; }
+#goal-fx .gf-flash { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, rgb(var(--vr) / .35), rgb(8 9 13 / .82) 60%); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+#goal-fx.on .gf-flash { animation: gf-flash .9s ease-out; }
+@keyframes gf-flash { 0% { background-color: rgb(255 255 255 / .5); } 100% { background-color: transparent; } }
+.gf-in { position: relative; display: grid; justify-items: center; gap: 10px; text-align: center; }
+#goal-fx.on .gf-in { animation: gf-in .7s cubic-bezier(.2, .9, .3, 1.35) both; }
+@keyframes gf-in { from { transform: scale(.3) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.gf-ic { font-size: 64px; animation: sd-float 1.2s ease-in-out infinite; }
+.gf-w { font: 900 clamp(84px, 20vw, 200px)/.85 var(--font); font-stretch: 66%; letter-spacing: -.01em; color: var(--volt); text-shadow: 0 0 60px rgb(var(--vr) / .8), 0 10px 0 rgb(0 0 0 / .35); }
+.gf-t { display: flex; align-items: center; gap: 12px; font: 800 22px/1 var(--font); text-transform: uppercase; font-stretch: 80%; }
+.gf-t .badge.big { width: 54px; height: 54px; background: #fff; } .gf-t em { font-style: normal; }
+.gf-sc { font-size: 16px; color: var(--ink2); } .gf-sc b { font: 900 28px/1 var(--font); color: #fff; margin: 0 8px; vertical-align: -3px; }
+@media (prefers-reduced-motion: reduce) { body.has-live::after, .sb.is-live::before, .mhead.is-live, body.has-live .stage3d .fl-glow { animation: none; } .sc-pop, #goal-fx.on .gf-in, #goal-fx.on .gf-flash { animation: none; } }

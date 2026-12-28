@@ -40,8 +40,58 @@
     const key = location.hash.split('&')[0];
     if (key !== lastKey) { lastKey = key; App.fx(view); }
     App.tick();
+    App.liveFx(name, r);
   };
   let lastKey = null;
+
+  // ---------- Mode direct : score qui s'anime, « BUT ! » à l'écran quand le score bouge ----------
+  const lastSc = {};
+  const WORD = { football: ['BUT !', '⚽'], hockey: ['BUT !', '🏒'], rugby: [null, '🏉'] };
+  App.liveFx = (name, r) => {
+    let P;
+    try { P = App.sport().provider; } catch (e) { return; }
+    if (!P || !P.matches || !P.score) return;
+    const now = Date.now(), sid = App.sportId, events = [];
+    let anyLive = false;
+    for (const m of P.matches()) {
+      const st = P.status(m, now).s;
+      if (!['live', 'ht', 'ft'].includes(st) || now - m.kickoff > 5 * 3600e3 || m.kickoff > now) continue;
+      const sc = P.score(m, now);
+      if (!sc || !Number.isFinite(sc.h) || !Number.isFinite(sc.a)) continue;
+      if (st !== 'ft') anyLive = true;
+      const k = sid + ':' + m.id, prev = lastSc[k];
+      lastSc[k] = sc.h + '-' + sc.a;
+      if (!prev) continue;
+      const [ph, pa] = prev.split('-').map(Number);
+      if (sc.h > ph) events.push({ m, side: 'h', d: sc.h - ph, sc });
+      if (sc.a > pa) events.push({ m, side: 'a', d: sc.a - pa, sc });
+    }
+    document.body.classList.toggle('has-live', anyLive && (name === 'matchs' || name === 'match'));
+    // Fiche d'un match en cours : en-tête qui pulse.
+    if (name === 'match') {
+      const m = P.match && P.match(r.parts[1]), st = m && P.status(m, now).s;
+      const head = document.querySelector('.mhead');
+      if (head) head.classList.toggle('is-live', st === 'live' || st === 'ht');
+    }
+    for (const ev of events) {
+      document.querySelectorAll(`a[href*="/match/${ev.m.id}"] .sb-sc b, a[href*="/match/${ev.m.id}"] .mc-sc b`).forEach(b => { b.classList.remove('sc-pop'); void b.offsetWidth; b.classList.add('sc-pop'); });
+      if (name === 'match' && r.parts[1] === ev.m.id) document.querySelectorAll('.mh-mid .big').forEach(b => { b.classList.remove('sc-pop'); void b.offsetWidth; b.classList.add('sc-pop'); });
+    }
+    const ev = events[events.length - 1], w = WORD[sid];
+    if (!ev || !w || document.hidden) return;
+    const T = P.team(ev.side === 'h' ? ev.m.home : ev.m.away), H = P.team(ev.m.home), A = P.team(ev.m.away);
+    const word = w[0] || (ev.d >= 5 ? 'ESSAI !' : ev.d === 3 ? 'PÉNALITÉ' : ev.d === 2 ? 'TRANSFO' : 'POINTS');
+    let el = document.getElementById('goal-fx');
+    if (!el) { el = document.createElement('div'); el.id = 'goal-fx'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
+    el.innerHTML = `<i class="gf-flash"></i><div class="gf-in"><span class="gf-ic">${w[1]}</span><b class="gf-w">${word}</b>
+      <span class="gf-t">${App.views.h.badge(T, true)}<em>${U.esc ? U.esc(T.name) : T.name}</em></span>
+      <span class="gf-sc">${U.esc ? U.esc(H.nick || H.name) : H.name} <b>${ev.sc.h} - ${ev.sc.a}</b> ${U.esc ? U.esc(A.nick || A.name) : A.name}</span></div>`;
+    el.className = 'on';
+    clearTimeout(App.liveFx.t);
+    App.liveFx.t = setTimeout(() => { el.className = ''; }, 3600);
+    el.onclick = () => { el.className = ''; location.hash = '#/match/' + ev.m.id; };
+    if (navigator.vibrate) try { navigator.vibrate([60, 40, 120]); } catch (e) {}
+  };
 
   // ---------- Chiffres qui défilent, jauges qui se remplissent, comptes à rebours en direct ----------
   const reduce = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
