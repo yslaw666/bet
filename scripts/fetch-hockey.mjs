@@ -104,6 +104,8 @@ const r2 = x => Math.round(x * 100) / 100, r3 = x => Math.round(x * 1000) / 1000
 // 2 matchs au plus, une fois toutes les 20 h, et seulement les marchés utiles (1 crédit par marché et par match).
 const ODDS_KEY = process.env.ODDS_API_KEY;
 const HP_MAX = Number(process.env.HP_ODDS_MAX ?? 2), HP_EVERY_MS = 20 * 3600e3, HP_RESERVE = 120;
+// En plus : le seul marché « points » (1 crédit) sur d'autres matchs, pour les cotes des pointeurs conseillés.
+const HP_PTS_MAX = Number(process.env.HP_PTS_MAX ?? 3);
 const MK = { g: 'player_goal_scorer_anytime', a: 'player_assists', p: 'player_points' };
 const tnorm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]/g, '').trim();
 const sameTeam = (a, b) => { const x = tnorm(a), y = tnorm(b); return x === y || x.split(' ').pop() === y.split(' ').pop(); };
@@ -125,6 +127,9 @@ async function addPlayerOdds(matches, teams, prev, now) {
   const cand = matches.filter(m => m.status === 'upcoming' && m.kickoff > now && m.kickoff < now + 30 * 3600e3 && !out[m.id])
     .map(m => { const sp = ((preds[m.id] && preds[m.id].sp) || []).filter(x => /^h[gap]:/.test(x.id)); return { m, sp, need: [...new Set(sp.map(x => x.id[1]))] }; })
     .filter(x => x.need.length).sort((a, b) => Math.max(...b.sp.map(x => x.p)) - Math.max(...a.sp.map(x => x.p))).slice(0, HP_MAX);
+  const extra = matches.filter(m => m.status === 'upcoming' && m.kickoff > now && m.kickoff < now + 30 * 3600e3 && !out[m.id] && !cand.some(c => c.m === m))
+    .sort((a, b) => a.kickoff - b.kickoff).slice(0, HP_PTS_MAX).map(m => ({ m, sp: [], need: ['p'] }));
+  cand.push(...extra);
   if (!cand.length) { log('Cotes joueurs NHL : aucun pari joueur dans les 30 h'); return { hp: out, at }; }
   const q = `apiKey=${encodeURIComponent(ODDS_KEY)}`;
   const events = (await getJson(`https://api.the-odds-api.com/v4/sports/icehockey_nhl/events?${q}`)) || []; // gratuit
