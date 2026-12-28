@@ -345,9 +345,12 @@ App.spots = (() => {
     add({ id: 'bda', cat: 'Bonus', label: `Bonus défensif ${A.name}`, p: r.bdA, side: 'a', ev: [{ txt: `${A.name}, 10 derniers matchs`, ...freq(fA, bdOk) }] });
     // Essais : 3 ou plus pour une équipe, et pour les deux.
     const ge = (d, k) => d.reduce((t, p, i) => t + (i >= k ? p : 0), 0);
-    add({ id: 'n:th>2.5', cat: 'Essais', label: `${H.name} marque 3 essais ou plus`, p: ge(r.tH, 3), side: 'h', ev: [
+    // Notre simulation surestimait un peu ces paris : chance baissée de 7 %, et proposés seulement si les deux équipes
+    // le confirment (l'équipe a marqué 3 essais dans 6 de ses 10 derniers matchs, l'adversaire en a pris 3 dans 5).
+    const tries3 = (T, O) => freq(tf(T), x => x.tf >= 3).k >= 6 && freq(tf(O), x => x.ta >= 3).k >= 5;
+    if (tries3(fH, fA)) add({ id: 'n:th>2.5', cat: 'Essais', label: `${H.name} marque 3 essais ou plus`, p: ge(r.tH, 3) * 0.93, side: 'h', ev: [
       { txt: `${H.name}, 10 derniers matchs`, ...freq(tf(fH), x => x.tf >= 3) }, { txt: `${A.name} en encaisse 3+, 10 derniers`, ...freq(tf(fA), x => x.ta >= 3) }] });
-    add({ id: 'n:ta>2.5', cat: 'Essais', label: `${A.name} marque 3 essais ou plus`, p: ge(r.tA, 3), side: 'a', ev: [
+    if (tries3(fA, fH)) add({ id: 'n:ta>2.5', cat: 'Essais', label: `${A.name} marque 3 essais ou plus`, p: ge(r.tA, 3) * 0.93, side: 'a', ev: [
       { txt: `${A.name}, 10 derniers matchs`, ...freq(tf(fA), x => x.tf >= 3) }, { txt: `${H.name} en encaisse 3+, 10 derniers`, ...freq(tf(fH), x => x.ta >= 3) }] });
     add({ id: 'b3', cat: 'Essais', label: 'Les deux équipes marquent 3 essais ou plus', p: r.both3, ev: [
       { txt: `${H.name}, 10 derniers matchs`, ...freq(tf(fH), x => x.tf >= 3 && x.ta >= 3) }, { txt: `${A.name}, 10 derniers matchs`, ...freq(tf(fA), x => x.tf >= 3 && x.ta >= 3) }] });
@@ -438,7 +441,8 @@ App.spots = (() => {
       const l0 = half(mu);
       for (const d of (bl.t != null ? [-4, -2, 0, 2, 4] : [-6, -3, 0, 3, 6])) {
         const t = l0 + d, p = tOver(mu, t);
-        add({ id: `n:${k}>${t}`, opp: `n:${k}<${t}`, grp: 'pts' + k, cat: 'Points équipe', label: `${nm(T)} plus de ${f1(t)} pts`, p, side, ev: [
+        // « Plus de X pts » d'une équipe : passé bien moins qu'annoncé (40 à 59 %) ; seuls les « moins de » restent.
+        if (false) add({ id: `n:${k}>${t}`, opp: `n:${k}<${t}`, grp: 'pts' + k, cat: 'Points équipe', label: `${nm(T)} plus de ${f1(t)} pts`, p, side, ev: [
           { txt: `${T.name} en marque plus, 10 derniers`, ...freq(f, x => x.gf > t) }, { txt: `${O.name} en encaisse plus, 10 derniers`, ...freq(fo, x => x.ga > t) }] });
         add({ id: `n:${k}<${t}`, opp: `n:${k}>${t}`, grp: 'pts' + k, cat: 'Points équipe', label: `${nm(T)} moins de ${f1(t)} pts`, p: 1 - p, side, ev: [
           { txt: `${T.name} en marque moins, 10 derniers`, ...freq(f, x => x.gf < t) }, { txt: `${O.name} en encaisse moins, 10 derniers`, ...freq(fo, x => x.ga < t) }] });
