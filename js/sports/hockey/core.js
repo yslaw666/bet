@@ -123,7 +123,7 @@ App.hockeyCore = data => {
     // Feuilles de match (ESPN) : [côté 0 domicile / 1 extérieur, id joueur, minutes, buts, passes, tirs cadrés] ; sans id : toutes.
     box: id => (id == null ? data.box || null : (data.box && data.box[id]) || null),
     playerName: pid => (data.pn && data.pn[pid]) || null,
-    playerPhoto: pid => `https://a.espncdn.com/i/headshots/nhl/players/full/${pid}.png`,
+    playerPhoto: pid => (App.facesNhl && App.facesNhl[pid]) || `https://a.espncdn.com/i/headshots/nhl/players/full/${pid}.png`,
     ai: () => null,
     pred: id => (data.preds && data.preds[id]) || null,
     hasPreds: () => !!(data.preds && Object.keys(data.preds).length),

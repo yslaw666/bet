@@ -194,14 +194,15 @@ App.views = (() => {
   // Visage d'un pari enregistré : photo du joueur (buteur, marqueur, joueur NBA), sinon logo de l'équipe concernée.
   function pickFace(m, t, SP = P(), sid = S().id) {
     const T = t.s === 'a' ? SP.team(m.away) : t.s === 'h' ? SP.team(m.home) : null;
-    const name = /^(sc|tr|pp):/.test(t.id) ? t.id.slice(3).split('>')[0] : null;
+    const name = /^(sc|tr|pp|hg|ha|hp):/.test(t.id) ? t.id.slice(3).split('>')[0] : null;
     if (!name) return T ? badge(T) : '';
     let photo = null;
     try {
       const same = (a, b) => App.spots.samePlayer(a, b);
-      if (sid === 'basket') {
-        const pn = (App.basketData && App.basketData.pn) || {};
-        const pid = Object.keys(pn).find(k => same(pn[k], name));
+      if (sid === 'basket' || sid === 'hockey') {
+        // Nom exact d'abord : « Hutson » ou « Hughes » existent en plusieurs exemplaires dans la ligue.
+        const pn = (App[sid + 'Data'] && App[sid + 'Data'].pn) || {};
+        const pid = Object.keys(pn).find(k => pn[k] === name) || Object.keys(pn).find(k => same(pn[k], name));
         if (pid && SP.playerPhoto) photo = SP.playerPhoto(pid);
       } else if (SP.scorersFor) {
         const x = SP.scorersFor(t.s === 'a' ? m.away : m.home, sid === 'rugby' ? m : undefined);

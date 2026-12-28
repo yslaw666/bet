@@ -21,7 +21,7 @@
       }
       if (sid === 'basket' || sid === 'hockey') {
         const pn = (App[sid + 'Data'] && App[sid + 'Data'].pn) || {};
-        const pid = Object.keys(pn).find(k => same(pn[k], name));
+        const pid = Object.keys(pn).find(k => pn[k] === name) || Object.keys(pn).find(k => same(pn[k], name));
         return pid && SP.playerPhoto ? SP.playerPhoto(pid) : null;
       }
     } catch (e) { /* pas de photo */ }

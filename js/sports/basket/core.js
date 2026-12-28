@@ -127,7 +127,7 @@ App.basketCore = data => {
     // Feuilles de match NBA (ESPN) : [côté 0 domicile / 1 extérieur, id joueur, minutes, points] ; sans id : toutes.
     box: id => (id == null ? data.box || null : (data.box && data.box[id]) || null),
     playerName: pid => (data.pn && data.pn[pid]) || null,
-    playerPhoto: pid => `https://a.espncdn.com/i/headshots/nba/players/full/${pid}.png`,
+    playerPhoto: pid => (App.facesNba && App.facesNba[pid]) || `https://a.espncdn.com/i/headshots/nba/players/full/${pid}.png`,
     sd: (data.model && data.model.sd) || 13,
     ai: () => null,
     pred: id => (data.preds && data.preds[id]) || null,
