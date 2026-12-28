@@ -13,7 +13,7 @@ const SITE_FILES = ['js/util.js', 'js/model.js', 'js/sim.js', 'js/store.js', 'js
   'js/sports/football/live.js', 'js/sports/football/index.js',
   'js/sports/rugby/core.js', 'js/sports/rugby/model.js', 'js/sports/rugby/index.js',
   'js/sports/basket/core.js', 'js/sports/basket/index.js', 'js/sports/tennis/core.js', 'js/sports/tennis/index.js',
-  'js/sports/volley/core.js', 'js/sports/volley/index.js', 'js/sports/hockey/core.js', 'js/sports/hockey/index.js', 'js/spots.js', 'js/ai.js'];
+  'js/sports/hockey/core.js', 'js/sports/hockey/index.js', 'js/spots.js', 'js/ai.js'];
 
 // Le site tel qu'il tourne dans le navigateur, avec les données du jour.
 // sport : 'football' (par défaut) ou 'rugby'.

@@ -118,7 +118,6 @@ App.sportList = [
   { id: 'rugby', name: 'Rugby', icon: '🏉' },
   { id: 'tennis', name: 'Tennis', icon: '🎾' },
   { id: 'basket', name: 'Basket', icon: '🏀' },
-  { id: 'volley', name: 'Volley', icon: '🏐' },
   { id: 'hockey', name: 'Hockey', icon: '🏒' },
 ];
 // Sport affiché : choisi dans l'en-tête et gardé dans le navigateur.
