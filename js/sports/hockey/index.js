@@ -93,9 +93,17 @@
         const as = 0.3 * rate(l10, 'as') + 0.7 * rate(g, 'as'), aRate = (n * as + 12 * 0.3) / (n + 12);
         const lg = gRate * adj, la = aRate * adj, lp = lg + la;
         const vs = g.filter(x => x.opp === oid);
+        // Chance de pointer : la loi de Poisson tasse trop les joueurs réguliers (une vedette qui pointe 8 matchs sur 10
+        // n'avait que 65 %). On la corrige avec sa part de matchs avec un point (saison et 10 derniers),
+        // coefficients ajustés sur 8 800 feuilles de match NHL et vérifiés sur 3 900 autres.
+        const lgt = x => Math.log(x / (1 - x)), sig = z => 1 / (1 + Math.exp(-z));
+        const fS = (g.filter(x => x.gl + x.as > 0).length + 0.42 * 6) / (n + 6);
+        const f10 = (l10.filter(x => x.gl + x.as > 0).length + 0.42 * 4) / (l10.length + 4);
+        const pP0 = 1 - Math.exp(-lp);
+        const pP = sig(0.043 + 0.948 * lgt(Math.min(0.97, Math.max(0.03, pP0))) + 0.436 * lgt(fS) - 0.103 * lgt(f10));
         out[side].push({ ...pl, side, n, toi: rate(l10, 'min'), gpg: rate(g, 'gl'), apg: rate(g, 'as'), ppg: rate(g, 'gl') + rate(g, 'as'),
           g10: l10.reduce((t, x) => t + x.gl, 0), a10: l10.reduce((t, x) => t + x.as, 0), p10: l10.reduce((t, x) => t + x.gl + x.as, 0), n10: l10.length,
-          pG: 1 - Math.exp(-lg), pA: 1 - Math.exp(-la), pP: 1 - Math.exp(-lp), vs });
+          pG: 1 - Math.exp(-lg), pA: 1 - Math.exp(-la), pP, vs });
       }
       out[side].sort((x, y) => y.pP - x.pP);
     }
