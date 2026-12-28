@@ -492,6 +492,84 @@ async function fetchOdds(key) {
   return { events: body || [], remaining: Number(headers.get('x-requests-remaining')) };
 }
 
+// ---------- Cotes API-Sports (Top 14, Pro D2, Premiership, URC, coupes d'Europe) ----------
+// Plan gratuit : 100 appels par jour, et seulement hier / aujourd'hui / demain. On relève les matchs des 30 prochaines
+// heures, chaque match au plus toutes les 6 h, 14 appels au plus par passage et 90 par jour.
+const APS_KEY = process.env.API_SPORTS_KEY;
+const APS = 'https://v1.rugby.api-sports.io';
+const APS_LEAGUE = { 16: 'top14', 17: 'prod2', 13: 'prem', 76: 'urc', 54: 'ecc', 52: 'chal', 51: '6n' };
+const APS_EVERY_MS = 6 * 3600e3, APS_PER_RUN = 14, APS_PER_DAY = 90;
+async function apsGet(path, budget) {
+  budget.n++;
+  const { body } = await getJson(APS + path, { 'x-apisports-key': APS_KEY });
+  const e = body && body.errors && (Array.isArray(body.errors) ? body.errors.length : Object.keys(body.errors).length);
+  if (e) throw new Error(JSON.stringify(body.errors).slice(0, 160));
+  return (body && body.response) || [];
+}
+// Une ligne principale par bookmaker : celle dont les deux cotes sont les plus proches (la ligne « équilibrée »).
+function apsMain(values, a, b, same) {
+  const by = {};
+  for (const v of values || []) {
+    const m = /^(\S+)\s+([+-]?[\d.]+)$/.exec(String(v.value).trim());
+    if (!m) continue;
+    const side = m[1].toLowerCase(), pt = +m[2], odd = +v.odd;
+    if (!(odd > 1)) continue;
+    const k = same || side === a ? pt : -pt; // handicap : « Home -3.5 » va avec « Away +3.5 » ; total : même nombre
+    (by[k] = by[k] || {})[side] = { pt, odd };
+  }
+  let best = null;
+  for (const x of Object.values(by)) if (x[a] && x[b]) { const d = Math.abs(x[a].odd - x[b].odd); if (!best || d < best.d) best = { d, ...x }; }
+  return best;
+}
+function apsEvent(g, odds) {
+  const home = g.teams.home.name, away = g.teams.away.name, bookmakers = [];
+  for (const bk of odds.bookmakers || []) {
+    const bet = n => (bk.bets || []).find(t => t.name === n);
+    const markets = [];
+    const r3 = bet('3Way Result') || bet('Home/Away');
+    if (r3) markets.push({ key: 'h2h', outcomes: r3.values.map(v => ({ name: v.value === 'Home' ? home : v.value === 'Away' ? away : 'Draw', price: +v.odd })) });
+    const ah = bet('Asian Handicap') && apsMain(bet('Asian Handicap').values, 'home', 'away');
+    if (ah) markets.push({ key: 'spreads', outcomes: [{ name: home, point: ah.home.pt, price: ah.home.odd }, { name: away, point: ah.away.pt, price: ah.away.odd }] });
+    const ou = bet('Over/Under') && apsMain(bet('Over/Under').values, 'over', 'under', true);
+    if (ou) markets.push({ key: 'totals', outcomes: [{ name: 'Over', point: ou.over.pt, price: ou.over.odd }, { name: 'Under', point: ou.under.pt, price: ou.under.odd }] });
+    if (markets.length) bookmakers.push({ key: 'aps_' + norm(bk.name).replace(/ /g, ''), title: bk.name, markets });
+  }
+  return { commence_time: g.date, home_team: home, away_team: away, bookmakers };
+}
+async function fetchApsOdds(matches, teams, books, now, prev) {
+  const state = { ...((prev && prev.apsState) || {}) };
+  const day = new Date(now).toISOString().slice(0, 10);
+  if (state.day !== day) { state.day = day; state.n = 0; }
+  const seen = { ...(state.seen || {}) };
+  for (const k of Object.keys(seen)) if (now - seen[k] > 3 * 864e5) delete seen[k];
+  const soon = matches.filter(m => m.status === 'upcoming' && m.kickoff > now && m.kickoff < now + 30 * 3600e3 && Object.values(APS_LEAGUE).includes(m.league));
+  if (!soon.length) { log('API-Sports : aucun match de rugby dans les 30 h'); return { ...state, seen }; }
+  const budget = { n: 0 };
+  const games = [];
+  const dates = [...new Set(soon.map(m => new Date(m.kickoff).toISOString().slice(0, 10)))];
+  for (const d of dates) {
+    if (state.n + budget.n >= APS_PER_DAY) break;
+    try { for (const g of await apsGet(`/games?date=${d}`, budget)) if (APS_LEAGUE[g.league && g.league.id]) games.push(g); }
+    catch (e) { errors.push(`API-Sports (matchs ${d}) : ${e.message}`); }
+  }
+  let linked = 0, asked = 0;
+  for (const g of games.sort((a, b) => Date.parse(a.date) - Date.parse(b.date))) {
+    if (budget.n >= APS_PER_RUN || state.n + budget.n >= APS_PER_DAY) break;
+    if (seen[g.id] && now - seen[g.id] < APS_EVERY_MS) continue;
+    const cand = soon.filter(m => m.league === APS_LEAGUE[g.league.id]);
+    if (!cand.length) continue;
+    try {
+      const r = await apsGet(`/odds?game=${g.id}`, budget);
+      seen[g.id] = now; asked++;
+      if (r[0]) linked += attachOdds([apsEvent(g, r[0])], cand, teams, books);
+    } catch (e) { errors.push(`API-Sports (cotes) : ${e.message}`); break; }
+    await sleep(300);
+  }
+  state.n += budget.n;
+  log(`API-Sports : cotes de ${linked}/${asked} matchs relevés (${budget.n} appels, ${state.n}/${APS_PER_DAY} aujourd'hui)`);
+  return { ...state, seen };
+}
+
 // ---------- Saison dernière ----------
 // Résultats de la saison passée (clubs, ESPN), pour que le modèle ne parte pas de zéro en début de saison.
 // Ils ne changent plus : on les relève une seule fois par saison.
@@ -629,6 +707,12 @@ async function main() {
       } catch (e) { errors.push(`${L.name} (cotes) : ${e.message}`); }
     }
   } else log('ODDS_API_KEY absente : pas de cotes rugby.');
+  // Cotes des championnats que The Odds API ne couvre pas : API-Sports.
+  let apsState = (prev && prev.apsState) || null;
+  if (APS_KEY) {
+    try { apsState = await fetchApsOdds(matches, teams, books, now, prev); }
+    catch (e) { errors.push(`API-Sports : ${e.message}`); }
+  } else log('API_SPORTS_KEY absente : pas de cotes Top 14 / Premiership / URC.');
 
   // Marqueurs d'essais et photos.
   const scorers = tryScorers(matches);
@@ -636,14 +720,14 @@ async function main() {
   const photos = prod2Full === now || Date.now() - T0 > 3 * 60e3 ? { ...((prev && prev.photos) || {}) } : await updatePhotos(scorers, teams, (prev && prev.photos) || {}, now);
   for (const x of Object.values(scorers)) for (const p of x.list) p.photo = (photos[p.name] && photos[p.name].url) || espnPhoto(p.pid);
 
-  const lastOdds = Math.max(0, ...Object.values(oddsFetched));
+  const lastOdds = Math.max(0, ...Object.values(oddsFetched), ...Object.values((apsState && apsState.seen) || {}));
   const data = {
     demo: false, sport: 'rugby', updated: now, alerts,
     oddsUpdated: lastOdds || null, oddsFetched, oddsRemaining: remaining, oddsKeys, oddsKeysAt: prev && oddsKeys === prev.oddsKeys ? prev.oddsKeysAt : oddsKeys ? now : null,
     prod2Full, logoFix, tsdbEv: tsdbState.ev, tsdbFull: tsdbState.full, errors,
     leagues: LEAGUES.map(({ id, name, country, cup, intl, bonus }) => ({ id, name, country, bonus, ...(cup ? { cup } : {}), ...(intl ? { intl } : {}) })),
     teams, matches, scorers, photos,
-    bookNames: books,
+    bookNames: books, apsState,
     books: Object.entries(books).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
   };
 

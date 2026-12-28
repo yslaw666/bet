@@ -60,6 +60,7 @@ jobs:
           TZ: Europe/Paris
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           ODDS_REGIONS: ${{ vars.ODDS_REGIONS || 'eu' }}
+          API_SPORTS_KEY: ${{ secrets.API_SPORTS_KEY }}
         run: |
           export PREVIOUS_RUGBY_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data/rugby.json"
           timeout 540 node scripts/fetch-rugby.mjs || (curl -fsS "$PREVIOUS_RUGBY_URL" -o data/rugby.json && node -e "const fs=require('fs');fs.writeFileSync('data/rugby.js','window.App=window.App||{};App.rugbyData='+fs.readFileSync('data/rugby.json','utf8')+';\\n')")
