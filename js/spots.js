@@ -274,6 +274,13 @@ App.spots = (() => {
     const id = S().id;
     const X = id === 'rugby' ? rugbyBuild(m, now) : id === 'basket' ? basketBuild(m, now) : id === 'tennis' ? tennisBuild(m, now)
       : id === 'volley' ? volleyBuild(m, now) : footBuild(m, now);
+    // Basket : beaucoup de lignes possibles par match. On n'en garde que 4, et « à surveiller » seulement
+    // quand la cote probable n'est pas trop loin de la cote à viser (sinon introuvable au bon prix).
+    if (id === 'basket' && X.list) {
+      const w = X.list.find(s => s.watch);
+      if (w && !(w.est && w.est >= w.target * 0.86)) { w.watch = false; X.list.splice(X.list.indexOf(w), 1); }
+      X.list = X.list.slice(0, 4);
+    }
     X.watch = (X.list || []).find(s => s.watch) || null;
     return X;
   }
