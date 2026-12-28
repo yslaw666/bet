@@ -33,7 +33,7 @@
     sportNav(name);
     banner();
     // « Quoi jouer » est une page à part, tous sports : pas d'onglets Matchs / Classements dessous.
-    document.getElementById('tabs').style.display = name === 'jour' ? 'none' : '';
+    document.getElementById('tabs').style.display = name === 'jour' || name === 'paris' ? 'none' : '';
     document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === (TAB_OF[name] || name)));
     App.views[name](view, r);
     // Animations seulement quand on change de page, pas à chaque rafraîchissement des scores.
@@ -41,8 +41,13 @@
     if (key !== lastKey) { lastKey = key; App.fx(view); }
     App.tick();
     App.liveFx(name, r);
+    if (App.updateBetCount) App.updateBetCount();
   };
   let lastKey = null;
+  App.updateBetCount = () => {
+    const n = App.store.bets().filter(b => b.status === 'pending').length, el = document.querySelector('.mp-n');
+    if (el) { el.hidden = !n; el.textContent = n; }
+  };
 
   // ---------- Rappels : notification 30 min avant un pari, tant que le site est ouvert ----------
   App.reminders = (() => {
@@ -346,11 +351,11 @@
   // En-tête : sélecteur de sport (le choix est gardé dans le navigateur).
   function sportNav(name) {
     const jour = name === 'jour';
-    document.body.dataset.sport = jour ? 'jour' : App.sportId; // ambiance (couleur, fond) du sport
-    document.getElementById('sports').innerHTML = `<a class="sport pj-tab${jour ? ' on' : ''}" href="#/jour">✦<span>Quoi jouer</span></a>` + App.sportList.map(s =>
+    document.body.dataset.sport = jour || name === 'paris' ? 'jour' : App.sportId; // ambiance (couleur, fond) du sport
+    document.getElementById('sports').innerHTML = `<a class="sport pj-tab${jour ? ' on' : ''}" href="#/jour">✦<span>Quoi jouer</span></a><a class="sport mp-tab${name === 'paris' ? ' on' : ''}" href="#/paris">🎟<span>Mes paris</span><i class="mp-n" hidden></i></a>` + App.sportList.map(s =>
       s.soon || !(App.sports[s.id] && App.sports[s.id].provider)
         ? `<span class="sport soon" title="${s.name} : bientôt">${s.icon}<span>${s.name}</span></span>`
-        : `<a class="sport${!jour && App.sportId === s.id ? ' on' : ''}" href="#/" data-sport="${s.id}">${s.icon}<span>${s.name}</span></a>`).join('');
+        : `<a class="sport${!jour && name !== 'paris' && App.sportId === s.id ? ' on' : ''}" href="#/" data-sport="${s.id}">${s.icon}<span>${s.name}</span></a>`).join('');
   }
   document.getElementById('sports').addEventListener('click', e => {
     const a = e.target.closest('[data-sport]');

@@ -163,6 +163,8 @@
   }
 
   // Un pari = un ticket : talon à gauche (heure, sport), le pari au centre, la cote à viser à droite.
+  const playMap = [];
+  const playBtn = x => { playMap.push(x); return `<button type="button" class="tk-play" data-play="${playMap.length - 1}">🎟 J'ai joué</button>`; };
   function ticket(x, wt) {
     const { t, m, H, A, L } = x, priced = t.o && x.value != null;
     const T = t.s === 'a' ? A : t.s === 'h' ? H : null;
@@ -181,11 +183,12 @@
       <span class="tk-side">${ring(t.p, wt ? 'wt' : 'go')}
         <span class="tk-f"><small>Joue-le dès</small><b>${U.fmt(t.f)}</b></span>
         ${priced ? `<span class="tk-v">${U.signedPct(x.value, 0)}</span>` : ''}
-        ${x.st8 ? `<span class="pj-stake k${x.st8.k}">${'●'.repeat(x.st8.k)}${'○'.repeat(3 - x.st8.k)} ${x.st8.txt}</span>` : ''}</span></a>`;
+        ${x.st8 ? `<span class="pj-stake k${x.st8.k}">${'●'.repeat(x.st8.k)}${'○'.repeat(3 - x.st8.k)} ${x.st8.txt}</span>` : ''}${x.m.kickoff > Date.now() - 2 * 3600e3 ? playBtn(x) : ''}</span></a>`;
   }
 
   App.views.jour = (el, r = { q: {} }) => {
     const now = Date.now();
+    playMap.length = 0;
     const d = r.q.d || '0', sf = r.q.s || '';
     const today = +U.startOfDay(new Date());
     const win = { 0: [now - 3 * 3600e3, today + DAY], 1: [today + DAY, today + 2 * DAY], 3: [now - 3 * 3600e3, today + 3 * DAY] }[d] || [now, today + DAY];
@@ -239,6 +242,13 @@
       setTimeout(() => { b.classList.remove('ok'); b.firstChild.nodeValue = '🔔 Me rappeler'; }, 4000);
     };
     el.onclick = e => {
+      const pb = e.target.closest('[data-play]');
+      if (pb) {
+        e.preventDefault(); e.stopPropagation();
+        const x = playMap[+pb.dataset.play];
+        if (x) App.playBet({ sid: x.sid, matchId: x.m.id, spot: { id: x.t.id, l: x.t.l, s: x.t.s, side: x.t.side }, label: x.t.l, match: `${x.H.name} – ${x.A.name}`, odds: x.t.o || x.t.f, f: x.t.f, p: x.t.p, stake: x.st8 ? x.st8.k : 1, kickoff: x.m.kickoff });
+        return;
+      }
       const rb = e.target.closest('[data-rem-tk]');
       if (rb) return remind(rb);
       const b = e.target.closest('[data-copy-tk]');
