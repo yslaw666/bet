@@ -93,9 +93,9 @@ App.views = (() => {
       ${day !== todayKey && days.includes(todayKey) ? `<a class="chip" href="${link('/', { ...q, d: todayKey })}">Aujourd'hui</a>` : ''}
       <a class="chip${f === 'live' ? ' on' : ''}" href="${link('/', { ...q, f: f === 'live' ? '' : 'live' })}"><span class="ldot"></span>En direct${liveCount ? ` <b>${liveCount}</b>` : ''}</a>
     </div>`;
+    html = (f !== 'live' ? stadium(list, now, day) : '') + html;
     html += leagueChips(lg, id => link('/', { ...q, l: id }));
     html += favSection(now, lg);
-    if (f !== 'live') html += dayRecap(list, now);
 
     let body = '';
     const leagues = new Set(list.map(m => m.league));
@@ -103,14 +103,14 @@ App.views = (() => {
       // Peu de matchs : une seule grille par heure de début, le championnat écrit sur chaque carte.
       const ctx = {};
       for (const id of leagues) Object.assign(ctx, rankCtx(id));
-      body = `<section class="lgroup"><div class="mc-grid">${list.slice().sort((a, b) => a.kickoff - b.kickoff).map(m => matchCard(m, now, ctx, { league: true })).join('')}</div></section>`;
+      body = `<section class="lgroup"><div class="sb-list">${list.slice().sort((a, b) => a.kickoff - b.kickoff).map(m => sbRow(m, now, ctx, { league: true })).join('')}</div></section>`;
     } else {
       for (const L of P().leagues()) {
         const ms = list.filter(m => m.league === L.id).sort((a, b) => a.kickoff - b.kickoff);
         if (!ms.length) continue;
         const ctx = rankCtx(L.id);
         body += `<section class="lgroup"><div class="lg-h">${lgIcon(L)}<b>${esc(L.name)}</b><small>${esc(L.country || '')}</small><span class="lg-n">${ms.length} match${ms.length > 1 ? 's' : ''}</span></div>
-          <div class="mc-grid">${ms.map(m => matchCard(m, now, ctx)).join('')}</div></section>`;
+          <div class="sb-list">${ms.map(m => sbRow(m, now, ctx)).join('')}</div></section>`;
       }
     }
     // Tennis en pause : les prochains tournois, plutôt qu'une page vide.
@@ -226,6 +226,107 @@ App.views = (() => {
   }
   const DRAW_HINT = 0.29; // au-delà, le nul est presque aussi probable que la victoire d'une des deux équipes
 
+  // ---------- Refonte « stade » ----------
+  // Compte à rebours lisible : « 45 min », « 3 h 12 », « 2 j ».
+  function untilTxt(ms) {
+    if (ms < 3600e3) return `${Math.max(1, Math.round(ms / 60e3))} min`;
+    if (ms < 48 * 3600e3) return `${Math.floor(ms / 3600e3)} h ${String(Math.floor((ms % 3600e3) / 60e3)).padStart(2, '0')}`;
+    return `${Math.round(ms / 864e5)} j`;
+  }
+  // Anneau de chance (SVG).
+  function ring(p, cls = '') {
+    const r = 19, c = 2 * Math.PI * r, v = Math.max(0, Math.min(1, p));
+    return `<span class="ring ${cls}" role="img" aria-label="Chance ${U.pct(p, 0)}"><svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="${r}" class="bg"/><circle cx="23" cy="23" r="${r}" class="fg" stroke-dasharray="${(c * v).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 23 23)"/></svg><b>${Math.round(p * 100)}<small>%</small></b></span>`;
+  }
+
+  // Scène d'accueil d'un sport : le terrain en 3D, le pari du jour en grand, le prochain match en compte à rebours.
+  function stadium(list, now, day) {
+    const sp = S();
+    const up = list.filter(m => P().status(m, now).s === 'upcoming');
+    const live = list.filter(m => ['live', 'ht'].includes(P().status(m, now).s));
+    const picks = list.filter(m => P().status(m, now).s !== 'ft').map(m => ({ m, t: topPick(m, true) })).filter(x => x.t && x.t.p != null)
+      .sort((a, b) => (b.t.top ? 1 : 0) - (a.t.top ? 1 : 0) || (b.t.o ? 1 : 0) - (a.t.o ? 1 : 0) || b.t.p - a.t.p);
+    const best = picks[0];
+    const next = up.filter(m => m.kickoff > now).sort((a, b) => a.kickoff - b.kickoff)[0];
+    const done = list.filter(m => P().status(m, now).s === 'ft').map(m => topOk(m, now)).filter(x => x != null);
+    const nTop = picks.filter(x => x.t.top).length;
+    const today = day === U.dayKey(now);
+    const pickHtml = best ? (() => {
+      const { m, t } = best, H = P().team(m.home), A = P().team(m.away);
+      return `<a class="sd-pick${t.top ? '' : ' wt'}" href="${link('/match/' + m.id, { t: 'ia' })}">
+        <span class="sd-k">${t.top ? '✦ Le pari du jour' : '👀 À surveiller'}<em>${esc(U.time(m.kickoff))}</em></span>
+        <span class="sd-pl">${pickFace(m, t)}<b>${esc(t.l)}</b></span>
+        <span class="sd-m">${badge(H)}${esc(H.name)}<i>–</i>${esc(A.name)}${badge(A)}</span>
+        <span class="sd-n">${ring(t.p, t.top ? '' : 'wt')}
+          <span class="sd-o"><small>${t.o ? esc(t.b || 'Meilleure cote') : t.top ? 'Joue-le dès' : 'Rentable dès'}</small><b>${U.fmt(t.o || t.f)}</b>${t.o && t.p ? `<em>${U.signedPct(t.p * t.o - 1, 0)}</em>` : ''}</span></span>
+      </a>`;
+    })() : `<div class="sd-pick none"><span class="sd-k">✦ Le pari du jour</span><b class="sd-none">Rien à jouer ${today ? "aujourd'hui" : 'ce jour-là'}</b>
+        <p>Aucun pari ne vaut le coup d'après nos stats. Mieux vaut passer son tour que jouer perdant.</p></div>`;
+    const others = picks.slice(1, 4);
+    return `<section class="stad" aria-label="${esc(sp.name)} : le pari du jour">
+      <div class="sd-scene" aria-hidden="true"><div class="sd-floor"><i class="sd-surf"></i><i class="sd-lines"></i></div>
+        <span class="sd-ball">${sp.icon || ''}</span><i class="sd-shadow"></i><i class="sd-beam b1"></i><i class="sd-beam b2"></i></div>
+      <div class="sd-in">
+        <div class="sd-l">
+          <span class="sd-eyebrow">${esc(U.dayLabel(day))} · ${list.length} match${list.length > 1 ? 's' : ''}</span>
+          <h1 class="sd-title">${esc(sp.name)}</h1>
+          ${pickHtml}
+        </div>
+        <div class="sd-r">
+          ${next ? `<a class="sd-next" href="${link('/match/' + next.id)}"><small>Prochain match</small><b>${untilTxt(next.kickoff - now)}</b>
+            <span>${badge(P().team(next.home))}${esc(P().team(next.home).short || P().team(next.home).name)}<i>–</i>${esc(P().team(next.away).short || P().team(next.away).name)}${badge(P().team(next.away))}</span></a>`
+            : live.length ? `<div class="sd-next live"><small>En ce moment</small><b>${live.length} en direct</b></div>` : `<div class="sd-next"><small>Prochain match</small><b>–</b></div>`}
+          <div class="sd-stats">
+            <span><b>${nTop}</b><small>pari${nTop > 1 ? 's' : ''} du match</small></span>
+            <span class="${live.length ? 'lv' : ''}"><b>${live.length}</b><small>en direct</small></span>
+            <span><b>${done.length ? `${done.filter(Boolean).length}/${done.length}` : '–'}</b><small>passés</small></span>
+          </div>
+          ${others.length ? `<div class="sd-more"><small>Autres paris</small>${others.map(x => `<a href="${link('/match/' + x.m.id, { t: 'ia' })}" class="${x.t.top ? '' : 'wt'}"><b>${esc(x.t.l)}</b><em>${U.pct(x.t.p, 0)}</em></a>`).join('')}</div>` : ''}
+        </div>
+      </div>
+    </section>`;
+  }
+
+  // Ligne de match façon tableau d'affichage : heure ou état, les deux équipes, score ou chances, le pari.
+  function sbRow(m, now, ctx = {}, o = {}) {
+    const H = P().team(m.home), A = P().team(m.away);
+    const st = P().status(m, now), sc = P().score(m, now);
+    const live = ['live', 'ht'].includes(st.s), up = st.s === 'upcoming';
+    const an = safeAnalyse(m), p = an && an.pred;
+    const p1 = p ? p['1'] : null, p2 = p ? p['2'] : null, pX = p && p.X != null && !S().noDraw ? p.X : 0;
+    const res = st.s === 'ft' && sc ? (sc.h > sc.a ? 'h' : sc.h < sc.a ? 'a' : '') : '';
+    const rk = T => { const r = ctx[T.id]; return r ? `<small>${r.rank === 1 ? '1er' : r.rank + 'e'}</small>` : ''; };
+    const side = (T, s) => `<span class="sb-tm ${s}${res ? (res === s ? ' win' : ' lose') : ''}">${badge(T)}<span class="nm">${esc(T.name)}</span>${rk(T)}</span>`;
+    let center;
+    if (sc) center = `<span class="sb-sc${live ? ' lv' : ''}"><b>${sc.h}</b><i>–</i><b>${sc.a}</b></span>`;
+    else if (p1 != null && p2 != null) {
+      const [a, x, b] = pct3(p1, pX, p2);
+      center = `<span class="sb-pr" role="img" aria-label="Chances : ${esc(H.name)} ${a}${pX > 0.005 ? `, nul ${x}` : ''}, ${esc(A.name)} ${b}">
+        <span class="sb-pn"><b class="${p1 >= p2 ? 'fav' : ''}">${a}</b>${pX > 0.005 ? `<em>${x}</em>` : ''}<b class="${p2 > p1 ? 'fav' : ''}">${b}</b></span>
+        <span class="sb-bar"><i class="bh" style="flex:${p1}"></i>${pX > 0.005 ? `<i class="bx" style="flex:${pX}"></i>` : ''}<i class="ba" style="flex:${p2}"></i></span></span>`;
+    } else center = '<span class="sb-vs">VS</span>';
+    // Le pari : à venir, celui conseillé ; fini, s'il est passé.
+    let pick = '';
+    const t = topPick(m, true);
+    if (up && t && t.p != null) pick = `<span class="sb-pk${t.top ? '' : ' wt'}"><i>${t.top ? '✦' : '👀'}</i><b>${esc(t.l)}</b><em>${U.pct(t.p, 0)}</em></span>`;
+    else if (st.s === 'ft') {
+      const rec = P().pred ? P().pred(m.id) : null;
+      if (rec && rec.sp && sc && App.spots) {
+        const scd = App.spots.scoredOf(m);
+        const js = rec.sp.map(x => ({ x, ok: App.spots.judge(x, sc, scd, m) })).filter(j => j.ok != null);
+        const top = js.find(j => j.x.top);
+        const k = js.filter(j => j.ok).length;
+        if (js.length) pick = `<span class="sb-done">${top ? `<i class="${top.ok ? 'y' : 'n'}" title="Pari du match : ${esc(top.x.l)}">${top.ok ? '✓' : '✗'}</i>` : ''}<b>${k}/${js.length}</b><small>paris passés</small></span>`;
+      }
+    }
+    const when = live ? statusHtml(m, now) : up ? `<b>${U.time(m.kickoff)}</b>${o.date ? `<small>${esc(U.shortDate(m.kickoff))}</small>` : ''}` : st.s === 'off' ? '<small>Reporté</small>' : '<small>Terminé</small>';
+    const L = o.league ? P().league(m.league) : null;
+    return `<a class="sb${live ? ' is-live' : ''}${st.s === 'ft' ? ' is-ft' : ''}" href="${link('/match/' + m.id)}">
+      <span class="sb-t">${when}${L ? `<small class="sb-lg">${esc(L.name)}</small>` : ''}</span>
+      ${side(H, 'h')}${center}${side(A, 'a')}
+      <span class="sb-p">${pick}</span><span class="sb-go" aria-hidden="true">›</span></a>`;
+  }
+
   // Classement d'une compétition, pour afficher « 3e · 32 pts » sous chaque équipe.
   function rankCtx(leagueId) {
     const out = {};
@@ -328,7 +429,7 @@ App.views = (() => {
     if (!list.length) return '';
     list.sort((a, b) => a.kickoff - b.kickoff);
     return `<section class="lgroup"><div class="lg-h"><span class="star" aria-hidden="true">★</span><b>Mes équipes</b><small>prochain match</small></div>
-      <div class="mc-grid">${list.map(m => matchCard(m, now, rankCtx(m.league), { date: true })).join('')}</div></section>`;
+      <div class="sb-list">${list.map(m => sbRow(m, now, rankCtx(m.league), { date: true })).join('')}</div></section>`;
   }
 
   function matchRow(m, now, an, withDate) {
@@ -371,13 +472,13 @@ App.views = (() => {
     const goals = P().goalsSoFar(m, now);
 
     let html = `<a class="back" href="${link('/', { d: U.dayKey(m.kickoff) })}">← Tous les matchs</a>
-    <section class="card mhead">${matchHead(m, H, A, L, sc, now)}
+    <section class="card mhead stadhead"><div class="sd-scene" aria-hidden="true"><div class="sd-floor"><i class="sd-surf"></i><i class="sd-lines"></i></div><i class="sd-beam b1"></i><i class="sd-beam b2"></i><i class="sh-glow h"></i><i class="sh-glow a"></i></div>${matchHead(m, H, A, L, sc, now)}
       ${S().views && S().views.headEvents ? S().views.headEvents(m, H, A, now) : ''}
       ${goals.length ? `<ul class="goals">${goals.map(g =>
         `<li class="${g.side}"><b>${g.min}'</b> ⚽ ${g.p ? `${g.pen ? 'Penalty' : 'But'} · ${esc(g.p)} <span class="mute">(${esc((g.side === 'home' ? H : A).short || (g.side === 'home' ? H : A).name)})</span>` : `But ${esc((g.side === 'home' ? H : A).name)}`}</li>`).join('')}</ul>` : ''}
     </section>`;
 
-    html += chips(tabs, tab, id => link('/match/' + m.id, { t: id }));
+    html += `<div class="mtabs">${chips(tabs, tab, id => link('/match/' + m.id, { t: id }))}</div>`;
 
     const SV = S().views || {};
     if (tab === 'ia') html += (SV.iaTab || iaTab)(m, H, A, now);
@@ -947,19 +1048,52 @@ App.views = (() => {
       : empty('Pas de confrontation récente.')}</section>`;
   }
 
-  function standingsTable(leagueId, highlight = []) {
+  // Zones du classement (indicatives, saison 2025-26) : [première place, dernière place, type].
+  const ZONES = {
+    fr1: [[1, 3, 'ldc'], [4, 4, 'ldcq'], [5, 5, 'eu'], [6, 6, 'ecl'], [16, 16, 'bar'], [17, 18, 'rel']],
+    en1: [[1, 4, 'ldc'], [5, 5, 'eu'], [6, 6, 'ecl'], [18, 20, 'rel']],
+    es1: [[1, 4, 'ldc'], [5, 6, 'eu'], [7, 7, 'ecl'], [18, 20, 'rel']],
+    it1: [[1, 4, 'ldc'], [5, 6, 'eu'], [7, 7, 'ecl'], [18, 20, 'rel']],
+    de1: [[1, 4, 'ldc'], [5, 5, 'eu'], [6, 6, 'ecl'], [16, 16, 'bar'], [17, 18, 'rel']],
+    en2: [[1, 2, 'up'], [3, 6, 'po'], [22, 24, 'rel']],
+    nl1: [[1, 2, 'ldc'], [3, 3, 'eu'], [4, 4, 'ecl'], [16, 16, 'bar'], [17, 18, 'rel']],
+    pt1: [[1, 2, 'ldc'], [3, 3, 'eu'], [4, 4, 'ecl'], [16, 16, 'bar'], [17, 18, 'rel']],
+  };
+  const ZNAME = { ldc: 'Ligue des champions', ldcq: 'Qualif. Ligue des champions', eu: 'Ligue Europa', ecl: 'Conference League', up: 'Montée directe', po: 'Barrages de montée', bar: 'Barrage', rel: 'Relégation' };
+  function zoneOf(leagueId, pos, n) {
+    const z = ZONES[leagueId];
+    if (z) { const x = z.find(([a, b]) => pos >= a && pos <= b); return x ? x[2] : ''; }
+    return n >= 10 ? (pos <= 4 ? 'ldc' : pos > n - 3 ? 'rel' : '') : '';
+  }
+  // Podium : les trois premiers en grand au-dessus du tableau.
+  function podium(rows) {
+    if (rows.length < 3 || !rows[0].p) return '';
+    const o = [rows[1], rows[0], rows[2]], cls = ['p2', 'p1', 'p3'], rk = [2, 1, 3];
+    return `<div class="podium">${o.map((x, k) => `<a class="pd ${cls[k]}" href="${link('/equipe/' + x.team.id)}">
+      ${badge(x.team, true)}<b>${esc(x.team.name)}</b><span class="pd-pts">${x.pts}<small> pts</small></span>
+      <span class="pills sm">${P().form(x.team.id, 5).reverse().map(f => `<span class="pill ${f.res}">${f.res}</span>`).join('')}</span>
+      <i class="pd-step"><em>${rk[k]}</em></i></a>`).join('')}</div>`;
+  }
+  function standingsTable(leagueId, highlight = [], withPodium = false) {
     if (S().views && S().views.standingsTable) return S().views.standingsTable(leagueId, highlight);
     const rows = P().standings(leagueId);
     const top = Math.max(1, ...rows.map(x => x.pts));
-    return `<section class="card"><div class="scroll"><table class="tbl stand">
-      <thead><tr><th class="r">#</th><th>Équipe</th><th class="r">Pts</th><th class="r">J</th><th class="r">V</th><th class="r">N</th><th class="r">D</th><th class="r">Diff</th><th>Forme</th></tr></thead>
-      <tbody>${rows.map((x, i) => `<tr class="${highlight.includes(x.team.id) ? 'hl' : ''}${rows.length >= 10 ? (i < 4 ? ' z-top' : i >= rows.length - 3 ? ' z-bot' : '') : ''}">
-        <td class="r mute">${i + 1}</td><td><span class="tcell">${badge(x.team)} ${teamLink(x.team)} ${favBtn(x.team)}</span></td>
+    const used = new Set();
+    const body = rows.map((x, i) => {
+      const z = zoneOf(leagueId, i + 1, rows.length);
+      if (z) used.add(z);
+      const gd = x.gf - x.ga;
+      return `<tr class="${highlight.includes(x.team.id) ? 'hl' : ''}${z ? ' z-' + z : ''}">
+        <td class="r rk"><span>${i + 1}</span></td><td><span class="tcell">${badge(x.team)} ${teamLink(x.team)} ${favBtn(x.team)}</span></td>
         <td class="r"><span class="ptsb"><i><u style="width:${((Math.max(0, x.pts) / top) * 100).toFixed(1)}%"></u></i><b>${x.pts}</b></span></td>
         <td class="r">${x.p}</td><td class="r">${x.w}</td><td class="r">${x.d}</td><td class="r">${x.l}</td>
-        <td class="r" title="${x.gf} pour, ${x.ga} contre">${x.gf - x.ga > 0 ? '+' : ''}${x.gf - x.ga}</td>
-        <td><span class="pills sm">${P().form(x.team.id, 5).reverse().map(f => `<span class="pill ${f.res}">${f.res}</span>`).join('')}</span></td></tr>`).join('')}
-      </tbody></table></div>${rows.length >= 10 ? '<p class="zones"><span><i class="z1"></i>4 premières places</span><span><i class="z2"></i>3 dernières places</span></p>' : ''}</section>`;
+        <td class="r gd ${gd > 0 ? 'pos' : gd < 0 ? 'neg' : ''}" title="${x.gf} pour, ${x.ga} contre">${gd > 0 ? '+' : ''}${gd}</td>
+        <td><span class="pills sm">${P().form(x.team.id, 5).reverse().map(f => `<span class="pill ${f.res}">${f.res}</span>`).join('')}</span></td></tr>`;
+    }).join('');
+    const order = ['ldc', 'ldcq', 'eu', 'ecl', 'up', 'po', 'bar', 'rel'].filter(z => used.has(z));
+    return `${withPodium ? podium(rows) : ''}<section class="card stand-card"><div class="scroll"><table class="tbl stand">
+      <thead><tr><th class="r">#</th><th>Équipe</th><th class="r">Pts</th><th class="r">J</th><th class="r">V</th><th class="r">N</th><th class="r">D</th><th class="r">Diff</th><th>Forme</th></tr></thead>
+      <tbody>${body}</tbody></table></div>${order.length ? `<p class="zones">${order.map(z => `<span><i class="zd z-${z}"></i>${ZNAME[z]}</span>`).join('')}</p>` : ''}</section>`;
   }
 
   // ---------- Page équipe ----------
@@ -1013,7 +1147,7 @@ App.views = (() => {
     const L = P().league(lg);
     el.innerHTML = `<h1>Classements</h1>` +
       chips(P().leagues().map(l => ({ id: l.id, label: `${lgIcon(l)}${esc(l.name)}` })), lg, id => link('/classements', { l: id })) +
-      `<h2 class="h2 league-title">${lgIcon(L)} ${esc(L.name)}</h2>` + standingsTable(lg) + raceChart(lg) +
+      `<h2 class="h2 league-title">${lgIcon(L)} ${esc(L.name)}</h2>` + standingsTable(lg, [], true) + raceChart(lg) +
       `<p class="note">${S().standingsNote ? S().standingsNote(L) : 'J = joués, V/N/D = victoires, nuls, défaites, BP/BC = buts pour et contre.'}</p>`;
   }
 
@@ -1269,7 +1403,7 @@ App.views = (() => {
     matchs, match, classements, equipe, paris, reglages,
     // Petits composants partagés avec les autres pages (bilan.js, combo.js).
     aiCardFor: m => aiCard(m, Date.now()),
-    h: { matchCard, matchPts, teamLink, link, badge, lgIcon, chips, leagueChips, empty, vclass, doubtTag, favBtn, matchRow, profit, avatar, aiCard, addBtn, formList,
+    h: { matchCard, sbRow, ring, matchPts, teamLink, link, badge, lgIcon, chips, leagueChips, empty, vclass, doubtTag, favBtn, matchRow, profit, avatar, aiCard, addBtn, formList,
       formPills, probSplit, favPct, potmMini, pickFace, probList, formBlock, rankCtx, diffBars },
   };
 })();
