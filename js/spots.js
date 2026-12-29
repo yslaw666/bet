@@ -242,6 +242,8 @@ App.spots = (() => {
       s.agree = e ? e.k / Math.max(e.n, 1) : (s.agree != null ? s.agree : null);
       s.score = (s.value != null && s.value >= VALUE) ? 1 + s.value : s.p * 1.2 + (e ? s.agree * 0.35 : 0) + (s.bonus || 0);
     }
+    // Paris risqués (handicap −1,5 au hockey) : classés sur leur chance de passer, pas sur la cote.
+    for (const s of out) if (s.risky) s.score = s.p + 0.1 * Math.max(0, s.value || 0);
     // On garde : les paris avec une vraie valeur, puis ceux que les données confirment (proba et fréquences ≥ 55 %),
     // et les joueurs. Les paris presque certains (cote juste < 1,25) ne rapportent rien : écartés.
     // Le bookmaker paie nettement moins que notre cote juste : pas une cote intéressante, on ne la montre pas.
@@ -259,10 +261,10 @@ App.spots = (() => {
     // (au moins +3 %), et des stats qui vont dans le même sens. Sans cote, pas de pari du match.
     // Avec une cote : il faut qu'elle paie plus que ce qu'il vaut. Sans cote : choisi sur les stats seules
     // (% corrigés), à jouer seulement à partir de la cote à viser.
-    const priced = s => s.fair >= 1.3 && !s.noProb && !s.weak && s.best && s.value >= TOP_VALUE && !(s.row && s.row.doubt) && (
+    const priced = s => s.fair >= 1.3 && !s.noProb && !s.weak && !s.risky && s.best && s.value >= TOP_VALUE && !(s.row && s.row.doubt) && (
       PLAYER.has(s.cat) ? s.p >= 0.3 && ((s.hist && s.hist.m >= 2) || (s.form && s.agree >= 0.5))
         : s.p >= 0.45 && (s.agree == null || s.agree >= 0.5));
-    const byStats = s => s.fair >= 1.3 && !s.noProb && !s.weak && !s.best && !(s.est && !s.estSelf && s.est < s.target) && !(s.est && s.est < 1.3) && (
+    const byStats = s => s.fair >= 1.3 && !s.noProb && !s.weak && !s.risky && !s.best && !(s.est && !s.estSelf && s.est < s.target) && !(s.est && s.est < 1.3) && (
       PLAYER.has(s.cat) ? s.p >= 0.33 && ((s.hist && s.hist.m >= 2) || (s.form && s.agree >= 0.6))
         : s.p >= 0.6 && s.agree != null && s.agree >= 0.65 && s.ev.length >= 2 && s.ev.every(e => e.n && e.k / e.n >= 0.5));
     // Sans vraie cote, il faut une cote probable tirée du marché (pas de nos seules stats) qui atteigne la cote à viser :
@@ -539,9 +541,11 @@ App.spots = (() => {
     // Handicaps ±1,5 (puck line).
     for (const h of [-1.5, 1.5]) {
       const sg = `${h > 0 ? '+' : '−'}1,5`;
-      add({ id: `n:m>${-h}`, grp: 'hcH', cat: 'Handicap', label: `${nm(H)} ${sg}`, p: an.over(-h), side: 'h', ev: [
+      // −1,5 : il faut gagner de 2 buts. Nos chances sont justes sur la saison (≈ 45 % annoncés, 46 % réels sur 518 matchs),
+      // mais c'est un pile ou face à grosse cote : jamais pari du match, et placé après les paris plus sûrs.
+      add({ id: `n:m>${-h}`, grp: 'hcH', cat: 'Handicap', label: `${nm(H)} ${sg}`, p: an.over(-h), side: 'h', risky: h < 0, ev: [
         { txt: `${H.name}, 10 derniers matchs`, ...freq(fH, x => x.gf - x.ga + h > 0) }, ...h2hEv(hh, x => x.gf - x.ga + h > 0, 'Face-à-face')] });
-      add({ id: `n:m<${h}`, grp: 'hcA', cat: 'Handicap', label: `${nm(A)} ${sg}`, p: 1 - an.over(h), side: 'a', ev: [
+      add({ id: `n:m<${h}`, grp: 'hcA', cat: 'Handicap', label: `${nm(A)} ${sg}`, p: 1 - an.over(h), side: 'a', risky: h < 0, ev: [
         { txt: `${A.name}, 10 derniers matchs`, ...freq(fA, x => x.ga - x.gf + h > 0) }, ...h2hEv(hh, x => x.ga - x.gf + h > 0, 'Face-à-face')] });
     }
     // Buts d'une équipe.
