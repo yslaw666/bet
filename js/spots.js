@@ -23,7 +23,7 @@ App.spots = (() => {
   const stale = pr => !!pr.spBf && (pr.spv || 1) < SPV;
   let calBust = 0, calCache = null;
   const deltaCache = new Map();
-  const CAL_K = 4, CAL_MIN = 12, CAL_SL = 0.5;
+  const CAL_K = 4, CAL_MIN = 12, CAL_SL = 0.5, CAL_KS = 150; // CAL_KS : paris qu'il faut pour se fier à la pente apprise
   const logit = p => Math.log(p / (1 - p)), sig = x => 1 / (1 + Math.exp(-x));
   const clip = p => Math.min(0.97, Math.max(0.03, p));
   function calItems() {
@@ -64,10 +64,18 @@ App.spots = (() => {
       // Nos chances varient plus que la réussite réelle (65 % ou 72 % passent à peu près pareil) :
       // on les resserre autour de leur moyenne (pente CAL_SL), puis on décale pour coller au taux réel.
       const L = l.map(x => logit(clip(x.r))), m0 = L.reduce((t, v) => t + v, 0) / n;
-      const flat = v => m0 + CAL_SL * (v - m0);
-      let lo = -3, hi = 3;
-      for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (L.reduce((t, v) => t + sig(flat(v) + mid), 0) / n < rate) lo = mid; else hi = mid; }
-      out[c] = { d: ((lo + hi) / 2) * n / (n + CAL_K), m0, n, rate, ann: l.reduce((t, x) => t + x.r, 0) / n };
+      // Décalage qui fait coller la moyenne au taux réel, pour une pente donnée.
+      const shift = sl => { let lo = -3, hi = 3; for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (L.reduce((t, v) => t + sig(m0 + sl * (v - m0) + mid), 0) / n < rate) lo = mid; else hi = mid; } return (lo + hi) / 2; };
+      // Pente : celle qui prédit le mieux ces paris, rapprochée de CAL_SL tant qu'ils sont peu nombreux.
+      let sl = CAL_SL;
+      if (!App.spotsNoSlope && n >= 40) {
+        const ys = l.map(x => x.ok ? 1 : 0);
+        const ll = b => { const d = shift(b); let t = 0; for (let i = 0; i < n; i++) { const q = Math.min(0.999, Math.max(0.001, sig(m0 + b * (L[i] - m0) + d))); t -= ys[i] ? Math.log(q) : Math.log(1 - q); } return t; };
+        let bb = CAL_SL, bl = Infinity;
+        for (let b = 0.2; b <= 1.501; b += 0.1) { const v = ll(b); if (v < bl) { bl = v; bb = b; } }
+        sl = CAL_SL + (bb - CAL_SL) * n / (n + CAL_KS);
+      }
+      out[c] = { d: shift(sl) * n / (n + CAL_K), sl, m0, n, rate, ann: l.reduce((t, x) => t + x.r, 0) / n };
     }
     deltaCache.set(key, out);
     return out;
@@ -77,7 +85,7 @@ App.spots = (() => {
     const c = cal && cal[cat];
     if (!c || App.spotsNoCal) return p;
     const v = logit(clip(p)), m0 = c.m0 != null ? c.m0 : v;
-    return sig(m0 + CAL_SL * (v - m0) + c.d);
+    return sig(m0 + (c.sl != null ? c.sl : CAL_SL) * (v - m0) + c.d);
   };
 
   // ---------- Vraies cotes des bookmakers ----------
