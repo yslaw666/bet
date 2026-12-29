@@ -1,8 +1,10 @@
-// « Mes paris » : les paris que tu as vraiment joués (bouton « J'ai joué »), suivis en direct puis réglés tout seuls.
+// Carnet de paris : les paris que tu as vraiment joués (bouton « J'ai joué »), suivis en direct, réglés tout seuls,
+// avec le suivi de l'enveloppe (solde, rendement, stats par sport, type, bookmaker, tranche de cote) et tes règles.
 (() => {
   const U = App.util, esc = U.esc;
   const h = () => App.views.h;
   const ICON = Object.fromEntries(App.sportList.map(s => [s.id, s.icon]));
+  const BOOKS = ['Winamax', 'Betclic', 'Unibet', 'PMU', 'Parions Sport', 'Betsson', 'Bwin', 'ZEbet', 'PokerStars', 'Vbet', 'Olybet', 'Feelingbet', 'Genybet', 'Autre'];
 
   // Exécute fn avec le sport du pari actif (les fonctions de règlement lisent le sport affiché).
   function withSport(sid, fn) {
@@ -65,43 +67,109 @@
 
   const profit = b => b.status === 'won' ? b.stake * (b.odds - 1) : b.status === 'lost' ? -b.stake : 0;
 
+  // Boutons « J'ai joué » des pages match : registre vidé à chaque affichage, un seul écouteur.
+  App.playReg = [];
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-pb]');
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const x = App.playReg[+b.dataset.pb];
+    if (x) App.playBet(x);
+  });
   // ---------- Fenêtre « J'ai joué » ----------
   App.playBet = x => {
-    const set = App.store.settings(), bank = set.bankroll || 100;
-    const pct = x.stake ? x.stake : 1;
+    const st0 = App.store.settings(), cap = st0.capital || 1000, unit = st0.unit || 1, maxDay = st0.maxDay || 5;
+    // Mise conseillée : 1 unité, 2 sur un pari du match avec une vraie cote (x.stake = niveau de confiance 1 à 3).
+    const units = x.top ? 2 : x.stake >= 3 ? 1.5 : 1;
+    const stake = Math.max(1, Math.round(cap * unit / 100 * units * 2) / 2);
     const odds = x.odds || x.f;
+    const today = App.store.bets().filter(b => new Date(b.created).toDateString() === new Date().toDateString()).length;
+    const lastBook = (App.store.bets().find(b => b.book) || {}).book || 'Winamax';
     let dlg = document.getElementById('play-dlg');
     if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'play-dlg'; document.body.appendChild(dlg); }
     dlg.innerHTML = `<form method="dialog" class="pd-f">
       <span class="pd-k">${ICON[x.sid] || ''} J'ai joué ce pari</span>
       <b class="pd-l">${esc(x.label)}</b><small class="pd-m">${esc(x.match)}</small>
       <div class="pd-g"><label>Ma cote<input name="odds" inputmode="decimal" value="${esc(U.fmt(odds))}" required></label>
-        <label>Ma mise (€)<input name="stake" inputmode="decimal" value="${esc(U.fmt(Math.max(1, Math.round(bank * pct / 100 * 2) / 2)))}" required></label></div>
-      <p class="pd-n">Mise conseillée : ${pct} % de ta bankroll (${U.money(bank)}, à changer dans Réglages).${x.f ? ` Ta cote doit être d'au moins <b>${U.fmt(x.f)}</b>.` : ''}</p>
-      <p class="pd-w" hidden></p>
+        <label>Ma mise (€)<input name="stake" inputmode="decimal" value="${esc(U.fmt(stake))}" required></label>
+        <label class="pd-bk">Bookmaker<select name="book">${BOOKS.map(b => `<option${b === lastBook ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select></label></div>
+      <p class="pd-n">Mise conseillée : ${U.fmt(units)} unité${units > 1 ? 's' : ''} (${U.money(stake)} sur ${U.money(cap)}).${x.f ? ` Ta cote doit être d'au moins <b>${U.fmt(x.f)}</b>.` : ''}</p>
+      ${today >= maxDay ? `<p class="pd-w">Tu as déjà ${today} paris aujourd'hui (ta règle : ${maxDay}).</p>` : ''}
+      <p class="pd-w" data-w hidden></p>
       <div class="pd-b"><button value="cancel" type="button" class="pd-c">Annuler</button><button value="ok" class="pd-ok">Enregistrer</button></div></form>`;
-    const f = dlg.querySelector('form'), warn = dlg.querySelector('.pd-w');
-    const check = () => { const o = U.num(f.odds.value); warn.hidden = !(x.f && o && o < x.f); warn.textContent = `Attention : ${U.fmt(o || 0)} est sous la cote où le pari devient rentable (${U.fmt(x.f)}).`; };
-    f.odds.addEventListener('input', check);
+    const f = dlg.querySelector('form'), warn = dlg.querySelector('[data-w]');
+    const check = () => {
+      const o = U.num(f.odds.value), m = U.num(f.stake.value), msg = [];
+      if (x.f && o && o < x.f) msg.push(`${U.fmt(o)} est sous la cote à viser (${U.fmt(x.f)}) : sur la durée, ce pari ne rapporte pas.`);
+      if (m && m > cap * unit / 100 * 2 + 0.001) msg.push(`${U.money(m)}, c'est plus de 2 unités (${U.money(cap * unit / 50)}).`);
+      warn.hidden = !msg.length; warn.textContent = 'Attention : ' + msg.join(' ');
+    };
+    f.odds.addEventListener('input', check); f.stake.addEventListener('input', check); check();
     dlg.querySelector('.pd-c').onclick = () => dlg.close();
     f.onsubmit = e => {
       e.preventDefault();
       const o = U.num(f.odds.value), st = U.num(f.stake.value);
       if (!o || o <= 1 || !st || st <= 0) { App.toast('Cote ou mise invalide.'); return; }
-      App.store.addBet({ sid: x.sid, matchId: x.matchId, spot: x.spot, match: x.match, pick: x.label, odds: o, stake: st, kickoff: x.kickoff, fair: x.f, p: x.p });
+      App.store.addBet({ sid: x.sid, matchId: x.matchId, spot: x.spot, match: x.match, pick: x.label, odds: o, stake: st, kickoff: x.kickoff, fair: x.f, p: x.p,
+        book: f.book.value, cat: x.cat, ...(x.top ? { top: 1 } : {}), ...(x.watch ? { watch: 1 } : {}) });
       dlg.close();
-      App.toast(`Ajouté à Mes paris : ${x.label} à ${U.fmt(o)} · ${U.money(st)}`);
+      App.toast(`Ajouté au carnet : ${x.label} à ${U.fmt(o)} · ${U.money(st)}`);
       if (App.updateBetCount) App.updateBetCount();
     };
     if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
     setTimeout(() => f.stake.focus(), 50);
   };
 
-  // ---------- Page « Mes paris » ----------
-  App.views.paris = el => {
+  // ---------- Page « Carnet » : suivi de l'enveloppe, comme une appli de suivi de paris ----------
+  const SPORTS = () => App.sportList.filter(s => App.sports[s.id]);
+  const day = t => new Date(t).toLocaleDateString('fr-CA', { timeZone: 'Europe/Paris' });
+  const month = t => new Date(t).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', month: 'long', year: 'numeric' });
+  const typeOf = b => b.cat || (b.spot ? 'Autre' : 'Joué ailleurs');
+  const srcOf = b => b.top ? '⭐ Pari du match' : b.watch ? '👁 À surveiller' : b.spot ? 'Autre conseil du site' : 'Hors site';
+  const oddsBand = o => o < 1.5 ? 'moins de 1,50' : o < 2 ? '1,50 à 1,99' : o < 3 ? '2,00 à 2,99' : o < 5 ? '3,00 à 4,99' : '5,00 et plus';
+  const BANDS = ['moins de 1,50', '1,50 à 1,99', '2,00 à 2,99', '3,00 à 4,99', '5,00 et plus'];
+
+  function rules() {
+    const st = App.store.settings();
+    return { cap: st.capital || 1000, unit: st.unit || 1, maxDay: st.maxDay || 5, stop: st.stop || 50 };
+  }
+  // État de l'enveloppe : solde, plus haut, pire baisse, série en cours.
+  function stats(bets) {
+    const R = rules();
+    const settled = bets.filter(b => b.status === 'won' || b.status === 'lost' || b.status === 'void').sort((a, b) => (a.settledAt || a.created) - (b.settledAt || b.created));
+    let bal = R.cap, peak = R.cap, dd = 0, streak = 0, sk = null, best = 0, worst = 0;
+    const curve = [R.cap];
+    for (const b of settled) {
+      bal += profit(b); curve.push(Math.round(bal * 100) / 100);
+      peak = Math.max(peak, bal); dd = Math.max(dd, (peak - bal) / peak);
+      if (b.status !== 'void') { const w = b.status === 'won'; streak = sk === w ? streak + 1 : 1; sk = w; if (w) best = Math.max(best, streak); else worst = Math.max(worst, streak); }
+    }
+    const real = settled.filter(b => b.status !== 'void');
+    const staked = real.reduce((t, b) => t + b.stake, 0), pnl = real.reduce((t, b) => t + profit(b), 0);
+    const won = real.filter(b => b.status === 'won').length;
+    const avgO = real.length ? real.reduce((t, b) => t + b.odds, 0) / real.length : null;
+    const pend = bets.filter(b => b.status === 'pending');
+    return { R, settled, real, bal, peak, dd, curve, staked, pnl, won, avgO, streak, sk, best, worst, pend,
+      engaged: pend.reduce((t, b) => t + b.stake, 0), potential: pend.reduce((t, b) => t + b.stake * b.odds, 0) };
+  }
+  // Tableau « par … » : paris, réussite, misé, bénéfice, rendement.
+  function groupTable(title, bets, key, order) {
+    const g = {};
+    for (const b of bets) { const k = key(b); const x = g[k] || (g[k] = { n: 0, w: 0, st: 0, pnl: 0, o: 0 }); x.n++; if (b.status === 'won') x.w++; x.st += b.stake; x.pnl += profit(b); x.o += b.odds; }
+    const ks = Object.keys(g).sort(order ? (a, b) => order.indexOf(a) - order.indexOf(b) : (a, b) => g[b].st - g[a].st);
+    if (!ks.length) return '';
+    const max = Math.max(...ks.map(k => Math.abs(g[k].pnl)), 1);
+    return `<section class="card pad cn-t"><h3>${title}</h3><table class="tbl"><thead><tr><th></th><th>Paris</th><th>Réussite</th><th>Cote moy.</th><th>Misé</th><th>Bénéfice</th><th>Rendement</th></tr></thead><tbody>
+      ${ks.map(k => { const x = g[k], y = x.pnl / x.st; return `<tr><th scope="row">${esc(k)}</th><td>${x.n}</td><td>${U.pct(x.w / x.n, 0)}</td><td>${U.fmt(x.o / x.n)}</td><td>${U.money(x.st)}</td>
+        <td class="cn-b ${x.pnl >= 0 ? 'up' : 'down'}"><i style="--w:${Math.round(Math.abs(x.pnl) / max * 100)}%"></i><span>${U.signedMoney(x.pnl)}</span></td><td class="${y >= 0 ? 'up' : 'down'}">${U.signedPct(y, 1)}</td></tr>`; }).join('')}
+      </tbody></table></section>`;
+  }
+
+  App.views.carnet = el => {
     const now = Date.now();
     settle(now);
     const bets = App.store.bets();
+    const S0 = stats(bets), R = S0.R;
     const rows = bets.map(b => {
       const S = b.sid && App.sports[b.sid], P = S && S.provider, m = P && P.match && b.matchId ? P.match(b.matchId) : null;
       const pr = m && b.spot && b.status === 'pending' ? progress(b, P, m, now) : null;
@@ -109,16 +177,24 @@
     });
     const live = rows.filter(r => r.b.status === 'pending' && r.m && ['live', 'ht'].includes(r.st));
     const up = rows.filter(r => r.b.status === 'pending' && !live.includes(r)).sort((a, b) => (a.b.kickoff || 0) - (b.b.kickoff || 0));
-    const done = rows.filter(r => r.b.status !== 'pending');
-    const settled = done.filter(r => r.b.status === 'won' || r.b.status === 'lost').map(r => r.b);
-    const staked = settled.reduce((s, b) => s + b.stake, 0), pnl = bets.reduce((s, b) => s + profit(b), 0);
-    const won = settled.filter(b => b.status === 'won').length;
-    const engaged = up.concat(live).reduce((s, r) => s + r.b.stake, 0);
-    const potential = up.concat(live).reduce((s, r) => s + r.b.stake * r.b.odds, 0);
+    const done = rows.filter(r => r.b.status !== 'pending').sort((a, b) => (b.b.settledAt || b.b.created) - (a.b.settledAt || a.b.created));
+    const unitE = Math.round(R.cap * R.unit) / 100;
 
-    // Courbe des gains cumulés.
-    const seq = settled.slice().sort((a, b) => (a.settledAt || a.created) - (b.settledAt || b.created));
-    const cum = seq.reduce((acc, b) => (acc.push(acc[acc.length - 1] + profit(b)), acc), [0]);
+    // Rappels des règles.
+    const today = bets.filter(b => day(b.created) === day(now)).length;
+    const big = bets.filter(b => b.status === 'pending' && b.stake > unitE * 2 + 0.001);
+    const low = S0.bal <= R.cap * (1 - R.stop / 100);
+    const alerts = [
+      low && `🛑 Ton enveloppe a perdu ${R.stop} % ou plus (${U.money(S0.bal)} sur ${U.money(R.cap)}). Ta règle : on arrête et on fait le point avant de rejouer.`,
+      today > R.maxDay && `✋ ${today} paris aujourd'hui : ta règle est de ${R.maxDay} au maximum.`,
+      big.length && `⚠ ${big.length} pari${big.length > 1 ? 's' : ''} en cours au-dessus de 2 unités (${U.money(unitE * 2)}).`,
+      S0.sk === false && S0.streak >= 4 && `🧊 ${S0.streak} paris perdus d'affilée : c'est normal de temps en temps. Garde la même mise, ne cherche pas à te refaire.`,
+    ].filter(Boolean);
+
+    // Cote jouée par rapport à la « cote à viser » du site.
+    const withF = S0.real.filter(b => b.fair);
+    const above = withF.filter(b => b.odds >= b.fair - 0.001), below = withF.filter(b => b.odds < b.fair - 0.001);
+    const sub = arr => { const st = arr.reduce((t, b) => t + b.stake, 0); return st ? U.signedPct(arr.reduce((t, b) => t + profit(b), 0) / st, 1) : '–'; };
 
     const card = r => {
       const { b, m, pr } = r, S = b.sid && App.sports[b.sid], P = S && S.provider;
@@ -127,41 +203,92 @@
       const stTag = b.status === 'won' ? `<span class="mb-st ok">Gagné ${U.signedMoney(g)}</span>` : b.status === 'lost' ? `<span class="mb-st ko">Perdu ${U.signedMoney(g)}</span>`
         : b.status === 'void' ? '<span class="mb-st">Remboursé</span>' : r.st === 'live' || r.st === 'ht' ? '<span class="mb-st lv">En direct</span>'
         : b.kickoff && b.kickoff > now ? `<span class="mb-st">dans <b data-until="${b.kickoff}"></b></span>` : '<span class="mb-st">En attente</span>';
+      const meta = [b.book, b.cat, b.fair && (b.odds >= b.fair ? `✓ au-dessus de la cote à viser (${U.fmt(b.fair)})` : `✕ sous la cote à viser (${U.fmt(b.fair)})`)].filter(Boolean).join(' · ');
       return `<div class="mb ${b.status}${pr ? ' k-' + pr.k : ''}" data-id="${esc(b.id)}">
         <span class="mb-ic">${ICON[b.sid] || '🎟'}</span>
         <div class="mb-c">
           <span class="mb-vs">${m ? `${h().badge(H)}<span>${esc(H.nick || H.name)}</span>${sc ? `<b>${sc.h} - ${sc.a}</b>` : '<i>–</i>'}<span>${esc(A.nick || A.name)}</span>${h().badge(A)}` : esc(b.match)}</span>
-          <b class="mb-p">${esc(b.pick)}</b>
+          <b class="mb-p">${esc(b.pick)}</b>${meta ? `<small class="mb-t">${esc(meta)}</small>` : ''}
           ${pr && pr.st !== 'upcoming' ? `<span class="mb-g"><i style="width:${Math.round(Math.min(1, Math.max(0, pr.frac)) * 100)}%"></i></span><small class="mb-t">${esc(pr.txt)}</small>` : ''}
         </div>
-        <div class="mb-r">${stTag}<span class="mb-o"><small>${U.fmt(b.odds)} × ${U.money(b.stake)}</small><b>${b.status === 'pending' ? U.money(gain) : b.status === 'won' ? U.money(gain) : U.money(0)}</b></span>
+        <div class="mb-r">${stTag}<span class="mb-o"><small>${U.fmt(b.odds)} × ${U.money(b.stake)}</small><b>${b.status === 'lost' ? U.money(0) : b.status === 'void' ? U.money(b.stake) : U.money(gain)}</b></span>
           ${b.spot ? '' : `<select class="mb-sel" aria-label="Résultat"><option value="pending"${b.status === 'pending' ? ' selected' : ''}>En cours</option><option value="won"${b.status === 'won' ? ' selected' : ''}>Gagné</option><option value="lost"${b.status === 'lost' ? ' selected' : ''}>Perdu</option><option value="void"${b.status === 'void' ? ' selected' : ''}>Remboursé</option></select>`}
           <button type="button" class="mb-x" aria-label="Supprimer ce pari">✕</button></div>
         ${m ? `<a class="mb-a" href="#/match/${esc(m.id)}" aria-label="Voir le match"></a>` : ''}</div>`;
     };
-    const sec = (t, list, sub) => list.length ? `<div class="sec-h"><h2>${t}</h2><span>${sub}</span></div><div class="mb-list">${list.map(card).join('')}</div>` : '';
+    const sec = (t, list, sub2) => list.length ? `<div class="sec-h"><h2>${t}</h2><span>${sub2}</span></div><div class="mb-list">${list.map(card).join('')}</div>` : '';
+    const kpi = (v, l, cls = '') => `<div class="cn-k ${cls}"><b>${v}</b><small>${l}</small></div>`;
+    const yieldV = S0.staked ? S0.pnl / S0.staked : null;
+    const curveLabels = [[0, 'départ'], [S0.curve.length - 1, 'aujourd\'hui']];
 
     el.innerHTML = `<section class="stad mp-h"><div class="sd-scene" aria-hidden="true"><div class="sd-floor"><i class="sd-surf"></i></div><i class="sd-beam b1"></i><i class="sd-beam b2"></i></div>
-      <div class="sd-in"><div class="sd-l"><span class="sd-eyebrow">Ton suivi</span><h1 class="sd-title">Mes<br>paris</h1>
-        <div class="mp-pnl ${pnl > 0 ? 'up' : pnl < 0 ? 'down' : ''}"><small>Bénéfice</small><b>${U.signedMoney(pnl)}</b><em>${staked ? `${U.signedPct(pnl / staked, 0)} de rendement · ${U.money(staked)} misés` : 'aucun pari réglé pour l’instant'}</em></div></div>
-      <div class="sd-r"><div class="sd-stats"><span><b>${settled.length ? U.pct(won / settled.length, 0) : '–'}</b><small>réussite (${won}/${settled.length})</small></span><span class="${live.length ? 'lv' : ''}"><b>${live.length}</b><small>en direct</small></span><span><b>${up.length}</b><small>à venir</small></span></div>
-        <div class="sd-next"><small>En jeu</small><b>${U.money(engaged)}</b><span>gain possible ${U.money(potential)}</span></div></div></div></section>
-      ${cum.length > 2 ? `<section class="card pad"><div class="sim-head"><h3>Mes gains</h3><span class="tag">cumulés, pari après pari</span></div>${App.charts.lines([{ pts: cum, color: pnl >= 0 ? '#2fd27a' : '#e5484d', label: 'Bénéfice', tipLabel: 'Bénéfice' }], { h: 170, area: 1, fmt: 'money', xname: 'Pari', xlabels: [[0, 'début'], [cum.length - 1, 'dernier']], label: 'Gains cumulés' })}</section>` : ''}
-      ${!bets.length ? `<section class="card pad mp-empty"><h2>Aucun pari pour l'instant</h2><p>Sur <a href="#/jour">Quoi jouer</a>, appuie sur <b>J'ai joué</b> sous un pari : il arrive ici, se suit en direct pendant le match et se règle tout seul à la fin.</p></section>` : ''}
-      ${sec('🔴 En direct', live, 'mis à jour toutes les 30 s')}${sec('À venir', up, 'dans l’ordre des matchs')}${sec('Terminés', done, `${won} gagné${won > 1 ? 's' : ''} sur ${settled.length}`)}
+      <div class="sd-in"><div class="sd-l"><span class="sd-eyebrow">📒 Ton enveloppe</span><h1 class="sd-title">CARNET</h1>
+        <div class="mp-pnl ${S0.pnl > 0 ? 'up' : S0.pnl < 0 ? 'down' : ''}"><small>Solde</small><b>${U.money(S0.bal)}</b><em>${U.signedMoney(S0.pnl)} sur ${U.money(R.cap)} de départ${S0.staked ? ` · ${U.signedPct(S0.pnl / R.cap, 1)}` : ''}</em></div></div>
+      <div class="sd-r"><div class="sd-stats"><span><b>${S0.real.length ? U.pct(S0.won / S0.real.length, 0) : '–'}</b><small>réussite (${S0.won}/${S0.real.length})</small></span><span class="${live.length ? 'lv' : ''}"><b>${live.length}</b><small>en direct</small></span><span><b>${up.length}</b><small>à venir</small></span></div>
+        <div class="sd-next"><small>En jeu</small><b>${U.money(S0.engaged)}</b><span>gain possible ${U.money(S0.potential)}</span></div></div></div></section>
+      ${alerts.length ? `<section class="card pad cn-al">${alerts.map(a => `<p>${esc(a)}</p>`).join('')}</section>` : ''}
+      <div class="cn-kpis">
+        ${kpi(yieldV == null ? '–' : U.signedPct(yieldV, 1), 'rendement (bénéfice ÷ misé)', yieldV == null ? '' : yieldV >= 0 ? 'up' : 'down')}
+        ${kpi(U.money(S0.staked), 'misé au total')}
+        ${kpi(S0.avgO ? U.fmt(S0.avgO) : '–', 'cote moyenne')}
+        ${kpi(S0.real.length ? `${S0.sk ? '✓' : '✕'} ${S0.streak}` : '–', 'série en cours')}
+        ${kpi(S0.best || '–', 'meilleure série gagnée')}
+        ${kpi(S0.dd ? '−' + U.fmt(S0.dd * 100, 0) + ' %' : '–', 'pire baisse depuis un plus haut', S0.dd >= 0.25 ? 'down' : '')}
+        ${kpi(U.money(unitE), `ta mise de base (${U.fmt(R.unit)} %)`)}
+        ${kpi(`${today}/${R.maxDay}`, 'paris aujourd\'hui', today > R.maxDay ? 'down' : '')}
+      </div>
+      ${S0.curve.length > 2 ? `<section class="card pad"><div class="sim-head"><h3>Évolution de l'enveloppe</h3><span class="tag">après chaque pari réglé</span></div>${App.charts.lines([{ pts: S0.curve, color: S0.bal >= R.cap ? '#2fd27a' : '#e5484d', label: 'Solde', tipLabel: 'Solde' }], { h: 190, area: 1, fmt: 'money', zero: R.cap, xname: 'Pari', xlabels: curveLabels, label: 'Solde de l\'enveloppe', yfmt: v => U.fmt(v, 0) + ' €' })}</section>` : ''}
+      ${withF.length >= 3 ? `<section class="card pad cn-clv"><h3>Ta cote par rapport à la « cote à viser »</h3>
+        <div class="cn-2"><div class="up"><b>${above.length}</b><small>paris joués à la cote à viser ou mieux</small><em>rendement ${sub(above)}</em></div>
+        <div class="${below.length ? 'down' : ''}"><b>${below.length}</b><small>paris joués en dessous</small><em>rendement ${sub(below)}</em></div></div>
+        <p class="sp-note">Sur la durée, ce sont les paris joués au-dessus de la cote à viser qui rapportent. Si tu joues souvent en dessous, change de bookmaker ou passe ton tour.</p></section>` : ''}
+      ${S0.real.length ? `<div class="sec-h"><h2>Tes statistiques</h2><span>paris réglés seulement</span></div>
+        <div class="cn-grid">${groupTable('Par sport', S0.real, b => `${ICON[b.sid] || '🎟'} ${(App.sportList.find(s => s.id === b.sid) || {}).name || 'Autre'}`)}
+        ${groupTable('Par source', S0.real, srcOf)}
+        ${groupTable('Par type de pari', S0.real, typeOf)}
+        ${groupTable('Par bookmaker', S0.real, b => b.book || 'Non précisé')}
+        ${groupTable('Par tranche de cote', S0.real, b => oddsBand(b.odds), BANDS)}
+        ${groupTable('Par mois', S0.real, b => month(b.settledAt || b.created))}</div>` : ''}
+      ${!bets.length ? `<section class="card pad mp-empty"><h2>Ton carnet est vide</h2><p>Sur <a href="#/jour">Quoi jouer</a> ou dans l'onglet ✦ Paris d'un match, appuie sur <b>🎟 J'ai joué</b> : le pari arrive ici, se suit en direct et se règle tout seul à la fin. Pour un pari pris ailleurs, utilise « Ajouter un pari » plus bas.</p></section>` : ''}
+      ${sec('🔴 En direct', live, 'mis à jour toutes les 30 s')}${sec('À venir', up, 'dans l’ordre des matchs')}${sec('Terminés', done, `${S0.won} gagné${S0.won > 1 ? 's' : ''} sur ${S0.real.length}`)}
       <details class="card pad mp-add"><summary>➕ Ajouter un pari joué ailleurs</summary>
         <form id="mpf" class="mp-fg"><label>Match<input name="match" required placeholder="Lens – Lille"></label><label>Pari<input name="pick" required placeholder="Victoire Lens"></label>
-          <label>Cote<input name="odds" required inputmode="decimal" placeholder="2,10"></label><label>Mise (€)<input name="stake" required inputmode="decimal" placeholder="5"></label><button class="btn" type="submit">Ajouter</button></form>
-        <p class="note">Ces paris-là ne se règlent pas tout seuls : choisis Gagné ou Perdu quand le match est fini.</p></details>
-      <p class="note">Tes paris restent dans ce navigateur${App.cloud ? ' (et dans ton compte si tu es connecté)' : ''}. Ne mise que ce que tu peux perdre.</p>`;
+          <label>Sport<select name="sid">${SPORTS().map(s => `<option value="${s.id}">${s.icon} ${esc(s.name)}</option>`).join('')}<option value="">Autre</option></select></label>
+          <label>Bookmaker<select name="book">${BOOKS.map(b => `<option>${esc(b)}</option>`).join('')}</select></label>
+          <label>Cote<input name="odds" required inputmode="decimal" placeholder="2,10"></label><label>Mise (€)<input name="stake" required inputmode="decimal" value="${esc(U.fmt(unitE))}"></label><button class="btn" type="submit">Ajouter</button></form>
+        <p class="note">Ces paris-là ne se règlent pas tout seuls : choisis Gagné, Perdu ou Remboursé quand le match est fini.</p></details>
+      <details class="card pad mp-add" id="cn-set"><summary>⚙️ Mon enveloppe et mes règles</summary>
+        <form id="cnr" class="mp-fg"><label>Enveloppe de départ (€)<input name="cap" inputmode="decimal" value="${esc(U.fmt(R.cap, 0))}"></label>
+          <label>Mise de base (% de l'enveloppe)<input name="unit" inputmode="decimal" value="${esc(U.fmt(R.unit))}"></label>
+          <label>Paris par jour, au maximum<input name="maxDay" inputmode="numeric" value="${R.maxDay}"></label>
+          <label>J'arrête si je perds (% de l'enveloppe)<input name="stop" inputmode="numeric" value="${R.stop}"></label><button class="btn" type="submit">Enregistrer</button></form>
+        <p class="note">Conseillé : mise de base 1 %, jusqu'à 2 % sur un ⭐ pari du match. Jamais plus pour se refaire.</p></details>
+      <p class="note">${bets.length ? '<button type="button" class="btn ghost" id="cn-csv">⬇ Exporter en CSV</button> ' : ''}Ton carnet reste dans ce navigateur${App.cloud ? ' (et dans ton compte si tu es connecté)' : ''}. Ne mise que ce que tu peux perdre. Besoin d'aide : Joueurs Info Service, 09 74 75 13 13.</p>`;
 
     const f = el.querySelector('#mpf');
     f.addEventListener('submit', e => {
       e.preventDefault();
       const o = U.num(f.odds.value), st = U.num(f.stake.value);
       if (!o || o <= 1 || !st || st <= 0) { App.toast('Cote ou mise invalide.'); return; }
-      App.store.addBet({ match: f.match.value.trim(), pick: f.pick.value.trim(), odds: o, stake: st });
+      App.store.addBet({ match: f.match.value.trim(), pick: f.pick.value.trim(), odds: o, stake: st, sid: f.sid.value || undefined, book: f.book.value });
       App.render();
+    });
+    const fr = el.querySelector('#cnr');
+    fr.addEventListener('submit', e => {
+      e.preventDefault();
+      const cap = U.num(fr.cap.value), unit = U.num(fr.unit.value), maxDay = Math.round(U.num(fr.maxDay.value)), stop = Math.round(U.num(fr.stop.value));
+      if (!(cap > 0) || !(unit > 0 && unit <= 10) || !(maxDay >= 1) || !(stop >= 5 && stop <= 100)) { App.toast('Valeurs invalides.'); return; }
+      App.store.setSettings({ capital: cap, unit, maxDay, stop, bankroll: cap });
+      App.toast('Règles enregistrées'); App.render();
+    });
+    const csv = el.querySelector('#cn-csv');
+    if (csv) csv.addEventListener('click', () => {
+      const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+      const lines = [['date', 'sport', 'match', 'pari', 'type', 'bookmaker', 'cote', 'cote à viser', 'mise', 'résultat', 'bénéfice'].join(';')]
+        .concat(bets.map(b => [new Date(b.created).toISOString().slice(0, 10), b.sid || '', b.match, b.pick, b.cat || '', b.book || '', U.fmt(b.odds), b.fair ? U.fmt(b.fair) : '', U.fmt(b.stake), b.status, U.fmt(profit(b))].map(q).join(';')));
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv' }));
+      a.download = 'carnet-paris.csv'; a.click();
     });
     el.querySelectorAll('.mb').forEach(c => {
       const id = c.dataset.id;
@@ -170,5 +297,6 @@
       if (sel) sel.addEventListener('change', () => { App.store.updateBet(id, { status: sel.value, settledAt: Date.now() }); App.render(); });
     });
   };
+  App.views.paris = App.views.carnet;
   App.myBets = { settle, progress };
 })();

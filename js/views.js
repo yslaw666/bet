@@ -760,6 +760,9 @@ App.views = (() => {
     const n = (k, nn) => `<span class="ev-n">${k}/${nn}</span>`;
     const evHtml = e => `<li${e.n && e.k / e.n >= 0.6 ? ' class="hi"' : ''}>${e.n ? n(e.k, e.n) : ''}<i style="--w:${e.n ? Math.round(e.k / e.n * 100) : 0}%"></i><span>${esc(e.txt)}${e.g && e.g > e.k ? ` (${e.g} ${S().id === 'rugby' ? 'essais' : 'buts'})` : ''}</span></li>`;
     const faceOf = s => (s.player ? avatar((X.faces || []).find(x => App.spots.samePlayer(x.name, s.player.name)) || s.player, s.T || (s.side === 'a' ? A : H)) : s.side ? badge(s.side === 'h' ? H : A) : '');
+    // Bouton « J'ai joué » : le pari part dans le CARNET (seulement avant le match ou pendant).
+    const play = s => (st === 'ft' || !App.playBet) ? '' : `<button type="button" class="tk-play" data-pb="${App.playReg.push({ sid: S().id, matchId: m.id, spot: { id: s.id, l: s.label, s: s.side, side: s.side }, label: s.label,
+      match: `${H.name} – ${A.name}`, odds: s.best ? s.best.o : s.target, f: s.target, p: s.p, stake: 1, kickoff: m.kickoff, cat: s.cat, top: !!s.top, watch: !!s.watch }) - 1}">🎟 J'ai joué</button>`;
     const row = s => {
       const good = s.value != null && s.value >= App.spots.VALUE;
       const ok = sc ? App.spots.judge(s, sc, scored, m) : null;
@@ -777,7 +780,7 @@ App.views = (() => {
         <div class="sp-side">
           <span class="sp-p">${s.noProb ? '–' : U.pct(s.p, 0)}<small>${s.noProb ? 'pas de proba' : 'chance'}</small></span>
           ${s.noProb ? '' : `<small class="sp-fair"><span>cote juste </span><b>${U.fmt(s.fair)}</b>${s.mkt != null ? `<em> · bookmaker ${U.pct(s.mkt, 0)}</em>` : ''}</small>`}
-          ${s.noProb ? '' : price}
+          ${s.noProb ? '' : price}${s.noProb ? '' : play(s)}
         </div>
       </div>`;
     };
@@ -797,7 +800,7 @@ App.views = (() => {
             <span><small>Chance</small><b>${U.pct(watch.p, 0)}</b></span>
             ${watch.est ? `<span><small>Cote probable</small><b>≈ ${U.fmt(watch.est)}</b></span>` : ''}
             <span class="hl"><small>Rentable à partir de</small><b>${U.fmt(watch.target)}</b></span>
-          </div></div>
+          </div></div>${play(watch)}
         ${watch.ev && watch.ev.length ? `<ul class="sp-ev">${watch.ev.map(evHtml).join('')}</ul>` : ''}
         <p class="potm-why">Le meilleur pari d'après nos stats, mais <b>pas un pari du match</b> : pas de vraie cote relevée${watch.est ? `, et la cote probable chez un bookmaker français (≈ ${U.fmt(watch.est)}) est sous la cote où il devient rentable (${U.fmt(watch.target)})` : ''}. Joue-le seulement si tu trouves ${U.fmt(watch.target)} ou plus — c'est rare.</p>
       </section>`;
@@ -825,7 +828,7 @@ App.views = (() => {
         ${top.ev.length ? `<ul class="sp-ev">${top.ev.map(evHtml).join('')}</ul>` : ''}
         <p class="potm-why">${top.best ? `${esc(top.best.book.name)} le paie ${U.fmt(top.best.o)}, soit ${U.signedPct(top.value, 0)} au-dessus de sa vraie valeur${top.mkt != null ? ` (notre chance mélange nos stats et celle du bookmaker, ${U.pct(top.mkt, 0)})` : ''}. Ne le joue pas en dessous de ${U.fmt(top.fair)}.${top.best.wx ? ` Winamax le paie ${U.fmt(top.best.wx)}${top.best.wx >= top.target ? ' : ça vaut le coup aussi.' : ' : trop bas, prends-le ailleurs.'}` : ''}`
           : `Choisi sur les stats : pas encore de cote de bookmaker relevée. Joue-le seulement si ton bookmaker paie au moins ${U.fmt(top.target)} ; en dessous, il ne vaut pas le coup.`}</p>
-      </section>`;
+        ${play(top)}</section>`;
     })();
 
     let html = potm + `<section class="card pad spots">

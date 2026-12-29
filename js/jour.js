@@ -183,7 +183,7 @@
       <span class="tk-side">${ring(t.p, wt ? 'wt' : 'go')}
         <span class="tk-f"><small>Joue-le dès</small><b>${U.fmt(t.f)}</b></span>
         ${priced ? `<span class="tk-v">${U.signedPct(x.value, 0)}</span>` : ''}
-        ${x.st8 ? `<span class="pj-stake k${x.st8.k}">${'●'.repeat(x.st8.k)}${'○'.repeat(3 - x.st8.k)} ${x.st8.txt}</span>` : ''}</span></a>`;
+        ${x.st8 ? `<span class="pj-stake k${x.st8.k}">${'●'.repeat(x.st8.k)}${'○'.repeat(3 - x.st8.k)} ${x.st8.txt}</span>` : ''}${x.m.kickoff > Date.now() - 2 * 3600e3 ? playBtn(x) : ''}</span></a>`;
   }
 
   App.views.jour = (el, r = { q: {} }) => {
@@ -246,7 +246,7 @@
       if (pb) {
         e.preventDefault(); e.stopPropagation();
         const x = playMap[+pb.dataset.play];
-        if (x) App.playBet({ sid: x.sid, matchId: x.m.id, spot: { id: x.t.id, l: x.t.l, s: x.t.s, side: x.t.side }, label: x.t.l, match: `${x.H.name} – ${x.A.name}`, odds: x.t.o || x.t.f, f: x.t.f, p: x.t.p, stake: x.st8 ? x.st8.k : 1, kickoff: x.m.kickoff });
+        if (x) App.playBet({ sid: x.sid, matchId: x.m.id, spot: { id: x.t.id, l: x.t.l, s: x.t.s, side: x.t.side }, label: x.t.l, match: `${x.H.name} – ${x.A.name}`, odds: x.t.o || x.t.f, f: x.t.f, p: x.t.p, stake: x.st8 ? x.st8.k : 1, kickoff: x.m.kickoff, cat: x.t.c, top: !!x.t.top, watch: !x.t.top && !!(x.t.w || x.t.watch) });
         return;
       }
       const rb = e.target.closest('[data-rem-tk]');

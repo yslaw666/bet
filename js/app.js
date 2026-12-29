@@ -17,7 +17,7 @@
     return { parts: h.split('/').filter(Boolean), q };
   }
 
-  const ROUTES = { matchs: 'matchs', match: 'match', classements: 'classements', bilan: 'bilan', equipe: 'equipe', reglages: 'reglages', paris: 'jour', jour: 'jour' };
+  const ROUTES = { matchs: 'matchs', match: 'match', classements: 'classements', bilan: 'bilan', equipe: 'equipe', reglages: 'reglages', paris: 'carnet', carnet: 'carnet', jour: 'jour' };
   const TAB_OF = { match: 'matchs', equipe: 'classements' };
 
   // Première visite sans adresse précise : on arrive sur « Quoi jouer aujourd'hui ».
@@ -33,8 +33,9 @@
     sportNav(name);
     banner();
     // « Quoi jouer » est une page à part, tous sports : pas d'onglets Matchs / Classements dessous.
-    document.getElementById('tabs').style.display = name === 'jour' || name === 'paris' ? 'none' : '';
+    document.getElementById('tabs').style.display = name === 'jour' || name === 'carnet' ? 'none' : '';
     document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === (TAB_OF[name] || name)));
+    App.playReg = [];
     App.views[name](view, r);
     // Animations seulement quand on change de page, pas à chaque rafraîchissement des scores.
     const key = location.hash.split('&')[0];
@@ -351,11 +352,11 @@
   // En-tête : sélecteur de sport (le choix est gardé dans le navigateur).
   function sportNav(name) {
     const jour = name === 'jour';
-    document.body.dataset.sport = jour || name === 'paris' ? 'jour' : App.sportId; // ambiance (couleur, fond) du sport
-    document.getElementById('sports').innerHTML = `<a class="sport pj-tab${jour ? ' on' : ''}" href="#/jour">✦<span>Quoi jouer</span></a>` + App.sportList.map(s =>
+    document.body.dataset.sport = jour || name === 'carnet' ? 'jour' : App.sportId; // ambiance (couleur, fond) du sport
+    document.getElementById('sports').innerHTML = `<a class="sport pj-tab${jour ? ' on' : ''}" href="#/jour">✦<span>Quoi jouer</span></a><a class="sport mp-tab${name === 'carnet' ? ' on' : ''}" href="#/carnet">📒<span>CARNET</span></a>` + App.sportList.map(s =>
       s.soon || !(App.sports[s.id] && App.sports[s.id].provider)
         ? `<span class="sport soon" title="${s.name} : bientôt">${s.icon}<span>${s.name}</span></span>`
-        : `<a class="sport${!jour && name !== 'paris' && App.sportId === s.id ? ' on' : ''}" href="#/" data-sport="${s.id}">${s.icon}<span>${s.name}</span></a>`).join('');
+        : `<a class="sport${!jour && name !== 'carnet' && App.sportId === s.id ? ' on' : ''}" href="#/" data-sport="${s.id}">${s.icon}<span>${s.name}</span></a>`).join('');
   }
   document.getElementById('sports').addEventListener('click', e => {
     const a = e.target.closest('[data-sport]');
