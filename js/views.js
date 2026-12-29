@@ -1345,7 +1345,7 @@ App.views = (() => {
           <td class="r"><button class="x" type="button" aria-label="Supprimer ce pari">✕</button></td></tr>`;
         }).join('')}</tbody></table></div></section>` : empty('Aucun pari pour l\'instant. Ajoute-en un ci-dessus ou depuis la page Value bets.')}`;
 
-    el.querySelector('#addf').addEventListener('submit', e => {
+    App.onForm(el.querySelector('#addf'), e => {
       e.preventDefault();
       const fd = new FormData(e.target);
       const odds = U.num(fd.get('odds')), stake = U.num(fd.get('stake'));
@@ -1396,7 +1396,7 @@ App.views = (() => {
         <p class="mute" id="dataNote">Tes réglages et tes paris sont enregistrés dans ce navigateur uniquement.</p>
         <button class="btn ghost" id="clr" type="button">Effacer tous mes paris</button></section>`;
     renderAccount(el);
-    el.querySelector('#setf').addEventListener('submit', e => {
+    App.onForm(el.querySelector('#setf'), e => {
       e.preventDefault();
       const fd = new FormData(e.target);
       const patch = {
@@ -1454,7 +1454,7 @@ App.views = (() => {
       </form>`;
     let act = 'in';
     box.querySelectorAll('button[data-a]').forEach(b => b.addEventListener('click', () => { act = b.dataset.a; }));
-    box.querySelector('#authf').addEventListener('submit', async e => {
+    App.onForm(box.querySelector('#authf'), async e => {
       e.preventDefault();
       const fd = new FormData(e.target);
       const email = fd.get('email'), password = fd.get('password');

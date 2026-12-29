@@ -77,13 +77,46 @@
     if (x) App.playBet(x);
   });
   // ---------- Fenêtre « J'ai joué » ----------
+  // Formulaires et confirmations sans les fonctions bloquées dans l'artefact (envoi de formulaire, confirm()).
+  App.onForm = (f, fn) => {
+    if (!f) return;
+    const go = b => { if (f.reportValidity && !f.reportValidity()) return; fn({ preventDefault() {}, target: f, submitter: b }); };
+    f.addEventListener('submit', e => { e.preventDefault(); go(e.submitter); });
+    f.querySelectorAll('button:not([type]), button[type=submit]').forEach(b => { b.type = 'button'; b.addEventListener('click', () => go(b)); });
+    f.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); go(null); } });
+  };
+  App.ask = (btn, label, fn) => {
+    if (!btn) return;
+    let t = null; const txt = btn.innerHTML;
+    btn.addEventListener('click', e => {
+      e.preventDefault(); e.stopPropagation();
+      if (btn.dataset.armed) { clearTimeout(t); delete btn.dataset.armed; btn.classList.remove('armed'); btn.innerHTML = txt; fn(); return; }
+      btn.dataset.armed = '1'; btn.classList.add('armed'); btn.textContent = label;
+      t = setTimeout(() => { delete btn.dataset.armed; btn.classList.remove('armed'); btn.innerHTML = txt; }, 3500);
+    });
+  };
+  // ---------- Enveloppes (bankrolls) : la principale vit dans les réglages, les autres dans settings.rolls ----------
+  const rollList = () => {
+    const st = App.store.settings();
+    return [{ id: 'main', name: st.mainName || 'Principale', cap: st.capital || 1000, unit: st.unit || 1, maxDay: st.maxDay || 5, stop: st.stop || 50 }, ...(st.rolls || [])];
+  };
+  const activeRoll = () => { const L = rollList(), id = App.store.settings().roll; return L.find(r => r.id === id) || L[0]; };
+  const rollOf = b => b.roll || 'main';
+  const saveRoll = (id, v) => {
+    if (id === 'main') { App.store.setSettings({ mainName: v.name, capital: v.cap, unit: v.unit, maxDay: v.maxDay, stop: v.stop, bankroll: v.cap }); return; }
+    App.store.setSettings({ rolls: (App.store.settings().rolls || []).map(r => r.id === id ? { ...r, ...v } : r) });
+  };
+  App.rolls = { list: rollList, active: activeRoll };
+
   App.playBet = x => {
-    const st0 = App.store.settings(), cap = st0.capital || 1000, unit = st0.unit || 1, maxDay = st0.maxDay || 5;
+    let RL = activeRoll();
+    const multi = rollList().length > 1;
+    const st0 = RL, cap = st0.cap, unit = st0.unit, maxDay = st0.maxDay;
     // Mise conseillée : 1 unité, 2 sur un pari du match avec une vraie cote (x.stake = niveau de confiance 1 à 3).
     const units = x.top ? 2 : x.stake >= 3 ? 1.5 : 1;
     const stake = Math.max(1, Math.round(cap * unit / 100 * units * 2) / 2);
     const odds = x.odds || x.f;
-    const today = App.store.bets().filter(b => new Date(b.created).toDateString() === new Date().toDateString()).length;
+    const today = App.store.bets().filter(b => rollOf(b) === RL.id && new Date(b.created).toDateString() === new Date().toDateString()).length;
     const lastBook = (App.store.bets().find(b => b.book) || {}).book || 'Winamax';
     let dlg = document.getElementById('play-dlg');
     if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'play-dlg'; document.body.appendChild(dlg); }
@@ -92,30 +125,38 @@
       <b class="pd-l">${esc(x.label)}</b><small class="pd-m">${esc(x.match)}</small>
       <div class="pd-g"><label>Ma cote<input name="odds" inputmode="decimal" value="${esc(U.fmt(odds))}" required></label>
         <label>Ma mise (€)<input name="stake" inputmode="decimal" value="${esc(U.fmt(stake))}" required></label>
-        <label class="pd-bk">Bookmaker<select name="book">${BOOKS.map(b => `<option${b === lastBook ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select></label></div>
-      <p class="pd-n">Mise conseillée : ${U.fmt(units)} unité${units > 1 ? 's' : ''} (${U.money(stake)} sur ${U.money(cap)}).${x.f ? ` Ta cote doit être d'au moins <b>${U.fmt(x.f)}</b>.` : ''}</p>
+        <label class="pd-bk">Bookmaker<select name="book">${BOOKS.map(b => `<option${b === lastBook ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select></label>
+        ${multi ? `<label class="pd-bk">Enveloppe<select name="roll">${rollList().map(r => `<option value="${esc(r.id)}"${r.id === RL.id ? ' selected' : ''}>${esc(r.name)} (${esc(U.money(r.cap))})</option>`).join('')}</select></label>` : ''}</div>
+      <p class="pd-n" data-n>Mise conseillée : ${U.fmt(units)} unité${units > 1 ? 's' : ''} (${U.money(stake)} sur ${U.money(cap)}).${x.f ? ` Ta cote doit être d'au moins <b>${U.fmt(x.f)}</b>.` : ''}</p>
       ${today >= maxDay ? `<p class="pd-w">Tu as déjà ${today} paris aujourd'hui (ta règle : ${maxDay}).</p>` : ''}
       <p class="pd-w" data-w hidden></p>
-      <div class="pd-b"><button value="cancel" type="button" class="pd-c">Annuler</button><button value="ok" class="pd-ok">Enregistrer</button></div></form>`;
+      <div class="pd-b"><button value="cancel" type="button" class="pd-c">Annuler</button><button value="ok" type="submit" class="pd-ok">Enregistrer</button></div></form>`;
     const f = dlg.querySelector('form'), warn = dlg.querySelector('[data-w]');
     const check = () => {
       const o = U.num(f.odds.value), m = U.num(f.stake.value), msg = [];
       if (x.f && o && o < x.f) msg.push(`${U.fmt(o)} est sous la cote à viser (${U.fmt(x.f)}) : sur la durée, ce pari ne rapporte pas.`);
-      if (m && m > cap * unit / 100 * 2 + 0.001) msg.push(`${U.money(m)}, c'est plus de 2 unités (${U.money(cap * unit / 50)}).`);
+      if (m && m > RL.cap * RL.unit / 100 * 2 + 0.001) msg.push(`${U.money(m)}, c'est plus de 2 unités (${U.money(RL.cap * RL.unit / 50)}).`);
       warn.hidden = !msg.length; warn.textContent = 'Attention : ' + msg.join(' ');
     };
     f.odds.addEventListener('input', check); f.stake.addEventListener('input', check); check();
+    if (f.roll) f.roll.addEventListener('change', () => {
+      RL = rollList().find(r => r.id === f.roll.value) || RL;
+      const sk = Math.max(1, Math.round(RL.cap * RL.unit / 100 * units * 2) / 2);
+      f.stake.value = U.fmt(sk);
+      dlg.querySelector('[data-n]').innerHTML = `Mise conseillée : ${U.fmt(units)} unité${units > 1 ? 's' : ''} (${esc(U.money(sk))} sur ${esc(U.money(RL.cap))}).${x.f ? ` Ta cote doit être d'au moins <b>${U.fmt(x.f)}</b>.` : ''}`;
+      check();
+    });
     dlg.querySelector('.pd-c').onclick = () => dlg.close();
-    f.onsubmit = e => {
+    App.onForm(f, e => {
       e.preventDefault();
       const o = U.num(f.odds.value), st = U.num(f.stake.value);
       if (!o || o <= 1 || !st || st <= 0) { App.toast('Cote ou mise invalide.'); return; }
       App.store.addBet({ sid: x.sid, matchId: x.matchId, spot: x.spot, match: x.match, pick: x.label, odds: o, stake: st, kickoff: x.kickoff, fair: x.f, p: x.p,
-        book: f.book.value, cat: x.cat, ...(x.top ? { top: 1 } : {}), ...(x.watch ? { watch: 1 } : {}) });
+        book: f.book.value, cat: x.cat, ...(RL.id !== 'main' ? { roll: RL.id } : {}), ...(x.top ? { top: 1 } : {}), ...(x.watch ? { watch: 1 } : {}) });
       dlg.close();
-      App.toast(`Ajouté au carnet : ${x.label} à ${U.fmt(o)} · ${U.money(st)}`);
+      App.toast(`Ajouté au carnet${multi ? ` (${RL.name})` : ''} : ${x.label} à ${U.fmt(o)} · ${U.money(st)}`);
       if (App.updateBetCount) App.updateBetCount();
-    };
+    });
     if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
     setTimeout(() => f.stake.focus(), 50);
   };
@@ -129,10 +170,7 @@
   const oddsBand = o => o < 1.5 ? 'moins de 1,50' : o < 2 ? '1,50 à 1,99' : o < 3 ? '2,00 à 2,99' : o < 5 ? '3,00 à 4,99' : '5,00 et plus';
   const BANDS = ['moins de 1,50', '1,50 à 1,99', '2,00 à 2,99', '3,00 à 4,99', '5,00 et plus'];
 
-  function rules() {
-    const st = App.store.settings();
-    return { cap: st.capital || 1000, unit: st.unit || 1, maxDay: st.maxDay || 5, stop: st.stop || 50 };
-  }
+  function rules() { return activeRoll(); }
   // État de l'enveloppe : solde, plus haut, pire baisse, série en cours.
   function stats(bets) {
     const R = rules();
@@ -168,8 +206,11 @@
   App.views.carnet = el => {
     const now = Date.now();
     settle(now);
-    const bets = App.store.bets();
+    const R0 = activeRoll(), RLS = rollList();
+    const bets = App.store.bets().filter(b => rollOf(b) === R0.id);
     const S0 = stats(bets), R = S0.R;
+    const rollBar = `<nav class="cn-rolls" aria-label="Mes enveloppes">${RLS.map(r => `<button type="button" class="cn-roll${r.id === R0.id ? ' on' : ''}" data-roll="${esc(r.id)}">${esc(r.name)}<small>${esc(U.money(r.cap))}</small></button>`).join('')}
+      <details class="cn-new"><summary>➕ Nouvelle enveloppe</summary><form id="cnn"><input name="name" required maxlength="24" placeholder="Nom (ex. Paris fun)"><input name="cap" required inputmode="decimal" placeholder="Montant (€)"><button class="btn" type="submit">Créer</button></form></details></nav>`;
     const rows = bets.map(b => {
       const S = b.sid && App.sports[b.sid], P = S && S.provider, m = P && P.match && b.matchId ? P.match(b.matchId) : null;
       const pr = m && b.spot && b.status === 'pending' ? progress(b, P, m, now) : null;
@@ -222,10 +263,11 @@
     const curveLabels = [[0, 'départ'], [S0.curve.length - 1, 'aujourd\'hui']];
 
     el.innerHTML = `<section class="stad mp-h"><div class="sd-scene" aria-hidden="true"><div class="sd-floor"><i class="sd-surf"></i></div><i class="sd-beam b1"></i><i class="sd-beam b2"></i></div>
-      <div class="sd-in"><div class="sd-l"><span class="sd-eyebrow">📒 Ton enveloppe</span><h1 class="sd-title">CARNET</h1>
+      <div class="sd-in"><div class="sd-l"><span class="sd-eyebrow">📒 ${RLS.length > 1 ? 'Enveloppe ' + esc(R0.name) : 'Ton enveloppe'}</span><h1 class="sd-title">CARNET</h1>
         <div class="mp-pnl ${S0.pnl > 0 ? 'up' : S0.pnl < 0 ? 'down' : ''}"><small>Solde</small><b>${U.money(S0.bal)}</b><em>${U.signedMoney(S0.pnl)} sur ${U.money(R.cap)} de départ${S0.staked ? ` · ${U.signedPct(S0.pnl / R.cap, 1)}` : ''}</em></div></div>
       <div class="sd-r"><div class="sd-stats"><span><b>${S0.real.length ? U.pct(S0.won / S0.real.length, 0) : '–'}</b><small>réussite (${S0.won}/${S0.real.length})</small></span><span class="${live.length ? 'lv' : ''}"><b>${live.length}</b><small>en direct</small></span><span><b>${up.length}</b><small>à venir</small></span></div>
         <div class="sd-next"><small>En jeu</small><b>${U.money(S0.engaged)}</b><span>gain possible ${U.money(S0.potential)}</span></div></div></div></section>
+      ${rollBar}
       ${alerts.length ? `<section class="card pad cn-al">${alerts.map(a => `<p>${esc(a)}</p>`).join('')}</section>` : ''}
       <div class="cn-kpis">
         ${kpi(yieldV == null ? '–' : U.signedPct(yieldV, 1), 'rendement (bénéfice ÷ misé)', yieldV == null ? '' : yieldV >= 0 ? 'up' : 'down')}
@@ -259,12 +301,13 @@
           <label>Bookmaker<select name="book">${BOOKS.map(b => `<option>${esc(b)}</option>`).join('')}</select></label>
           <label>Cote<input name="odds" required inputmode="decimal" placeholder="2,10"></label><label>Mise (€)<input name="stake" required inputmode="decimal" value="${esc(U.fmt(unitE))}"></label><button class="btn" type="submit">Ajouter</button></form>
         <p class="note">Ces paris-là ne se règlent pas tout seuls : choisis Gagné, Perdu ou Remboursé quand le match est fini.</p></details>
-      <details class="card pad mp-add" id="cn-set"><summary>⚙️ Mon enveloppe et mes règles</summary>
-        <form id="cnr" class="mp-fg"><label>Enveloppe de départ (€)<input name="cap" inputmode="decimal" value="${esc(U.fmt(R.cap, 0))}"></label>
+      <details class="card pad mp-add" id="cn-set"><summary>⚙️ ${RLS.length > 1 ? `Enveloppe « ${esc(R0.name)} » et ses règles` : 'Mon enveloppe et mes règles'}</summary>
+        <form id="cnr" class="mp-fg"><label>Nom<input name="name" maxlength="24" value="${esc(R0.name)}"></label><label>Enveloppe de départ (€)<input name="cap" inputmode="decimal" value="${esc(U.fmt(R.cap, 0))}"></label>
           <label>Mise de base (% de l'enveloppe)<input name="unit" inputmode="decimal" value="${esc(U.fmt(R.unit))}"></label>
           <label>Paris par jour, au maximum<input name="maxDay" inputmode="numeric" value="${R.maxDay}"></label>
           <label>J'arrête si je perds (% de l'enveloppe)<input name="stop" inputmode="numeric" value="${R.stop}"></label><button class="btn" type="submit">Enregistrer</button></form>
-        <p class="note">Conseillé : mise de base 1 %, jusqu'à 2 % sur un ⭐ pari du match. Jamais plus pour se refaire.</p></details>
+        <p class="note">Conseillé : mise de base 1 %, jusqu'à 2 % sur un ⭐ pari du match. Jamais plus pour se refaire.</p>
+        ${R0.id !== 'main' ? '<button type="button" class="btn ghost" id="cn-del">🗑 Supprimer cette enveloppe</button>' : ''}</details>
       <p class="note">${bets.length ? '<button type="button" class="btn ghost" id="cn-csv">⬇ Exporter en CSV</button> ' : ''}Ton carnet reste dans ce navigateur${App.cloud ? ' (et dans ton compte si tu es connecté)' : ''}. Ne mise que ce que tu peux perdre. Besoin d'aide : Joueurs Info Service, 09 74 75 13 13.</p>`;
 
     const f = el.querySelector('#mpf');
@@ -298,21 +341,37 @@
     if (App._cnPaste) document.removeEventListener('paste', App._cnPaste);
     App._cnPaste = e => { if (!document.getElementById('cn-drop')) return; const it = [...(e.clipboardData || {}).items || []].find(x => /^image\//.test(x.type)); if (it) scan(it.getAsFile()); };
     document.addEventListener('paste', App._cnPaste);
-    f.addEventListener('submit', e => {
+    App.onForm(f, e => {
       e.preventDefault();
       const o = U.num(f.odds.value), st = U.num(f.stake.value);
       if (!o || o <= 1 || !st || st <= 0) { App.toast('Cote ou mise invalide.'); return; }
       const sids = [...f.querySelectorAll('[name=sids]:checked')].map(x => x.value);
-      App.store.addBet({ match: f.match.value.trim(), pick: f.pick.value.trim(), odds: o, stake: st, sid: sids[0], ...(sids.length > 1 ? { sids } : {}), book: f.book.value });
+      App.store.addBet({ match: f.match.value.trim(), pick: f.pick.value.trim(), odds: o, stake: st, sid: sids[0], ...(sids.length > 1 ? { sids } : {}), book: f.book.value, ...(R0.id !== 'main' ? { roll: R0.id } : {}) });
       App.render();
     });
     const fr = el.querySelector('#cnr');
-    fr.addEventListener('submit', e => {
+    App.onForm(fr, e => {
       e.preventDefault();
       const cap = U.num(fr.cap.value), unit = U.num(fr.unit.value), maxDay = Math.round(U.num(fr.maxDay.value)), stop = Math.round(U.num(fr.stop.value));
       if (!(cap > 0) || !(unit > 0 && unit <= 10) || !(maxDay >= 1) || !(stop >= 5 && stop <= 100)) { App.toast('Valeurs invalides.'); return; }
-      App.store.setSettings({ capital: cap, unit, maxDay, stop, bankroll: cap });
+      saveRoll(R0.id, { name: (fr.name.value || '').trim() || R0.name, cap, unit, maxDay, stop });
       App.toast('Règles enregistrées'); App.render();
+    });
+    el.querySelectorAll('[data-roll]').forEach(b => b.addEventListener('click', () => { App.store.setSettings({ roll: b.dataset.roll }); App.render(); }));
+    const fn = el.querySelector('#cnn');
+    App.onForm(fn, e => {
+      e.preventDefault();
+      const name = fn.name.value.trim(), cap = U.num(fn.cap.value);
+      if (!name || !(cap > 0)) { App.toast('Donne un nom et un montant.'); return; }
+      const id = 'r' + Date.now().toString(36);
+      App.store.setSettings({ rolls: [...(App.store.settings().rolls || []), { id, name, cap, unit: R0.unit, maxDay: R0.maxDay, stop: R0.stop }], roll: id });
+      App.toast(`Enveloppe « ${name} » créée`); App.render();
+    });
+    const del = el.querySelector('#cn-del');
+    if (del) App.ask(del, `Appuie encore pour supprimer « ${R0.name} »${bets.length ? ` et ses ${bets.length} pari${bets.length > 1 ? 's' : ''}` : ''}`, () => {
+      for (const b of bets) App.store.removeBet(b.id);
+      App.store.setSettings({ rolls: (App.store.settings().rolls || []).filter(r => r.id !== R0.id), roll: 'main' });
+      App.render();
     });
     const csv = el.querySelector('#cn-csv');
     if (csv) csv.addEventListener('click', () => {
@@ -325,7 +384,7 @@
     });
     el.querySelectorAll('.mb').forEach(c => {
       const id = c.dataset.id;
-      c.querySelector('.mb-x').addEventListener('click', () => { if (confirm('Supprimer ce pari ?')) { App.store.removeBet(id); App.render(); } });
+      App.ask(c.querySelector('.mb-x'), 'Supprimer ?', () => { App.store.removeBet(id); App.render(); });
       const sel = c.querySelector('.mb-sel');
       if (sel) sel.addEventListener('change', () => { App.store.updateBet(id, { status: sel.value, settledAt: Date.now() }); App.render(); });
     });

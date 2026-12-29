@@ -2031,3 +2031,11 @@ body.has-live::after { content: ''; position: fixed; inset: 0; pointer-events: n
 .cn-sp span { display: inline-block; padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line); background: rgb(255 255 255 / .04); font-size: 13px; font-weight: 600; }
 .cn-sp input:checked + span { background: rgb(212 255 58 / .16); border-color: var(--volt, #d4ff3a); color: var(--volt, #d4ff3a); }
 .cn-sp input:focus-visible + span { outline: 2px solid var(--volt, #d4ff3a); outline-offset: 2px; }
+.cn-rolls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0; }
+.cn-roll { display: grid; gap: 1px; padding: 8px 14px; border-radius: 14px; border: 1px solid var(--line); background: rgb(255 255 255 / .04); color: inherit; font: inherit; font-weight: 700; cursor: pointer; text-align: left; }
+.cn-roll small { color: var(--ink2); font-weight: 500; font-size: 12px; }
+.cn-roll.on { border-color: var(--volt, #d4ff3a); background: rgb(212 255 58 / .12); color: var(--volt, #d4ff3a); }
+.cn-new summary { cursor: pointer; padding: 8px 12px; border-radius: 14px; border: 1px dashed rgb(255 255 255 / .25); font-weight: 600; font-size: 14px; list-style: none; }
+.cn-new summary::-webkit-details-marker { display: none; }
+.cn-new form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; } .cn-new input { width: 160px; }
+.mb-x.armed { width: auto; padding: 0 10px; background: #e5484d; color: #fff; border-radius: 99px; font-size: 12px; font-weight: 700; } #cn-del.armed { background: #e5484d; color: #fff; }
