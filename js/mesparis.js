@@ -205,7 +205,7 @@
         : b.kickoff && b.kickoff > now ? `<span class="mb-st">dans <b data-until="${b.kickoff}"></b></span>` : '<span class="mb-st">En attente</span>';
       const meta = [b.book, b.cat, b.fair && (b.odds >= b.fair ? `✓ au-dessus de la cote à viser (${U.fmt(b.fair)})` : `✕ sous la cote à viser (${U.fmt(b.fair)})`)].filter(Boolean).join(' · ');
       return `<div class="mb ${b.status}${pr ? ' k-' + pr.k : ''}" data-id="${esc(b.id)}">
-        <span class="mb-ic">${ICON[b.sid] || '🎟'}</span>
+        <span class="mb-ic">${b.sids && b.sids.length > 1 ? b.sids.map(x => ICON[x] || '').join('') : ICON[b.sid] || '🎟'}</span>
         <div class="mb-c">
           <span class="mb-vs">${m ? `${h().badge(H)}<span>${esc(H.nick || H.name)}</span>${sc ? `<b>${sc.h} - ${sc.a}</b>` : '<i>–</i>'}<span>${esc(A.nick || A.name)}</span>${h().badge(A)}` : esc(b.match)}</span>
           <b class="mb-p">${esc(b.pick)}</b>${meta ? `<small class="mb-t">${esc(meta)}</small>` : ''}
@@ -243,7 +243,7 @@
         <div class="${below.length ? 'down' : ''}"><b>${below.length}</b><small>paris joués en dessous</small><em>rendement ${sub(below)}</em></div></div>
         <p class="sp-note">Sur la durée, ce sont les paris joués au-dessus de la cote à viser qui rapportent. Si tu joues souvent en dessous, change de bookmaker ou passe ton tour.</p></section>` : ''}
       ${S0.real.length ? `<div class="sec-h"><h2>Tes statistiques</h2><span>paris réglés seulement</span></div>
-        <div class="cn-grid">${groupTable('Par sport', S0.real, b => `${ICON[b.sid] || '🎟'} ${(App.sportList.find(s => s.id === b.sid) || {}).name || 'Autre'}`)}
+        <div class="cn-grid">${groupTable('Par sport', S0.real, b => b.sids && b.sids.length > 1 ? `🔀 Combiné multi-sports` : `${ICON[b.sid] || '🎟'} ${(App.sportList.find(s => s.id === b.sid) || {}).name || 'Autre'}`)}
         ${groupTable('Par source', S0.real, srcOf)}
         ${groupTable('Par type de pari', S0.real, typeOf)}
         ${groupTable('Par bookmaker', S0.real, b => b.book || 'Non précisé')}
@@ -251,9 +251,11 @@
         ${groupTable('Par mois', S0.real, b => month(b.settledAt || b.created))}</div>` : ''}
       ${!bets.length ? `<section class="card pad mp-empty"><h2>Ton carnet est vide</h2><p>Sur <a href="#/jour">Quoi jouer</a> ou dans l'onglet ✦ Paris d'un match, appuie sur <b>🎟 J'ai joué</b> : le pari arrive ici, se suit en direct et se règle tout seul à la fin. Pour un pari pris ailleurs, utilise « Ajouter un pari » plus bas.</p></section>` : ''}
       ${sec('🔴 En direct', live, 'mis à jour toutes les 30 s')}${sec('À venir', up, 'dans l’ordre des matchs')}${sec('Terminés', done, `${S0.won} gagné${S0.won > 1 ? 's' : ''} sur ${S0.real.length}`)}
-      <details class="card pad mp-add"><summary>➕ Ajouter un pari joué ailleurs</summary>
+      <details class="card pad mp-add" id="cn-add"><summary>➕ Ajouter un pari (ou glisse ta capture d'écran)</summary>
+        <label class="cn-drop" id="cn-drop"><input type="file" accept="image/*" hidden><span class="cn-di">📸</span>
+          <b>Glisse ici la capture de ton ticket</b><small>ou clique pour la choisir · ou colle-la (Ctrl+V). Lue dans ton navigateur, rien n'est envoyé.</small><em class="cn-ds" hidden></em></label>
         <form id="mpf" class="mp-fg"><label>Match<input name="match" required placeholder="Lens – Lille"></label><label>Pari<input name="pick" required placeholder="Victoire Lens"></label>
-          <label>Sport<select name="sid">${SPORTS().map(s => `<option value="${s.id}">${s.icon} ${esc(s.name)}</option>`).join('')}<option value="">Autre</option></select></label>
+          <fieldset class="cn-sp"><legend>Sport (plusieurs pour un combiné)</legend>${SPORTS().map((s, i) => `<label><input type="checkbox" name="sids" value="${s.id}"${i === 0 ? ' checked' : ''}><span>${s.icon} ${esc(s.name)}</span></label>`).join('')}</fieldset>
           <label>Bookmaker<select name="book">${BOOKS.map(b => `<option>${esc(b)}</option>`).join('')}</select></label>
           <label>Cote<input name="odds" required inputmode="decimal" placeholder="2,10"></label><label>Mise (€)<input name="stake" required inputmode="decimal" value="${esc(U.fmt(unitE))}"></label><button class="btn" type="submit">Ajouter</button></form>
         <p class="note">Ces paris-là ne se règlent pas tout seuls : choisis Gagné, Perdu ou Remboursé quand le match est fini.</p></details>
@@ -266,11 +268,42 @@
       <p class="note">${bets.length ? '<button type="button" class="btn ghost" id="cn-csv">⬇ Exporter en CSV</button> ' : ''}Ton carnet reste dans ce navigateur${App.cloud ? ' (et dans ton compte si tu es connecté)' : ''}. Ne mise que ce que tu peux perdre. Besoin d'aide : Joueurs Info Service, 09 74 75 13 13.</p>`;
 
     const f = el.querySelector('#mpf');
+    // Capture d'écran → champs pré-remplis.
+    const drop = el.querySelector('#cn-drop'), ds = drop.querySelector('.cn-ds'), fin = drop.querySelector('input');
+    const scan = async file => {
+      if (!file || !/^image\//.test(file.type)) return;
+      if (!App.slipScan) { App.toast('Lecture des captures indisponible ici.'); return; }
+      el.querySelector('#cn-add').open = true;
+      drop.classList.add('busy'); ds.hidden = false; ds.textContent = 'Lecture de la capture…';
+      try {
+        const r = await App.slipScan.read(file, p => { ds.textContent = `Lecture de la capture… ${Math.round(p * 100)} %`; });
+        if (r.match) f.match.value = r.match;
+        if (r.pick) f.pick.value = r.pick;
+        if (r.odds) f.odds.value = U.fmt(r.odds);
+        if (r.stake) f.stake.value = U.fmt(r.stake);
+        if (r.book) f.book.value = r.book;
+        if (r.sids && r.sids.length) f.querySelectorAll('[name=sids]').forEach(x => { x.checked = r.sids.includes(x.value); });
+        const got = [r.match && 'match', r.pick && 'pari', r.odds && 'cote', r.stake && 'mise', r.book && 'bookmaker'].filter(Boolean);
+        const miss = ['match', 'pari', 'cote', 'mise'].filter(k => !got.includes(k));
+        ds.textContent = got.length ? `✓ Reconnu : ${got.join(', ')}.${miss.length ? ` À compléter : ${miss.join(', ')}.` : ''} Vérifie avant d'ajouter.` : 'Rien reconnu sur cette image : remplis les champs à la main.';
+        drop.classList.toggle('ok', got.length >= 3);
+        (miss.length ? f[{ match: 'match', pari: 'pick', cote: 'odds', mise: 'stake' }[miss[0]]] : f.querySelector('button')).focus();
+      } catch (e) { ds.textContent = 'Lecture impossible (connexion ?) : remplis les champs à la main.'; }
+      finally { drop.classList.remove('busy'); }
+    };
+    fin.addEventListener('change', () => scan(fin.files[0]));
+    drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); scan(e.dataTransfer.files[0]); });
+    if (App._cnPaste) document.removeEventListener('paste', App._cnPaste);
+    App._cnPaste = e => { if (!document.getElementById('cn-drop')) return; const it = [...(e.clipboardData || {}).items || []].find(x => /^image\//.test(x.type)); if (it) scan(it.getAsFile()); };
+    document.addEventListener('paste', App._cnPaste);
     f.addEventListener('submit', e => {
       e.preventDefault();
       const o = U.num(f.odds.value), st = U.num(f.stake.value);
       if (!o || o <= 1 || !st || st <= 0) { App.toast('Cote ou mise invalide.'); return; }
-      App.store.addBet({ match: f.match.value.trim(), pick: f.pick.value.trim(), odds: o, stake: st, sid: f.sid.value || undefined, book: f.book.value });
+      const sids = [...f.querySelectorAll('[name=sids]:checked')].map(x => x.value);
+      App.store.addBet({ match: f.match.value.trim(), pick: f.pick.value.trim(), odds: o, stake: st, sid: sids[0], ...(sids.length > 1 ? { sids } : {}), book: f.book.value });
       App.render();
     });
     const fr = el.querySelector('#cnr');
@@ -285,7 +318,7 @@
     if (csv) csv.addEventListener('click', () => {
       const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
       const lines = [['date', 'sport', 'match', 'pari', 'type', 'bookmaker', 'cote', 'cote à viser', 'mise', 'résultat', 'bénéfice'].join(';')]
-        .concat(bets.map(b => [new Date(b.created).toISOString().slice(0, 10), b.sid || '', b.match, b.pick, b.cat || '', b.book || '', U.fmt(b.odds), b.fair ? U.fmt(b.fair) : '', U.fmt(b.stake), b.status, U.fmt(profit(b))].map(q).join(';')));
+        .concat(bets.map(b => [new Date(b.created).toISOString().slice(0, 10), (b.sids || [b.sid || '']).join('+'), b.match, b.pick, b.cat || '', b.book || '', U.fmt(b.odds), b.fair ? U.fmt(b.fair) : '', U.fmt(b.stake), b.status, U.fmt(profit(b))].map(q).join(';')));
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv' }));
       a.download = 'carnet-paris.csv'; a.click();
