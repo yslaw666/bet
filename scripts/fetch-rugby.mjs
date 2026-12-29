@@ -635,6 +635,22 @@ async function main() {
     }
   }
   if (!matches.length) { console.error('Aucun match de rugby récupéré :', errors.join(' | ')); process.exit(1); }
+  // Doublons d'ESPN : le même match publié deux fois (domicile et extérieur inversés, équipes « fantômes » vues une seule fois).
+  // On garde celui dont les équipes sont celles de la saison.
+  {
+    const seen = {}; for (const m of matches) for (const k of [m.home, m.away]) seen[k] = (seen[k] || 0) + 1;
+    const key = id => String((teams[id] && teams[id].name) || id).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[\s-]/)[0];
+    const pair = m => [key(m.home), key(m.away)].sort().join('|');
+    const drop = new Set();
+    for (const a of matches) for (const b of matches) {
+      if (a === b || drop.has(a) || drop.has(b) || a.league !== b.league || Math.abs(a.kickoff - b.kickoff) > 12 * 3600e3 || pair(a) !== pair(b)) continue;
+      const wa = (seen[a.home] || 0) + (seen[a.away] || 0), wb = (seen[b.home] || 0) + (seen[b.away] || 0);
+      if (wa === wb) continue;
+      const bad = wa < wb ? a : b; drop.add(bad);
+      log(`Doublon écarté : ${teams[bad.home]?.name} – ${teams[bad.away]?.name} (${bad.id})`);
+    }
+    if (drop.size) for (let i = matches.length - 1; i >= 0; i--) if (drop.has(matches[i])) matches.splice(i, 1);
+  }
 
   const logoFix = await fixLogos(teams, matches, prev);
 
