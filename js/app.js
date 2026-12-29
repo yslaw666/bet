@@ -359,7 +359,7 @@
         : `<a class="sport${!jour && name !== 'carnet' && App.sportId === s.id ? ' on' : ''}" href="#/" data-sport="${s.id}">${s.icon}<span>${s.name}</span></a>`).join('');
   }
   document.getElementById('sports').addEventListener('click', e => {
-    const a = e.target.closest('[data-sport]');
+    const a = e.target.closest('a[data-sport]');
     if (!a) return;
     e.preventDefault();
     if (a.dataset.sport !== document.body.dataset.sport) intro(a.dataset.sport);
