@@ -12,7 +12,11 @@ for s in football rugby basket hockey tennis; do
   node --no-warnings -e "fetch('$SITE/data/$s.js?v='+Date.now()).then(r=>{if(!r.ok)throw new Error(r.status);return r.text()}).then(t=>{const fs=require('fs');fs.writeFileSync('$WORK/art2/data/$s.js',t);fs.writeFileSync('$REPO/data/$s.js',t);console.log('$s',t.length)})"
 done
 # 2. Photos NHL/NBA affichées sur le site (le site local doit tourner sur PORT).
-curl -fsS -o /dev/null "http://localhost:$PORT/index.html" || (cd "$REPO" && nohup python3 -m http.server "$PORT" >/dev/null 2>&1 &) ; sleep 1
+SRV=
+if ! curl -fsS -o /dev/null "http://localhost:$PORT/index.html"; then
+  setsid python3 -m http.server "$PORT" --directory "$REPO" </dev/null >/dev/null 2>&1 & SRV=$!
+  trap '[ -n "$SRV" ] && kill "$SRV" 2>/dev/null' EXIT; sleep 1
+fi
 (cd "$WORK" && node --no-warnings "$HERE/collect_faces.js") || echo "photos NHL/NBA : relevé raté, on garde l'ancien" >&2
 # 3. Construction.
 python3 "$HERE/build_art.py" | tail -1
