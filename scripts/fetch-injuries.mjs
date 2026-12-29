@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 
 const KEY = process.env.API_SPORTS_KEY;
-if (!KEY) { console.log('API_SPORTS_KEY absente : pas de blessés.'); process.exit(0); }
+if (!KEY) console.log('API_SPORTS_KEY absente : pas de nouveaux blessés, photos déjà relevées gardées.');
 const API = 'https://v3.football.api-sports.io';
 const LEAGUES = { 61: 'fr1', 39: 'en1', 140: 'es1', 135: 'it1', 78: 'de1', 88: 'nl1', 94: 'pt1', 40: 'en2', 2: 'cl' };
 const REASON = [[/red card|suspen/i, 'Suspendu'], [/yellow/i, 'Suspendu (cartons)'], [/knee|acl|menisc/i, 'Genou'], [/hamstring/i, 'Ischios'], [/ankle/i, 'Cheville'],
@@ -41,6 +41,7 @@ cache = { day: '', n: 0, injAt: 0, inj: {}, ids: {}, squads: {}, ...(cache || {}
 if (cache.day !== day(now)) { cache.day = day(now); cache.n = 0; }
 const MAX_DAY = 95;
 async function aps(path) {
+  if (!KEY) throw new Error('API-Sports en pause');
   if (cache.n >= MAX_DAY) throw new Error('quota du jour atteint');
   cache.n++;
   const r = await fetch(`${API}${path}`, { headers: { 'x-apisports-key': KEY } });
@@ -49,7 +50,7 @@ async function aps(path) {
   if (err) throw new Error(JSON.stringify(body.errors).slice(0, 160));
   return body.response || [];
 }
-const doInj = now - cache.injAt > 2 * 3600e3;
+const doInj = !!KEY && now - cache.injAt > 2 * 3600e3;
 
 const found = new Map(); // id du match -> { h, a }
 // Identifiants API-Sports de nos clubs : relevés au passage dans les listes de blessés et de matchs.
@@ -82,12 +83,12 @@ for (const d of doInj ? dates : []) {
 }
 
 if (doInj) { cache.injAt = now; cache.inj = Object.fromEntries(found); }
-else for (const [k, v] of Object.entries(cache.inj || {})) found.set(k, v);
+else if (now - cache.injAt < 12 * 3600e3) for (const [k, v] of Object.entries(cache.inj || {})) found.set(k, v); // pas de vieux absents
 
 // ---------- Photos : effectifs API-Sports ----------
 // Clubs qui jouent aujourd'hui ou demain sans identifiant connu : la liste des matchs du jour les donne (1 appel par jour).
 const soon = (data.matches || []).filter(m => m.status !== 'ft' && m.kickoff > now - 3 * 3600e3 && m.kickoff < now + 2 * 864e5);
-if (soon.some(m => !cache.ids[m.home] || !cache.ids[m.away])) for (const d of dates) {
+if (KEY && soon.some(m => !cache.ids[m.home] || !cache.ids[m.away])) for (const d of dates) {
   if (cache.fixDay && cache.fixDay[d] && now - cache.fixDay[d] < 6 * 3600e3) continue;
   try {
     for (const g of await aps(`/fixtures?date=${d}`)) {
@@ -105,7 +106,7 @@ if (soon.some(m => !cache.ids[m.home] || !cache.ids[m.away])) for (const d of da
 const scorers = data.scorers || {};
 const order = [...new Set(soon.flatMap(m => [m.home, m.away]).concat(Object.keys(cache.ids)))];
 let got = 0;
-for (const k of order) {
+for (const k of KEY ? order : []) {
   if (got >= 6 || !cache.ids[k] || !scorers[k]) continue;
   const sq = cache.squads[k];
   if (sq && now - sq.at < 14 * 864e5) continue;
