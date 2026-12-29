@@ -16,7 +16,7 @@ const OUT_DIR = new URL('../data/', import.meta.url);
 const DAY = 864e5;
 const T0 = Date.now(), BUDGET_MS = 7 * 60e3;
 const overBudget = () => Date.now() - T0 > BUDGET_MS;
-const FULL_EVERY_MS = 12 * 3600e3;   // TheSportsDB : toutes les journées deux fois par jour
+const FULL_EVERY_MS = 24 * 3600e3;   // TheSportsDB : toutes les journées une fois par jour (sinon seulement celles autour d'aujourd'hui)
 const AHEAD = 7 * DAY;
 const SHOW_PAST = 7 * DAY, SHOW_NEXT = 12 * DAY;
 
@@ -168,7 +168,7 @@ async function fetchTsdb(L, now, prev, teams, state) {
       byId.set(m.id, m);
     }
     done++;
-    await sleep(1600);
+    await sleep(2100); // TheSportsDB gratuit : 30 appels par minute, au-delà pause d'une minute
   }
   if (full && done === rounds.length) state.full[L.id] = now;
   log(`${L.name} : ${done} journées relues${full ? ' (toutes)' : ''}, ${byId.size} matchs`);
@@ -178,16 +178,19 @@ async function tsdbPrevSeason(L, now, prev) {
   const y = new Date(seasonStart(now)).getUTCFullYear() - 1;
   const key = `${y}-${y + 1}`;
   const c = prev && prev.prevSeason && prev.prevSeason[L.id];
-  if (c && c.season === key && c.list.length) return c;
-  const list = [];
-  for (let r = 1; r <= L.rounds; r++) {
-    if (overBudget()) return c || null; // on finira au prochain passage
+  if (c && c.season === key && c.list.length && !c.next) return c;
+  // Reprise : on garde les journées déjà lues et on continue au passage suivant (sans tout relire à chaque fois).
+  const resume = c && c.season === key && c.next;
+  const list = resume ? c.list.slice() : [];
+  const r0 = resume ? c.next : 1;
+  for (let r = r0; r <= L.rounds; r++) {
+    if (r - r0 >= 12 || overBudget() || Date.now() - T0 > BUDGET_MS - 60e3) { log(`${L.name} saison dernière : ${list.length} matchs, reprise à la journée ${r}`); return { season: key, list, next: r }; }
     const b = await tsdbGet(`eventsround.php?id=${L.tsdb}&r=${r}&s=${key}`);
     for (const e of (b && b.events) || []) {
       if (e.intHomeScore == null || e.intHomeScore === '') continue;
       list.push({ home: 'b' + e.idHomeTeam, away: 'b' + e.idAwayTeam, fh: Number(e.intHomeScore), fa: Number(e.intAwayScore), kickoff: Date.parse((e.strTimestamp || e.dateEvent) + (e.strTimestamp ? 'Z' : 'T20:00:00Z')) });
     }
-    await sleep(1600);
+    await sleep(2100); // TheSportsDB gratuit : 30 appels par minute, au-delà pause d'une minute
   }
   log(`${L.name} saison dernière : ${list.length} matchs`);
   return { season: key, list };
