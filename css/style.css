@@ -2039,3 +2039,4 @@ body.has-live::after { content: ''; position: fixed; inset: 0; pointer-events: n
 .cn-new summary::-webkit-details-marker { display: none; }
 .cn-new form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; } .cn-new input { width: 160px; }
 .mb-x.armed { width: auto; padding: 0 10px; background: #e5484d; color: #fff; border-radius: 99px; font-size: 12px; font-weight: 700; } #cn-del.armed { background: #e5484d; color: #fff; }
+.sp-odd.est b { color: var(--ink2); font-style: italic; }

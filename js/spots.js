@@ -212,7 +212,7 @@ App.spots = (() => {
         const sc = o.id.startsWith('sc:');
         if (q > 0.01 && q < 0.99) { const w = sc ? MKT_W1 : MKT_W; o.mkt = q; o.p = (1 - w) * o.p + w * q; o.est = sc ? Math.max(1.01, Math.round(100 / (q * 1.2)) / 100) : estFR(q); }
       }
-      if (!best && !o.est && !o.noProb && (S().id === 'basket' || S().id === 'rugby' || S().id === 'volley' || S().id === 'hockey')) {
+      if (!best && !o.est && !o.noProb && (S().id === 'basket' || S().id === 'rugby' || S().id === 'tennis' || S().id === 'hockey')) {
         // Basket et rugby : pas de cote pour ce pari. Cote probable chez un bookmaker français d'après notre chance
         // (marge plus forte sur les joueurs et marqueurs). En basket, nos points sont calés sur les lignes du bookmaker
         // quand on les a : l'estimation vaut alors comme celle du marché ; sinon c'est seulement un ordre d'idée.

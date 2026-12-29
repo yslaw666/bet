@@ -762,7 +762,7 @@ App.views = (() => {
     const faceOf = s => (s.player ? avatar((X.faces || []).find(x => App.spots.samePlayer(x.name, s.player.name)) || s.player, s.T || (s.side === 'a' ? A : H)) : s.side ? badge(s.side === 'h' ? H : A) : '');
     // Bouton « J'ai joué » : le pari part dans le CARNET (seulement avant le match ou pendant).
     const play = s => (st === 'ft' || !App.playBet) ? '' : `<button type="button" class="tk-play" data-pb="${App.playReg.push({ sid: S().id, matchId: m.id, spot: { id: s.id, l: s.label, s: s.side, side: s.side }, label: s.label,
-      match: `${H.name} – ${A.name}`, odds: s.best ? s.best.o : s.target, f: s.target, p: s.p, stake: 1, kickoff: m.kickoff, cat: s.cat, top: !!s.top, watch: !!s.watch }) - 1}">🎟 J'ai joué</button>`;
+      match: `${H.name} – ${A.name}`, odds: s.best ? s.best.o : s.est || s.target, f: s.target, p: s.p, stake: 1, kickoff: m.kickoff, cat: s.cat, top: !!s.top, watch: !!s.watch }) - 1}">🎟 J'ai joué</button>`;
     const row = s => {
       const good = s.value != null && s.value >= App.spots.VALUE;
       const ok = sc ? App.spots.judge(s, sc, scored, m) : null;
@@ -770,7 +770,8 @@ App.views = (() => {
       const price = good
         ? `<span class="sp-odd"><b>${U.fmt(s.best.o)}</b><small>${esc(s.best.book.name)}</small></span><span class="tag good">cote intéressante ${U.signedPct(s.value, 0)}</span>`
         : s.best ? `<span class="sp-odd"><b>${U.fmt(s.best.o)}</b><small>${esc(s.best.book.name)}</small></span><span class="tag">pas de valeur à cette cote</span>`
-        : `<span class="sp-odd"><b>${U.fmt(s.target)}</b><small>cote à viser</small></span>${s.est ? `<span class="tag">chez un bookmaker français ≈ ${U.fmt(s.est)} (estimé)</span>` : ''}`;
+        : s.est ? `<span class="sp-odd est"><b>≈ ${U.fmt(s.est)}</b><small>cote estimée</small></span><span class="tag">rentable dès ${U.fmt(s.target)}</span>`
+        : `<span class="sp-odd"><b>${U.fmt(s.target)}</b><small>cote à viser</small></span>`;
       return `<div class="spot${good ? ' good' : ''}${s.hist && s.hist.m >= 2 ? ' hot' : ''}">
         <div class="sp-main">
           <span class="sp-cat">${esc(s.cat)}${s.hist && s.hist.m >= 2 ? ' · aime ce match' : ''}</span>

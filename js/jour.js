@@ -246,7 +246,7 @@
       if (pb) {
         e.preventDefault(); e.stopPropagation();
         const x = playMap[+pb.dataset.play];
-        if (x) App.playBet({ sid: x.sid, matchId: x.m.id, spot: { id: x.t.id, l: x.t.l, s: x.t.s, side: x.t.side }, label: x.t.l, match: `${x.H.name} – ${x.A.name}`, odds: x.t.o || x.t.f, f: x.t.f, p: x.t.p, stake: x.st8 ? x.st8.k : 1, kickoff: x.m.kickoff, cat: x.t.c, top: !!x.t.top, watch: !x.t.top && !!(x.t.w || x.t.watch) });
+        if (x) App.playBet({ sid: x.sid, matchId: x.m.id, spot: { id: x.t.id, l: x.t.l, s: x.t.s, side: x.t.side }, label: x.t.l, match: `${x.H.name} – ${x.A.name}`, odds: x.t.o || x.t.e || x.t.f, f: x.t.f, p: x.t.p, stake: x.st8 ? x.st8.k : 1, kickoff: x.m.kickoff, cat: x.t.c, top: !!x.t.top, watch: !x.t.top && !!(x.t.w || x.t.watch) });
         return;
       }
       const rb = e.target.closest('[data-rem-tk]');
