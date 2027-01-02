@@ -203,6 +203,86 @@
       </tbody></table></section>`;
   }
 
+  // ---------- Objectifs du mois ----------
+  // Gardés par enveloppe et par mois (AAAA-MM) : un mois sans objectif reprend le dernier fixé avant lui.
+  const ym = t => day(t).slice(0, 7);
+  const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  const ymName = k => `${MONTHS[+k.slice(5, 7) - 1]} ${k.slice(0, 4)}`;
+  const MSHORT = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const ymShort = k => MSHORT[+k.slice(5, 7) - 1];
+  function goalOf(rollId, k) {
+    const G = (App.store.settings().goals || {})[rollId] || {};
+    const ks = Object.keys(G).filter(x => x <= k).sort();
+    return ks.length ? G[ks[ks.length - 1]] : null;
+  }
+  function saveGoal(rollId, k, v) {
+    const all = { ...(App.store.settings().goals || {}) };
+    all[rollId] = { ...(all[rollId] || {}), [k]: v };
+    App.store.setSettings({ goals: all });
+  }
+  function goalCard(R0, S0, now) {
+    const R = S0.R, k = ym(now), g = goalOf(R0.id, k);
+    const inM = S0.real.filter(b => ym(b.settledAt || b.created) === k);
+    const pnl = inM.reduce((t, b) => t + profit(b), 0), st = inM.reduce((t, b) => t + b.stake, 0);
+    const d = new Date(day(now) + 'T12:00:00'), dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), dNow = d.getDate(), left = dim - dNow;
+    // Jours du mois : bénéfice de chaque jour.
+    const byDay = {};
+    for (const b of inM) { const x = day(b.settledAt || b.created); const o = byDay[x] || (byDay[x] = { n: 0, pnl: 0 }); o.n++; o.pnl += profit(b); }
+    const maxAbs = Math.max(1, ...Object.values(byDay).map(x => Math.abs(x.pnl)));
+    const first = (new Date(d.getFullYear(), d.getMonth(), 1).getDay() + 6) % 7;
+    const cells = [];
+    for (let i = 0; i < first; i++) cells.push('<i class="gl-c gl-e"></i>');
+    for (let i = 1; i <= dim; i++) {
+      const key = `${k}-${String(i).padStart(2, '0')}`, x = byDay[key];
+      const a = x ? Math.max(0.25, Math.abs(x.pnl) / maxAbs) : 0;
+      cells.push(`<i class="gl-c${x ? (x.pnl > 0 ? ' up' : x.pnl < 0 ? ' down' : ' eq') : ''}${i === dNow ? ' now' : ''}${i > dNow ? ' fut' : ''}" style="--a:${a.toFixed(2)}" title="${i} ${MONTHS[d.getMonth()]} : ${x ? `${x.n} pari${x.n > 1 ? 's' : ''}, ${U.signedMoney(x.pnl)}` : 'aucun pari réglé'}">${i}</i>`);
+    }
+    const days = Object.entries(byDay).sort((a, b) => b[1].pnl - a[1].pnl);
+    const bestD = days[0] && days[0][1].pnl > 0 ? days[0] : null, worstD = days.length && days[days.length - 1][1].pnl < 0 ? days[days.length - 1] : null;
+    const dName = x => `${+x[0].slice(8)} ${MONTHS[d.getMonth()]}`;
+    const sp = {};
+    for (const b of inM) { const kk = b.sids && b.sids.length > 1 ? '🔀 Combiné' : `${ICON[b.sid] || '🎟'} ${(App.sportList.find(s => s.id === b.sid) || {}).name || 'Autre'}`; sp[kk] = (sp[kk] || 0) + profit(b); }
+    const bestS = Object.entries(sp).sort((a, b) => b[1] - a[1])[0];
+    // Historique des 6 derniers mois.
+    const hist = [];
+    for (let i = 5; i >= 0; i--) {
+      const dd = new Date(d.getFullYear(), d.getMonth() - i, 15), kk = `${dd.getFullYear()}-${String(dd.getMonth() + 1).padStart(2, '0')}`;
+      const bs = S0.real.filter(b => ym(b.settledAt || b.created) === kk), gg = goalOf(R0.id, kk);
+      hist.push({ k: kk, n: bs.length, pnl: bs.reduce((t, b) => t + profit(b), 0), g: gg });
+    }
+    const hMax = Math.max(1, ...hist.map(x => Math.abs(x.pnl)), ...hist.map(x => (x.g && x.g.gain) || 0));
+    const histHtml = hist.some(x => x.n) ? `<div class="gl-hw"><small class="gl-lg">6 derniers mois · le trait = l’objectif</small><div class="gl-h">${hist.map(x => { const ok = x.g && x.g.gain > 0 && x.n && (x.k < k || x.pnl >= x.g.gain) ? x.pnl >= x.g.gain : null; return `<div class="gl-m${x.k === k ? ' cur' : ''}" title="${ymName(x.k)} : ${x.n} pari${x.n > 1 ? 's' : ''}, ${U.signedMoney(x.pnl)}${x.g && x.g.gain ? ` (objectif ${U.money(x.g.gain)})` : ''}">
+        <span class="gl-bar">${x.n ? `<i class="${x.pnl >= 0 ? 'up' : 'down'}" style="--h:${Math.round(Math.abs(x.pnl) / hMax * 100)}%"></i>` : ''}${x.g && x.g.gain ? `<em style="--h:${Math.round(x.g.gain / hMax * 100)}%"></em>` : ''}</span>
+        <b class="${x.pnl > 0 ? 'up' : x.pnl < 0 ? 'down' : ''}">${x.n ? U.signedMoney(Math.round(x.pnl)).replace(',00', '') : '–'}</b><small>${ymShort(x.k)}${ok === true ? ' ✓' : ok === false ? ' ✕' : ''}</small></div>`; }).join('')}</div></div>` : '';
+    const form = `<form id="cng" class="mp-fg gl-f"><label>Gain visé ce mois (€)<input name="gain" inputmode="decimal" placeholder="${esc(U.fmt(Math.round(R.cap * 0.05)))}" value="${g && g.gain ? esc(U.fmt(g.gain)) : ''}"></label>
+        <label>Rendement visé (%)<input name="yield" inputmode="decimal" placeholder="5" value="${g && g.yield ? esc(U.fmt(g.yield)) : ''}"></label><button class="btn" type="submit">Enregistrer</button></form>`;
+    if (!g || !(g.gain > 0)) {
+      return `<section class="card pad gl"><div class="sim-head"><h3>🎯 Objectifs de ${ymName(k)}</h3><span class="tag">${left} jour${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''}</span></div>
+        <p class="mute">Fixe un gain à viser pour le mois : le carnet suit ta progression jour par jour et garde l'historique. Raisonnable : 3 à 5 % de ton enveloppe (${U.money(R.cap * 0.03)} à ${U.money(R.cap * 0.05)}).</p>
+        ${form}<div class="gl-2"><div class="gl-cal">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<b>${x}</b>`).join('')}${cells.join('')}</div>${histHtml}</div></section>`;
+    }
+    const frac = pnl / g.gain, pace = dNow ? pnl / dNow * dim : 0;
+    const y = st ? pnl / st : null;
+    const early = dNow < 7;
+    const state = pnl >= g.gain ? ['ok', '✓ Objectif atteint'] : pnl < 0 ? ['ko', 'En négatif ce mois'] : early ? ['on', 'Début de mois'] : pace >= g.gain ? ['on', 'En avance sur l’objectif'] : ['mid', 'Un peu en retard'];
+    return `<section class="card pad gl"><div class="sim-head"><h3>🎯 Objectifs de ${ymName(k)}</h3><span class="tag gl-s ${state[0]}">${state[1]}</span></div>
+      <div class="gl-top"><div class="gl-big"><small>Gagné ce mois</small><b class="${pnl > 0 ? 'up' : pnl < 0 ? 'down' : ''}">${U.signedMoney(pnl)}</b><span>sur ${U.money(g.gain)} visés</span></div>
+        <div class="gl-prog"><span class="gl-g"><i class="${pnl >= 0 ? 'up' : 'down'}" style="width:${Math.round(Math.min(1, Math.abs(frac)) * 100)}%"></i><em style="left:${Math.round(dNow / dim * 100)}%" title="Où tu devrais être aujourd'hui pour tenir le rythme"></em></span>
+          <small>${pnl >= g.gain ? `Dépassé de ${U.money(pnl - g.gain)}. Bravo : garde les mêmes mises, ne relâche pas tes règles.` : `Reste ${U.money(g.gain - pnl)} en ${left} jour${left > 1 ? 's' : ''} ${early ? '' : ` · au rythme actuel : ${U.signedMoney(pace)} à la fin du mois`}`}</small></div></div>
+      <div class="cn-kpis gl-k">
+        ${kpi(`${inM.length}`, 'paris réglés ce mois')}
+        ${kpi(y == null ? '–' : U.signedPct(y, 1), g.yield ? `rendement (visé ${U.fmt(g.yield)} %)` : 'rendement du mois', y == null ? '' : g.yield ? (y * 100 >= g.yield ? 'up' : 'down') : y >= 0 ? 'up' : 'down')}
+        ${kpi(bestD ? U.signedMoney(bestD[1].pnl) : '–', bestD ? `meilleur jour (${dName(bestD)})` : 'meilleur jour', bestD ? 'up' : '')}
+        ${kpi(worstD ? U.signedMoney(worstD[1].pnl) : '–', worstD ? `pire jour (${dName(worstD)})` : 'pire jour', worstD ? 'down' : '')}
+        ${kpi(bestS && bestS[1] > 0 ? esc(bestS[0]) : '–', bestS && bestS[1] > 0 ? `sport qui rapporte le plus (${U.signedMoney(bestS[1])})` : 'sport qui rapporte le plus')}
+        ${kpi(inM.length ? U.pct(inM.filter(b => b.status === 'won').length / inM.length, 0) : '–', 'réussite du mois')}
+      </div>
+      ${state[0] === 'ko' || state[0] === 'mid' ? '<p class="sp-note">Ne monte pas tes mises pour rattraper l’objectif : il se juge sur plusieurs mois, pas sur quelques jours.</p>' : ''}
+      <div class="gl-2"><div class="gl-cal">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<b>${x}</b>`).join('')}${cells.join('')}</div>${histHtml}</div>
+      <details class="gl-e2"><summary>Modifier l’objectif</summary>${form}</details></section>`;
+  }
+  const kpi = (v, l, cls = '') => `<div class="cn-k ${cls}"><b>${v}</b><small>${l}</small></div>`;
+
   App.views.carnet = el => {
     const now = Date.now();
     settle(now);
@@ -258,7 +338,6 @@
         ${m ? `<a class="mb-a" href="#/match/${esc(m.id)}" aria-label="Voir le match"></a>` : ''}</div>`;
     };
     const sec = (t, list, sub2) => list.length ? `<div class="sec-h"><h2>${t}</h2><span>${sub2}</span></div><div class="mb-list">${list.map(card).join('')}</div>` : '';
-    const kpi = (v, l, cls = '') => `<div class="cn-k ${cls}"><b>${v}</b><small>${l}</small></div>`;
     const yieldV = S0.staked ? S0.pnl / S0.staked : null;
     const curveLabels = [[0, 'départ'], [S0.curve.length - 1, 'aujourd\'hui']];
 
@@ -279,6 +358,7 @@
         ${kpi(U.money(unitE), `ta mise de base (${U.fmt(R.unit)} %)`)}
         ${kpi(`${today}/${R.maxDay}`, 'paris aujourd\'hui', today > R.maxDay ? 'down' : '')}
       </div>
+      ${goalCard(R0, S0, now)}
       ${S0.curve.length > 2 ? `<section class="card pad"><div class="sim-head"><h3>Évolution de l'enveloppe</h3><span class="tag">après chaque pari réglé</span></div>${App.charts.lines([{ pts: S0.curve, color: S0.bal >= R.cap ? '#2fd27a' : '#e5484d', label: 'Solde', tipLabel: 'Solde' }], { h: 190, area: 1, fmt: 'money', zero: R.cap, xname: 'Pari', xlabels: curveLabels, label: 'Solde de l\'enveloppe', yfmt: v => U.fmt(v, 0) + ' €' })}</section>` : ''}
       ${withF.length >= 3 ? `<section class="card pad cn-clv"><h3>Ta cote par rapport à la « cote à viser »</h3>
         <div class="cn-2"><div class="up"><b>${above.length}</b><small>paris joués à la cote à viser ou mieux</small><em>rendement ${sub(above)}</em></div>
@@ -348,6 +428,14 @@
       const sids = [...f.querySelectorAll('[name=sids]:checked')].map(x => x.value);
       App.store.addBet({ match: f.match.value.trim(), pick: f.pick.value.trim(), odds: o, stake: st, sid: sids[0], ...(sids.length > 1 ? { sids } : {}), book: f.book.value, ...(R0.id !== 'main' ? { roll: R0.id } : {}) });
       App.render();
+    });
+    const fg = el.querySelector('#cng');
+    App.onForm(fg, e => {
+      e.preventDefault();
+      const gain = fg.gain.value.trim() ? U.num(fg.gain.value) : 0, yl = fg.yield.value.trim() ? U.num(fg.yield.value) : 0;
+      if (!(gain >= 0) || !(yl >= 0 && yl <= 100)) { App.toast('Valeurs invalides.'); return; }
+      saveGoal(R0.id, ym(now), { gain, yield: yl });
+      App.toast(gain ? 'Objectif du mois enregistré' : 'Objectif retiré'); App.render();
     });
     const fr = el.querySelector('#cnr');
     App.onForm(fr, e => {
