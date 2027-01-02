@@ -2089,3 +2089,13 @@ body.has-live::after { content: ''; position: fixed; inset: 0; pointer-events: n
 .mv-l li { display: grid; grid-template-columns: 110px auto 1fr auto; gap: 12px; align-items: center; padding: 8px 10px; border-radius: 10px; background: rgb(255 255 255 / .03); font-size: 14px; }
 .mv-l .mb-x { position: static; }
 @media (max-width: 700px) { .mv-f { grid-template-columns: 1fr 1fr; } .mv-t { grid-column: 1 / -1; justify-self: start; } .mv-l li { grid-template-columns: auto 1fr auto; } .mv-l li > span:nth-child(3) { display: none; } }
+
+.gl-f { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; }
+.gl-q { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.gl-q .chip { padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line); background: rgb(255 255 255 / .04); color: var(--ink2); font: inherit; font-size: 13px; cursor: pointer; }
+.gl-q .chip.on, .gl-q .chip:hover { color: var(--ink); border-color: var(--ink2); }
+.gl-past { display: grid; gap: 4px; margin-top: 14px; }
+.gl-pi { display: grid; grid-template-columns: 20px 1fr auto auto; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 10px; background: rgb(255 255 255 / .03); font-size: 13px; }
+.gl-pi.ok > span:first-child { color: #2fd27a; font-weight: 800; } .gl-pi.ko > span:first-child { color: #ff6b6b; font-weight: 800; }
+.gl-pi small { color: var(--ink2); }
+@media (max-width: 700px) { .gl-f { grid-template-columns: 1fr 1fr; } }
