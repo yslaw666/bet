@@ -39,7 +39,7 @@ App.spots = (() => {
         const raw = x.r != null ? x.r : x.p;
         if (raw == null) continue;
         const ok = judge(x, sc, scored, m);
-        if (ok != null) items.push({ t: m.kickoff, c: x.c, r: raw, ok, live: !(pr.spBf || pr.bf) });
+        if (ok != null) items.push({ t: m.kickoff, c: x.c, r: raw, ok, live: !(pr.spBf || pr.bf), w: !!x.w, p: x.p0 != null ? x.p0 : x.p });
       }
     }
     items.sort((a, b) => a.t - b.t);
@@ -80,7 +80,25 @@ App.spots = (() => {
     deltaCache.set(key, out);
     return out;
   }
-  const resetCalib = () => { calBust++; calCache = null; deltaCache.clear(); };
+  // Effet de sélection : le pari « à surveiller » est le meilleur parmi des dizaines de paris du match, donc souvent
+  // celui que nos chiffres surestiment le plus. On mesure l'écart entre la chance affichée et la réussite réelle
+  // des paris « à surveiller » déjà joués (avant ce match), et on le retire, moins quand il y en a peu.
+  // Testé sur les paris passés (correction connue le jour du match) : utile au hockey seulement ; ailleurs les % étaient déjà justes.
+  const SEL_K = 100, SEL_SPORTS = new Set(['hockey']), selCache = new Map();
+  function selPen(before = Date.now(), cat = null) {
+    const day = Math.floor(before / 864e5), key = S().id + '|' + (P().updated || 0) + '|' + calBust + '|' + day + '|' + cat;
+    if (selCache.has(key)) return selCache.get(key);
+    const all = calItems().filter(x => x.w && x.p != null && x.t < day * 864e5 && (!cat || x.c === cat)), lv = all.filter(x => x.live);
+    const l = lv.length >= CAL_MIN * 3 ? lv : all;
+    let d = 0;
+    if (l.length >= CAL_MIN && !App.spotsNoSel) {
+      const n = l.length, rate = l.filter(x => x.ok).length / n, ann = l.reduce((t, x) => t + x.p, 0) / n;
+      d = Math.min(0, logit(clip(rate)) - logit(clip(ann))) * n / (n + SEL_K);
+    }
+    selCache.set(key, d);
+    return d;
+  }
+  const resetCalib = () => { selCache.clear(); calBust++; calCache = null; deltaCache.clear(); };
   const corrected = (cal, cat, p) => {
     const c = cal && cal[cat];
     if (!c || App.spotsNoCal) return p;
@@ -204,6 +222,8 @@ App.spots = (() => {
     if (!(o.p > 0.001)) return;
     o.raw = o.p;
     if (!o.noProb) o.p = corrected(cal, o.cat, o.p);
+    const sd = m && !o.noProb && SEL_SPORTS.has(S().id) ? selPen(m.kickoff) : 0;
+    o.pSel = !sd ? o.p : sig(logit(clip(o.p)) + sd);
     // Mauvais type de pari : réussite réelle bien en dessous de ce qu'on annonçait, sur assez de paris.
     const cc = cal && cal[o.cat];
     if (cc && cc.n >= 60 && cc.rate < cc.ann - 0.08) o.weak = true;
@@ -277,10 +297,15 @@ App.spots = (() => {
         : s.p >= 0.6 && s.agree != null && s.agree >= 0.65 && s.ev.length >= 2 && s.ev.every(e => e.n && e.k / e.n >= 0.5));
     // Sans vraie cote, il faut une cote probable tirée du marché (pas de nos seules stats) qui atteigne la cote à viser :
     // sinon le pari est introuvable au bon prix chez un bookmaker français. Ces paris-là passent « à surveiller ».
-    const reachable = s => s.est && !s.estSelf && s.est >= s.target;
+    // Chance une fois l'effet de sélection retiré : c'est elle qui fixe la cote à viser des paris choisis sur les stats.
+    const selTarget = s => (s.pSel != null && s.pSel < s.p ? Math.round(MARGIN * 100 / s.pSel) / 100 : s.target);
+    const reachable = s => s.est && !s.estSelf && s.est >= selTarget(s);
     const top = pick.filter(priced).sort((a, b) => b.value - a.value)[0] || pick.find(s => byStats(s) && reachable(s)) || null;
     const watch = top ? null : pick.find(byStats) || null;
     const first = top || watch;
+    if (first && !first.best && first.pSel != null && first.pSel < first.p) {
+      first.p0 = first.p; first.target = selTarget(first); first.p = first.pSel; first.fair = 1 / first.p;
+    }
     if (first) { pick.splice(pick.indexOf(first), 1); pick.unshift(first); if (top) top.top = true; else watch.watch = true; }
     return { list: pick, top, watch };
   }
@@ -908,6 +933,7 @@ App.spots = (() => {
     ...(s.hist && s.hist.m >= 2 ? { hot: 1 } : {}),
     ...(s.top ? { top: 1 } : {}),
     ...(s.watch ? { w: 1 } : {}),
+    ...(s.p0 != null ? { p0: Math.round(s.p0 * 1000) / 1000 } : {}),
   }));
   // Cote retenue pour le bilan : seulement une vraie cote de bookmaker (la cote à viser gonflait le rapport).
   const priceOf = s => s.o || null;
@@ -932,5 +958,5 @@ App.spots = (() => {
     return out.sort((a, b) => a.m.kickoff - b.m.kickoff);
   }
 
-  return { build, VALUE, TOP_VALUE, bookFor, judge, record, priceOf, samePlayer, results, scoredOf, PLAYER, calib, resetCalib, SPV, stale };
+  return { build, VALUE, TOP_VALUE, bookFor, judge, record, priceOf, samePlayer, results, scoredOf, PLAYER, calib, resetCalib, selPen, SPV, stale };
 })();
