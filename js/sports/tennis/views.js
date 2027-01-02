@@ -152,6 +152,9 @@
         <div class="split-k"><span>${esc(H.nick || H.name)} prend un set : <b class="ink">${U.pct(an.oneSet.h, 0)}</b></span><span>${esc(A.nick || A.name)} : <b class="ink">${U.pct(an.oneSet.a, 0)}</b></span></div>
       </section>` : ''}
     </div>
+    ${m.mo ? `<section class="card pad"><div class="sim-head"><h3>💰 Cotes vainqueur</h3><span class="tag">meilleure cote relevée</span></div>
+      <div class="split-k"><span>${badge(H)} ${esc(H.nick || H.name)} : <b class="ink">${U.fmt(m.mo[0])}</b> <small class="mute">${esc(m.mo[2] || '')}</small></span>
+      <span>${esc(A.nick || A.name)} ${badge(A)} : <b class="ink">${U.fmt(m.mo[1])}</b> <small class="mute">${esc(m.mo[3] || '')}</small></span></div></section>` : ''}
     ${rndBox(m, H, A)}
     <section class="card pad duels"><div class="vs-head"><span>${badge(H)} ${esc(H.name)}</span><span>${esc(A.name)} ${badge(A)}</span></div>
       ${sect('Style de jeu', [styleRow(c0),

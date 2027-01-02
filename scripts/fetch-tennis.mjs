@@ -19,6 +19,10 @@ const PAST_DAYS = 7, NEXT_DAYS = 14;    // matchs affichés sur le site
 const BILAN_DAYS = 60;                  // matchs passés gardés pour la page Bilan
 const PHOTO_CHECKS = 80;                // photos de joueurs vérifiées par passage
 const log = (...a) => console.log(...a);
+// Cotes (The Odds API, vainqueur du match) : seulement les tournois qu'elle couvre (surtout Grand Chelem et Masters).
+// Crédits partagés avec le foot et le basket : relevé toutes les 6 h au plus, et jamais sous la réserve.
+const ODDS_KEY = process.env.ODDS_API_KEY;
+const ODDS_EVERY_MS = 6 * 3600e3, ODDS_RESERVE = 80;
 const errors = [];
 const alerts = [];
 const DAY = 864e5;
@@ -110,6 +114,12 @@ async function main() {
   }
   if (!all.length) throw new Error('aucun match de tennis reçu');
   all.sort((a, b) => a.d - b.d);
+  // Format : ESPN annonce désormais 5 sets partout. En simple, seuls les hommes en Grand Chelem (hors qualifications)
+  // jouent en 3 sets gagnants ; le format réel d'un match fini (un 4e ou 5e set) a le dernier mot.
+  for (const m of all) {
+    const five = tourns[m.lg] && tourns[m.lg].slam && m.tour === 'atp' && !m.q;
+    m.bo = five || (m.sets && m.sets.length > 3) ? 5 : 3;
+  }
 
   // Conditions de jeu : la surface, et pour le dur, intérieur ou extérieur.
   // Catégorie d'un tournoi : Grand Chelem, Masters (tableau d'au moins 56 joueurs), Masters de fin d'année, ou ATP/WTA 250-500.
@@ -276,13 +286,38 @@ async function main() {
   for (const p of [...need]) {
     for (const l of (stats.get(p) || { last: [] }).last) leagueIds.add(l[4]);
   }
-  for (const id of need) {
-    if (photos[id] != null || checks >= PHOTO_CHECKS) continue;
+  // ESPN ajoute des photos au fil du temps : un joueur sans photo est revérifié chaque semaine,
+  // en commençant par ceux des prochains matchs.
+  const photoNo = { ...((prev && prev.photoNo) || {}) }, today = Math.floor(now / DAY);
+  const soonIds = new Set(matches.filter(m => m.status === 'upcoming').flatMap(m => [m.home, m.away]));
+  const toCheck = [...need].filter(id => photos[id] !== 1 && (photos[id] == null || today - (photoNo[id] || 0) >= 7))
+    .sort((a, b) => (soonIds.has(b) ? 1 : 0) - (soonIds.has(a) ? 1 : 0));
+  for (const id of toCheck) {
+    if (checks >= PHOTO_CHECKS) break;
     checks++;
     try {
       const r = await fetch(`https://a.espncdn.com/i/headshots/tennis/players/full/${id}.png`, { method: 'HEAD', signal: AbortSignal.timeout(10e3) });
       photos[id] = r.ok ? 1 : 0;
+      if (r.ok) delete photoNo[id]; else photoNo[id] = today;
     } catch { /* on réessaiera */ }
+  }
+  // Sans photo ESPN : on cherche le joueur sur TheSportsDB (joueurs des prochains matchs, quelques-uns par passage,
+  // chacun au plus une fois par mois).
+  const tsdbPh = { ...((prev && prev.tsdbPh) || {}) };
+  let tsdbN = 0;
+  for (const id of soonIds) {
+    if (tsdbN >= 12 || photos[id] !== 0 || !players[id]) continue;
+    const c = tsdbPh[id];
+    if (c && (c[0] || today - c[1] < 30)) continue;
+    tsdbN++;
+    try {
+      const r = await fetch(`https://www.thesportsdb.com/api/v1/json/123/searchplayers.php?p=${encodeURIComponent(players[id].name)}`, { signal: AbortSignal.timeout(10e3) });
+      const j = r.ok ? await r.json() : null;
+      const pl = ((j && (j.player || j.players)) || []).find(x => /tennis/i.test(x.strSport || '') && samePl(x.strPlayer, players[id].name));
+      const img = pl && (pl.strCutout || pl.strThumb || pl.strRender);
+      tsdbPh[id] = [img || '', today];
+    } catch { /* on réessaiera */ }
+    await new Promise(res => setTimeout(res, 1500));
   }
   const teams = {};
   for (const id of need) {
@@ -293,7 +328,7 @@ async function main() {
     const rk = rankings[p.tour].indexOf(id);
     teams[id] = {
       ...p,
-      crest: photos[id] ? `https://a.espncdn.com/i/headshots/tennis/players/full/${id}.png` : p.flag || null,
+      crest: photos[id] ? `https://a.espncdn.com/i/headshots/tennis/players/full/${id}.png` : (tsdbPh[id] && tsdbPh[id][0]) || p.flag || null,
       elo: e ? Math.round(e.elo) : null,
       es: e ? { hard: Math.round(e.s.hard.elo), clay: Math.round(e.s.clay.elo), grass: Math.round(e.s.grass.elo), n: [e.s.hard.n, e.s.clay.n, e.s.grass.n] } : null,
       rank: rk >= 0 ? rk + 1 : null, n: e ? e.n : 0, lastPlay: lastPlay.get(id) || null,
@@ -333,10 +368,11 @@ async function main() {
 
   const data = {
     demo: false, sport: 'tennis', updated: now, alerts, errors,
-    leagues, teams, names, profOf, matches, bilan, h2h, preds, rankings, matrix, photos,
+    leagues, teams, names, profOf, matches, bilan, h2h, preds, rankings, matrix, photos, photoNo, tsdbPh,
     nextEvents: nextEv.sort((a, b) => a.d - b.d).slice(0, 8),
     counts: { matches: fin.length, players: st.pl.size },
   };
+  try { data.oddsT = await tennisOdds(matches, teams, prev, now); } catch (e) { errors.push(`Cotes tennis : ${e.message}`); }
   // Paris à repérer (sets) : enregistrés avant chaque match, recalculés une fois pour les matchs récents.
   // Ceux déjà calculés sont repris des pronostics précédents.
   for (const id in preds) { const o = oldPreds[id]; if (o && o.sp && !preds[id].sp && preds[id] !== o) { preds[id].sp = o.sp; if (o.spBf) preds[id].spBf = 1; } }
@@ -350,3 +386,54 @@ async function main() {
 }
 
 main().catch(e => { console.error(e); process.exit(1); });
+
+// Nom de famille simplifié, pour rattacher les joueurs de The Odds API à ceux d'ESPN.
+const normName = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]/g, ' ').trim();
+const lastOf = x => { const w = normName(x).split(/\s+/).filter(Boolean); return w[w.length - 1] || ''; };
+const samePl = (a, b) => { const A = normName(a), B = normName(b); return A === B || (lastOf(a) === lastOf(b) && A[0] === B[0]); };
+
+async function tennisOdds(matches, teams, prev, now) {
+  const st = { keys: [], keysAt: 0, fetched: {}, remaining: null, mo: {}, ...((prev && prev.oddsT) || {}) };
+  st.fetched = { ...(st.fetched || {}) };
+  // Cotes déjà relevées : gardées pour les matchs encore à venir.
+  const mo = {};
+  for (const m of matches) if (m.status === 'upcoming' && st.mo && st.mo[m.id]) { m.mo = st.mo[m.id]; mo[m.id] = st.mo[m.id]; }
+  st.mo = mo;
+  if (!ODDS_KEY) { log('ODDS_API_KEY absente : pas de cotes tennis.'); return st; }
+  try { const f = JSON.parse(await readFile(new URL('football.json', OUT_DIR), 'utf8')); if (Number.isFinite(f.oddsRemaining)) st.remaining = f.oddsRemaining; } catch { /* pas de foot local */ }
+  const q = `apiKey=${encodeURIComponent(ODDS_KEY)}`;
+  if (!st.keysAt || now - st.keysAt > 6 * 3600e3) {
+    const r = await fetch(`https://api.the-odds-api.com/v4/sports/?${q}`); // gratuit : compétitions ouvertes
+    if (!r.ok) throw new Error(`liste ${r.status}`);
+    st.keys = (await r.json()).filter(x => /^tennis_/.test(x.key) && x.active && !x.has_outrights).map(x => x.key);
+    st.keysAt = now;
+    log(`Cotes tennis : tournois couverts ${st.keys.join(', ') || 'aucun en ce moment'}`);
+  }
+  const up = matches.filter(m => m.status === 'upcoming' && m.kickoff > now && m.kickoff < now + NEXT_DAYS * DAY && teams[m.home] && teams[m.away]);
+  if (!up.length) return st;
+  for (const key of st.keys) {
+    if (st.fetched[key] && now - st.fetched[key] < ODDS_EVERY_MS) continue;
+    if (st.remaining != null && st.remaining < ODDS_RESERVE) { log('Cotes tennis : non relevées (crédits gardés pour le football)'); break; }
+    const r = await fetch(`https://api.the-odds-api.com/v4/sports/${key}/odds/?${q}&regions=eu&markets=h2h&oddsFormat=decimal&dateFormat=iso`);
+    if (!r.ok) { errors.push(`Cotes tennis ${key} : ${r.status}`); continue; }
+    const left = Number(r.headers.get('x-requests-remaining')); if (Number.isFinite(left)) st.remaining = left;
+    st.fetched[key] = now;
+    let n = 0; const events = await r.json();
+    for (const ev of events || []) {
+      const t = Date.parse(ev.commence_time);
+      const m = up.find(x => Math.abs(x.kickoff - t) < 36 * 3600e3 && ((samePl(teams[x.home].name, ev.home_team) && samePl(teams[x.away].name, ev.away_team)) || (samePl(teams[x.home].name, ev.away_team) && samePl(teams[x.away].name, ev.home_team))));
+      if (!m) continue;
+      // Meilleure cote de chaque joueur, et le bookmaker (les français d'abord à cote égale).
+      let bh = null, ba = null;
+      for (const b of ev.bookmakers || []) for (const mk of b.markets || []) if (mk.key === 'h2h') for (const o of mk.outcomes || []) {
+        const isH = samePl(teams[m.home].name, o.name), isA = samePl(teams[m.away].name, o.name);
+        const fr = /\(FR\)|winamax|betclic|unibet|pmu/i.test(b.title);
+        if (isH && (!bh || o.price > bh[0] || (o.price === bh[0] && fr))) bh = [o.price, b.title];
+        if (isA && (!ba || o.price > ba[0] || (o.price === ba[0] && fr))) ba = [o.price, b.title];
+      }
+      if (bh && ba) { m.mo = [bh[0], ba[0], bh[1], ba[1]]; st.mo[m.id] = m.mo; n++; }
+    }
+    log(`Cotes tennis ${key} : ${n} match(s) rattaché(s) sur ${(events || []).length} (crédits restants : ${st.remaining})`);
+  }
+  return st;
+}

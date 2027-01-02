@@ -210,6 +210,18 @@ App.spots = (() => {
   }
   // Cote probable chez un bookmaker français (Winamax, Betclic…) : leur marge grossit sur les paris très probables
   // (ex. 1,5 but à ~78 % payé 1,12). Estimation, pas une cote relevée.
+  // Chance du marché pour un pari de sets au tennis, d'après les cotes du vainqueur (marge retirée).
+  // On cherche la chance de gagner un set qui donne cette chance de gagner le match (sets indépendants).
+  function tennisQ(m, id) {
+    const [oh, oa] = m.mo; if (!(oh > 1 && oa > 1)) return null;
+    const qh = (1 / oh) / (1 / oh + 1 / oa), five = m.bo === 5;
+    const win = s => (five ? s * s * s * (10 - 15 * s + 6 * s * s) : s * s * (3 - 2 * s));
+    let lo = 0, hi = 1; for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (win(mid) < qh) lo = mid; else hi = mid; }
+    const s = (lo + hi) / 2, need = five ? 3 : 2;
+    if (id === 'set:h') return 1 - Math.pow(1 - s, need);
+    if (id === 'set:a') return 1 - Math.pow(s, need);
+    return null;
+  }
   const estFR = q => Math.max(1.01, Math.round(100 / (q * (1.05 + 0.3 * Math.max(0, q - 0.5)))) / 100);
 
   // Poids du bookmaker quand on mélange sa chance et la nôtre : plus fort sur les marchés à deux issues
@@ -239,6 +251,10 @@ App.spots = (() => {
         const q = o.mq != null ? o.mq : impliedQ(m, o.id);
         const sc = o.id.startsWith('sc:');
         if (q > 0.01 && q < 0.99) { const w = sc ? MKT_W1 : MKT_W; o.mkt = q; o.p = (1 - w) * o.p + w * q; o.est = sc ? Math.max(1.01, Math.round(100 / (q * 1.2)) / 100) : estFR(q); }
+      } else if (!o.noProb && S().id === 'tennis' && m && m.mo) {
+        // Tennis : cote du vainqueur du match (The Odds API) → chance du marché de gagner un set, puis au moins un set.
+        const q = tennisQ(m, o.id);
+        if (q > 0.01 && q < 0.99) { o.mkt = q; o.p = (1 - MKT_W) * o.p + MKT_W * q; o.est = estFR(q); }
       }
       if (!best && !o.est && !o.noProb && (S().id === 'basket' || S().id === 'rugby' || S().id === 'tennis' || S().id === 'hockey')) {
         // Basket et rugby : pas de cote pour ce pari. Cote probable chez un bookmaker français d'après notre chance
@@ -652,7 +668,7 @@ App.spots = (() => {
     const { list, top } = finish(out);
     const prof = [['Set gagné', `${U.pct(an.s, 0)} – ${U.pct(1 - an.s, 0)}`], [`En ${full} sets`, U.pct(an.full, 0)]];
     if (hh.length) prof.push(['Face-à-face', `${hh.filter(x => x.gf > x.ga).length}–${hh.filter(x => x.ga > x.gf).length}`]);
-    return { list, top, H, A, an, prof, faces: [], note: 'Pas de cotes de bookmaker pour le tennis sur le site : compare toi-même avec la « cote à viser ».' };
+    return { list, top, H, A, an, prof, faces: [], note: m.mo ? 'Cotes des sets estimées d’après la cote du vainqueur chez les bookmakers : vérifie chez le tien, joue à partir de la « cote à viser ».' : 'Pas encore de cote de bookmaker pour ce match : compare toi-même avec la « cote à viser ».' };
   }
 
   // ---------- Volley : sets (3, 4 ou 5), handicaps de sets, score exact ----------
