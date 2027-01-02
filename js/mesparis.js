@@ -172,22 +172,29 @@
 
   function rules() { return activeRoll(); }
   // État de l'enveloppe : solde, plus haut, pire baisse, série en cours.
+  // Dépôts et retraits de l'enveloppe : changent le solde, pas le bénéfice ni le rendement.
+  const movesOf = rollId => (App.store.settings().moves || []).filter(m => (m.roll || 'main') === rollId).sort((a, b) => a.t - b.t);
   function stats(bets) {
-    const R = rules();
+    const R = rules(), moves = movesOf(R.id);
     const settled = bets.filter(b => b.status === 'won' || b.status === 'lost' || b.status === 'void').sort((a, b) => (a.settledAt || a.created) - (b.settledAt || b.created));
-    let bal = R.cap, peak = R.cap, dd = 0, streak = 0, sk = null, best = 0, worst = 0;
+    const ev = settled.map(b => ({ t: b.settledAt || b.created, b })).concat(moves.map(m => ({ t: m.t, m }))).sort((a, b) => a.t - b.t);
+    let bal = R.cap, perf = R.cap, peak = R.cap, dd = 0, streak = 0, sk = null, best = 0, worst = 0, net = 0;
     const curve = [R.cap];
-    for (const b of settled) {
-      bal += profit(b); curve.push(Math.round(bal * 100) / 100);
-      peak = Math.max(peak, bal); dd = Math.max(dd, (peak - bal) / peak);
+    for (const e of ev) {
+      if (e.m) { bal += e.m.amt; net += e.m.amt; curve.push(Math.round(bal * 100) / 100); continue; }
+      const b = e.b;
+      bal += profit(b); perf += profit(b); curve.push(Math.round(bal * 100) / 100);
+      // Pire baisse : mesurée sur les paris seuls (un retrait n'est pas une perte).
+      peak = Math.max(peak, perf); dd = Math.max(dd, (peak - perf) / peak);
       if (b.status !== 'void') { const w = b.status === 'won'; streak = sk === w ? streak + 1 : 1; sk = w; if (w) best = Math.max(best, streak); else worst = Math.max(worst, streak); }
     }
+    const base = R.cap + net;
     const real = settled.filter(b => b.status !== 'void');
     const staked = real.reduce((t, b) => t + b.stake, 0), pnl = real.reduce((t, b) => t + profit(b), 0);
     const won = real.filter(b => b.status === 'won').length;
     const avgO = real.length ? real.reduce((t, b) => t + b.odds, 0) / real.length : null;
     const pend = bets.filter(b => b.status === 'pending');
-    return { R, settled, real, bal, peak, dd, curve, staked, pnl, won, avgO, streak, sk, best, worst, pend,
+    return { R, moves, net, base, settled, real, bal, peak, dd, curve, staked, pnl, won, avgO, streak, sk, best, worst, pend,
       engaged: pend.reduce((t, b) => t + b.stake, 0), potential: pend.reduce((t, b) => t + b.stake * b.odds, 0) };
   }
   // Tableau « par … » : paris, réussite, misé, bénéfice, rendement.
@@ -254,11 +261,11 @@
     const histHtml = hist.some(x => x.n) ? `<div class="gl-hw"><small class="gl-lg">6 derniers mois · le trait = l’objectif</small><div class="gl-h">${hist.map(x => { const ok = x.g && x.g.gain > 0 && x.n && (x.k < k || x.pnl >= x.g.gain) ? x.pnl >= x.g.gain : null; return `<div class="gl-m${x.k === k ? ' cur' : ''}" title="${ymName(x.k)} : ${x.n} pari${x.n > 1 ? 's' : ''}, ${U.signedMoney(x.pnl)}${x.g && x.g.gain ? ` (objectif ${U.money(x.g.gain)})` : ''}">
         <span class="gl-bar">${x.n ? `<i class="${x.pnl >= 0 ? 'up' : 'down'}" style="--h:${Math.round(Math.abs(x.pnl) / hMax * 100)}%"></i>` : ''}${x.g && x.g.gain ? `<em style="--h:${Math.round(x.g.gain / hMax * 100)}%"></em>` : ''}</span>
         <b class="${x.pnl > 0 ? 'up' : x.pnl < 0 ? 'down' : ''}">${x.n ? U.signedMoney(Math.round(x.pnl)).replace(',00', '') : '–'}</b><small>${ymShort(x.k)}${ok === true ? ' ✓' : ok === false ? ' ✕' : ''}</small></div>`; }).join('')}</div></div>` : '';
-    const form = `<form id="cng" class="mp-fg gl-f"><label>Gain visé ce mois (€)<input name="gain" inputmode="decimal" placeholder="${esc(U.fmt(Math.round(R.cap * 0.05)))}" value="${g && g.gain ? esc(U.fmt(g.gain)) : ''}"></label>
+    const form = `<form id="cng" class="mp-fg gl-f"><label>Gain visé ce mois (€)<input name="gain" inputmode="decimal" placeholder="${esc(U.fmt(Math.round(Math.max(0, S0.base) * 0.05)))}" value="${g && g.gain ? esc(U.fmt(g.gain)) : ''}"></label>
         <label>Rendement visé (%)<input name="yield" inputmode="decimal" placeholder="5" value="${g && g.yield ? esc(U.fmt(g.yield)) : ''}"></label><button class="btn" type="submit">Enregistrer</button></form>`;
     if (!g || !(g.gain > 0)) {
       return `<section class="card pad gl"><div class="sim-head"><h3>🎯 Objectifs de ${ymName(k)}</h3><span class="tag">${left} jour${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''}</span></div>
-        <p class="mute">Fixe un gain à viser pour le mois : le carnet suit ta progression jour par jour et garde l'historique. Raisonnable : 3 à 5 % de ton enveloppe (${U.money(R.cap * 0.03)} à ${U.money(R.cap * 0.05)}).</p>
+        <p class="mute">Fixe un gain à viser pour le mois : le carnet suit ta progression jour par jour et garde l'historique. Raisonnable : 3 à 5 % de ton enveloppe (${U.money(S0.base * 0.03)} à ${U.money(S0.base * 0.05)}).</p>
         ${form}<div class="gl-2"><div class="gl-cal">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<b>${x}</b>`).join('')}${cells.join('')}</div>${histHtml}</div></section>`;
     }
     const frac = pnl / g.gain, pace = dNow ? pnl / dNow * dim : 0;
@@ -281,6 +288,16 @@
       <div class="gl-2"><div class="gl-cal">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<b>${x}</b>`).join('')}${cells.join('')}</div>${histHtml}</div>
       <details class="gl-e2"><summary>Modifier l’objectif</summary>${form}</details></section>`;
   }
+  function movesCard(S0) {
+    const M = S0.moves, dep = M.filter(m => m.amt > 0).reduce((t, m) => t + m.amt, 0), wd = -M.filter(m => m.amt < 0).reduce((t, m) => t + m.amt, 0);
+    return `<section class="card pad mv"><div class="sim-head"><h3>💶 Dépôts et retraits</h3><span class="tag">met à jour ta bankroll</span></div>
+      <form id="cnm" class="mv-f"><div class="mv-t" role="radiogroup" aria-label="Type"><label><input type="radio" name="kind" value="dep" checked><span>➕ Dépôt</span></label><label><input type="radio" name="kind" value="wd"><span>➖ Retrait</span></label></div>
+        <input name="amt" required inputmode="decimal" placeholder="Montant (€)" aria-label="Montant en euros"><input name="note" maxlength="40" placeholder="Note (facultatif)" aria-label="Note">
+        <input name="date" type="date" value="${day(Date.now())}" aria-label="Date"><button class="btn" type="submit">Valider</button></form>
+      <div class="mv-s"><span>Départ <b>${U.money(S0.R.cap)}</b></span><span class="up">Dépôts <b>+${U.money(dep)}</b></span><span class="down">Retraits <b>−${U.money(wd)}</b></span><span>Bénéfice des paris <b class="${S0.pnl >= 0 ? 'up' : 'down'}">${U.signedMoney(S0.pnl)}</b></span><span>Solde <b>${U.money(S0.bal)}</b></span></div>
+      ${M.length ? `<ul class="mv-l">${M.slice().reverse().map(m => `<li data-mv="${esc(m.id)}"><span class="mute">${new Date(m.t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}</span><b class="${m.amt > 0 ? 'up' : 'down'}">${m.amt > 0 ? '➕ Dépôt ' : '➖ Retrait '}${U.money(Math.abs(m.amt))}</b><span>${esc(m.note || '')}</span><button type="button" class="mb-x" aria-label="Supprimer ce mouvement">✕</button></li>`).join('')}</ul>` : '<p class="note">Un dépôt ou un retrait change ton solde et ta mise de base, sans compter comme un gain ou une perte.</p>'}
+    </section>`;
+  }
   const kpi = (v, l, cls = '') => `<div class="cn-k ${cls}"><b>${v}</b><small>${l}</small></div>`;
 
   App.views.carnet = el => {
@@ -299,14 +316,14 @@
     const live = rows.filter(r => r.b.status === 'pending' && r.m && ['live', 'ht'].includes(r.st));
     const up = rows.filter(r => r.b.status === 'pending' && !live.includes(r)).sort((a, b) => (a.b.kickoff || 0) - (b.b.kickoff || 0));
     const done = rows.filter(r => r.b.status !== 'pending').sort((a, b) => (b.b.settledAt || b.b.created) - (a.b.settledAt || a.b.created));
-    const unitE = Math.round(R.cap * R.unit) / 100;
+    const unitE = Math.round(Math.max(0, S0.base) * R.unit) / 100;
 
     // Rappels des règles.
     const today = bets.filter(b => day(b.created) === day(now)).length;
     const big = bets.filter(b => b.status === 'pending' && b.stake > unitE * 2 + 0.001);
-    const low = S0.bal <= R.cap * (1 - R.stop / 100);
+    const low = S0.base > 0 && S0.bal <= S0.base * (1 - R.stop / 100);
     const alerts = [
-      low && `🛑 Ton enveloppe a perdu ${R.stop} % ou plus (${U.money(S0.bal)} sur ${U.money(R.cap)}). Ta règle : on arrête et on fait le point avant de rejouer.`,
+      low && `🛑 Ton enveloppe a perdu ${R.stop} % ou plus (${U.money(S0.bal)} sur ${U.money(S0.base)} investis). Ta règle : on arrête et on fait le point avant de rejouer.`,
       today > R.maxDay && `✋ ${today} paris aujourd'hui : ta règle est de ${R.maxDay} au maximum.`,
       big.length && `⚠ ${big.length} pari${big.length > 1 ? 's' : ''} en cours au-dessus de 2 unités (${U.money(unitE * 2)}).`,
       S0.sk === false && S0.streak >= 4 && `🧊 ${S0.streak} paris perdus d'affilée : c'est normal de temps en temps. Garde la même mise, ne cherche pas à te refaire.`,
@@ -343,7 +360,7 @@
 
     el.innerHTML = `<section class="stad mp-h"><div class="sd-scene" aria-hidden="true"><div class="sd-floor"><i class="sd-surf"></i></div><i class="sd-beam b1"></i><i class="sd-beam b2"></i></div>
       <div class="sd-in"><div class="sd-l"><span class="sd-eyebrow">📒 ${RLS.length > 1 ? 'Enveloppe ' + esc(R0.name) : 'Ton enveloppe'}</span><h1 class="sd-title">CARNET</h1>
-        <div class="mp-pnl ${S0.pnl > 0 ? 'up' : S0.pnl < 0 ? 'down' : ''}"><small>Solde</small><b>${U.money(S0.bal)}</b><em>${U.signedMoney(S0.pnl)} sur ${U.money(R.cap)} de départ${S0.staked ? ` · ${U.signedPct(S0.pnl / R.cap, 1)}` : ''}</em></div></div>
+        <div class="mp-pnl ${S0.pnl > 0 ? 'up' : S0.pnl < 0 ? 'down' : ''}"><small>Solde</small><b>${U.money(S0.bal)}</b><em>${U.signedMoney(S0.pnl)} de bénéfice sur ${U.money(S0.base)} ${S0.moves.length ? 'investis' : 'de départ'}${S0.staked && S0.base > 0 ? ` · ${U.signedPct(S0.pnl / S0.base, 1)}` : ''}</em></div></div>
       <div class="sd-r"><div class="sd-stats"><span><b>${S0.real.length ? U.pct(S0.won / S0.real.length, 0) : '–'}</b><small>réussite (${S0.won}/${S0.real.length})</small></span><span class="${live.length ? 'lv' : ''}"><b>${live.length}</b><small>en direct</small></span><span><b>${up.length}</b><small>à venir</small></span></div>
         <div class="sd-next"><small>En jeu</small><b>${U.money(S0.engaged)}</b><span>gain possible ${U.money(S0.potential)}</span></div></div></div></section>
       ${rollBar}
@@ -358,8 +375,9 @@
         ${kpi(U.money(unitE), `ta mise de base (${U.fmt(R.unit)} %)`)}
         ${kpi(`${today}/${R.maxDay}`, 'paris aujourd\'hui', today > R.maxDay ? 'down' : '')}
       </div>
+      ${movesCard(S0)}
       ${goalCard(R0, S0, now)}
-      ${S0.curve.length > 2 ? `<section class="card pad"><div class="sim-head"><h3>Évolution de l'enveloppe</h3><span class="tag">après chaque pari réglé</span></div>${App.charts.lines([{ pts: S0.curve, color: S0.bal >= R.cap ? '#2fd27a' : '#e5484d', label: 'Solde', tipLabel: 'Solde' }], { h: 190, area: 1, fmt: 'money', zero: R.cap, xname: 'Pari', xlabels: curveLabels, label: 'Solde de l\'enveloppe', yfmt: v => U.fmt(v, 0) + ' €' })}</section>` : ''}
+      ${S0.curve.length > 2 ? `<section class="card pad"><div class="sim-head"><h3>Évolution de l'enveloppe</h3><span class="tag">après chaque pari réglé, dépôt ou retrait</span></div>${App.charts.lines([{ pts: S0.curve, color: S0.bal >= S0.base ? '#2fd27a' : '#e5484d', label: 'Solde', tipLabel: 'Solde' }], { h: 190, area: 1, fmt: 'money', zero: S0.base, xname: 'Mouvement', xlabels: curveLabels, label: 'Solde de l\'enveloppe', yfmt: v => U.fmt(v, 0) + ' €' })}</section>` : ''}
       ${withF.length >= 3 ? `<section class="card pad cn-clv"><h3>Ta cote par rapport à la « cote à viser »</h3>
         <div class="cn-2"><div class="up"><b>${above.length}</b><small>paris joués à la cote à viser ou mieux</small><em>rendement ${sub(above)}</em></div>
         <div class="${below.length ? 'down' : ''}"><b>${below.length}</b><small>paris joués en dessous</small><em>rendement ${sub(below)}</em></div></div>
@@ -429,6 +447,22 @@
       App.store.addBet({ match: f.match.value.trim(), pick: f.pick.value.trim(), odds: o, stake: st, sid: sids[0], ...(sids.length > 1 ? { sids } : {}), book: f.book.value, ...(R0.id !== 'main' ? { roll: R0.id } : {}) });
       App.render();
     });
+    const fm = el.querySelector('#cnm');
+    App.onForm(fm, e => {
+      e.preventDefault();
+      const a = U.num(fm.amt.value);
+      if (!(a > 0)) { App.toast('Montant invalide.'); return; }
+      const wd = fm.querySelector('[name=kind]:checked').value === 'wd';
+      if (wd && a > S0.bal + 0.001) { App.toast(`Retrait plus grand que ton solde (${U.money(S0.bal)}).`); return; }
+      const d0 = fm.date.value, t = d0 && d0 !== day(Date.now()) ? Date.parse(d0 + 'T12:00:00') : Date.now();
+      const mv = { id: 'm' + Date.now().toString(36), roll: R0.id, t, amt: wd ? -a : a, note: fm.note.value.trim() || undefined };
+      App.store.setSettings({ moves: [...(App.store.settings().moves || []), mv] });
+      App.toast(wd ? `Retrait de ${U.money(a)} enregistré` : `Dépôt de ${U.money(a)} enregistré`); App.render();
+    });
+    el.querySelectorAll('[data-mv]').forEach(li => App.ask(li.querySelector('.mb-x'), 'Supprimer ?', () => {
+      App.store.setSettings({ moves: (App.store.settings().moves || []).filter(m => m.id !== li.dataset.mv) });
+      App.render();
+    }));
     const fg = el.querySelector('#cng');
     App.onForm(fg, e => {
       e.preventDefault();
@@ -458,7 +492,7 @@
     const del = el.querySelector('#cn-del');
     if (del) App.ask(del, `Appuie encore pour supprimer « ${R0.name} »${bets.length ? ` et ses ${bets.length} pari${bets.length > 1 ? 's' : ''}` : ''}`, () => {
       for (const b of bets) App.store.removeBet(b.id);
-      App.store.setSettings({ rolls: (App.store.settings().rolls || []).filter(r => r.id !== R0.id), roll: 'main' });
+      App.store.setSettings({ rolls: (App.store.settings().rolls || []).filter(r => r.id !== R0.id), moves: (App.store.settings().moves || []).filter(m => (m.roll || 'main') !== R0.id), roll: 'main' });
       App.render();
     });
     const csv = el.querySelector('#cn-csv');
